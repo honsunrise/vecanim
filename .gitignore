@@ -1,0 +1,6 @@
+/target
+/.devenv
+/.direnv
+**/*.rs.bk
+*.profraw
+.DS_Store

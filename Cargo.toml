@@ -1,0 +1,23 @@
+[workspace]
+members = [
+  "crates/vecanim-ir",
+  "crates/vecanim",
+  "crates/vecanim-eg",
+  "crates/vecanim-compiler",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/honsunrise/vecanim"
+rust-version = "1.89"
+
+[workspace.dependencies]
+embedded-graphics-core = "0.4"
+libm = "0.2"
+vecanim = { path = "crates/vecanim", version = "0.1.0", default-features = false }
+vecanim-compiler = { path = "crates/vecanim-compiler", version = "0.1.0" }
+vecanim-ir = { path = "crates/vecanim-ir", version = "0.1.0", default-features = false }

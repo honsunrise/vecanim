@@ -1,0 +1,27 @@
+[package]
+name = "vecanim-compiler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+description = "Ahead-of-time compiler turning SVG/SMIL/CSS and Lottie JSON animations into compact VA01 binary IR for vecanim"
+keywords = ["svg", "lottie", "animation", "compiler", "embedded"]
+categories = ["graphics", "rendering", "multimedia"]
+include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**", "/tests/**"]
+
+[dependencies]
+boa_engine = { version = "0.21", default-features = false }
+cssparser = { version = "0.38", default-features = false }
+precomputed-hash = "0.1"
+roxmltree = "0.21"
+selectors = "0.44"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+svgtypes = "0.16"
+vecanim-ir = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+resvg = "0.48"
+vecanim = { workspace = true, features = ["std", "svg"] }

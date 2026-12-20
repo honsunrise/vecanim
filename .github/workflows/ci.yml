@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  lint:
+    name: Lint & Clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: taiki-e/install-action@taplo
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check TOML formatting
+        run: taplo check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Test Suite
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run workspace tests
+        env:
+          RUSTFLAGS: "-D warnings"
+        run: cargo test --workspace --locked
+
+  targets:
+    name: Embedded & WASM Targets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf, riscv32imafc-unknown-none-elf, wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check ARM Cortex-M4F (no_std, zero-alloc)
+        run: cargo check -p vecanim-ir -p vecanim -p vecanim-eg --no-default-features --locked --target thumbv7em-none-eabihf
+
+      - name: Check RISC-V RV32IMAFC (no_std, zero-alloc)
+        run: cargo check -p vecanim-ir -p vecanim --no-default-features --locked --target riscv32imafc-unknown-none-elf
+
+      - name: Check WebAssembly (no_std + alloc)
+        run: cargo check -p vecanim --no-default-features --features alloc --locked --target wasm32-unknown-unknown
+
+  package:
+    name: Package Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify workspace crate packages
+        run: cargo package --workspace --locked

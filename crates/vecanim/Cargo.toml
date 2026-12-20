@@ -1,0 +1,26 @@
+[package]
+name = "vecanim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+description = "Pure-Rust no_std analytical scanline vector & animation engine supporting zero-alloc bare-metal MCUs, Rgb565/Rgba8888 surfaces, desktop, and WebAssembly"
+keywords = ["no-std", "embedded", "vector", "animation", "rasterizer"]
+categories = ["no-std", "embedded", "graphics", "rendering"]
+include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**"]
+
+[features]
+default = ["alloc", "svg"]
+alloc = ["vecanim-ir/alloc"]
+std = ["alloc", "vecanim-ir/std"]
+svg = ["alloc"]
+
+[dependencies]
+libm = { workspace = true }
+vecanim-ir = { workspace = true }
+
+[dev-dependencies]
+resvg = "0.48"
+vecanim-compiler = { path = "../vecanim-compiler" }

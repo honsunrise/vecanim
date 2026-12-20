@@ -1,0 +1,20 @@
+[package]
+name = "vecanim-ir"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+description = "Zero-allocation no_std compact binary vector & animation IR (VA01) with streaming reader and optional alloc/std scene evaluator"
+keywords = ["no-std", "embedded", "vector", "animation", "lottie"]
+categories = ["no-std", "embedded", "graphics"]
+include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**"]
+
+[features]
+default = ["alloc"]
+alloc = []
+std = ["alloc"]
+
+[dependencies]
+libm = { workspace = true }

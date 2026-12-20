@@ -1,0 +1,23 @@
+[package]
+name = "vecanim-eg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+description = "no_std embedded-graphics DrawTarget adapter for the vecanim scanline vector & animation engine"
+keywords = ["no-std", "embedded-graphics", "vector", "animation", "rgb565"]
+categories = ["no-std", "embedded", "graphics"]
+include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**"]
+
+[features]
+default = []
+alloc = ["vecanim/alloc"]
+
+[dependencies]
+embedded-graphics-core = { workspace = true }
+vecanim = { workspace = true }
+
+[dev-dependencies]
+vecanim-compiler = { path = "../vecanim-compiler" }

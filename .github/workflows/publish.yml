@@ -1,0 +1,95 @@
+name: Publish Crates
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Verify packaging without uploading to crates.io"
+        required: false
+        default: true
+        type: boolean
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-crates
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  publish:
+    name: Publish to crates.io
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Publish workspace crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 -c 'import tomllib, pathlib; print(tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"])')
+          echo "Target workspace version: ${VERSION}"
+
+          is_published() {
+            local crate="$1"
+            python3 - "$crate" "$VERSION" <<'PY'
+          import json, sys, urllib.error, urllib.request
+          name, ver = sys.argv[1].lower(), sys.argv[2]
+          path = f"{name[:2]}/{name[2:4]}/{name}" if len(name) >= 4 else f"{len(name)}/{name}"
+          req = urllib.request.Request(
+              f"https://index.crates.io/{path}",
+              headers={"User-Agent": "vecanim-publish-bot (https://github.com/honsunrise/vecanim)"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  for line in resp.read().decode("utf-8", "replace").splitlines():
+                      if line.strip() and json.loads(line).get("vers") == ver:
+                          sys.exit(0)
+          except Exception:
+              pass
+          sys.exit(1)
+          PY
+          }
+
+          wait_for_index() {
+            local crate="$1"
+            for i in $(seq 1 30); do
+              if is_published "$crate"; then
+                echo "${crate} ${VERSION} is visible on crates.io index"
+                return 0
+              fi
+              echo "Waiting for ${crate} ${VERSION} on crates.io index (${i}/30)..."
+              sleep 10
+            done
+            echo "Timed out waiting for ${crate} ${VERSION}" >&2
+            return 1
+          }
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "[dry-run] Verifying workspace packages for ${VERSION}"
+            cargo package --workspace --locked
+            exit 0
+          fi
+
+          for crate in vecanim-ir vecanim vecanim-eg vecanim-compiler; do
+            if is_published "$crate"; then
+              echo "Skipping ${crate} ${VERSION} (already published)"
+              continue
+            fi
+            echo "Publishing ${crate} ${VERSION}"
+            cargo publish -p "$crate" --locked
+            wait_for_index "$crate"
+          done
