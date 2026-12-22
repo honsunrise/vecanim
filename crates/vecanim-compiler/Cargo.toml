@@ -12,10 +12,10 @@ categories = ["graphics", "rendering", "multimedia"]
 include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**", "/tests/**"]
 
 [dependencies]
-boa_engine = { version = "0.21", default-features = false }
 cssparser = { version = "0.38", default-features = false }
 precomputed-hash = "0.1"
 roxmltree = "0.21"
+rquickjs = "0.15"
 selectors = "0.44"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -23,5 +23,5 @@ svgtypes = "0.16"
 vecanim-ir = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
-resvg = "0.48"
+resvg = "0.51"
 vecanim = { workspace = true, features = ["std", "svg"] }

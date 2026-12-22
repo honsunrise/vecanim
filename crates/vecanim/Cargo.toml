@@ -22,5 +22,5 @@ libm = { workspace = true }
 vecanim-ir = { workspace = true }
 
 [dev-dependencies]
-resvg = "0.48"
+resvg = "0.51"
 vecanim-compiler = { path = "../vecanim-compiler" }

@@ -10764,7 +10764,7 @@ mod tests {
     fn split_mixed_tree_raster_matches_original_across_all_pixels_and_important_overrides() {
         fn rasterize_svg_resvg(svg_bytes: &[u8], size: u32) -> Result<Vec<u8>, String> {
             let opt = resvg::usvg::Options::default();
-            let tree = resvg::usvg::Tree::from_data(svg_bytes, &opt)
+            let tree = resvg::usvg::Tree::from_data(svg_bytes, &opt, &resvg::usvg::Resolvers::default())
                 .map_err(|e| format!("usvg parse error: {e}"))?;
             let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size)
                 .ok_or_else(|| "invalid pixmap size".to_owned())?;

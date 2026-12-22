@@ -18,7 +18,8 @@ use vecanim_ir::{
 
 fn render_resvg_rgba(svg: &str, width: u32, height: u32) -> Vec<u8> {
     let opt = resvg::usvg::Options::default();
-    let tree = resvg::usvg::Tree::from_str(svg, &opt).expect("resvg parse");
+    let tree =
+        resvg::usvg::Tree::from_str(svg, &opt, &resvg::usvg::Resolvers::default()).expect("resvg parse");
     let mut pm = resvg::tiny_skia::Pixmap::new(width, height).expect("pixmap");
     let sx = width as f32 / tree.size().width();
     let sy = height as f32 / tree.size().height();
@@ -3739,7 +3740,7 @@ fn round23_full_review_p1_p2_regressions() {
 
     let bad_attr_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="5"><set attributeName="bad name" to="1" dur="1s"/></circle></svg>"##;
     let ba_out = sample_svg_at(bad_attr_svg, 0.5, None);
-    assert!(resvg::usvg::Tree::from_str(&ba_out, &resvg::usvg::Options::default()).is_ok(), "invalid attributeName must not produce malformed XML: {ba_out}");
+    assert!(resvg::usvg::Tree::from_str(&ba_out, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).is_ok(), "invalid attributeName must not produce malformed XML: {ba_out}");
 
     let extra_name_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
         <style>@keyframes fade { from { opacity: 1 } to { opacity: 0 } } rect { animation: fade 1s linear extra; }</style>
@@ -5175,7 +5176,7 @@ fn round29_full_review_p1_p2_regressions() {
         payload: IrPayload::Vector(inv_user_obb),
     };
     let inv_uo_svg = vecanim::emit_svg(&inv_uo_asset, RenderOptions::default());
-    let tree = resvg::usvg::Tree::from_str(&inv_uo_svg, &resvg::usvg::Options::default()).unwrap();
+    let tree = resvg::usvg::Tree::from_str(&inv_uo_svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).unwrap();
     let mut pm = resvg::tiny_skia::Pixmap::new(100, 100).unwrap();
     resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pm.as_mut());
     let px = pm.pixel(70, 50).unwrap();
@@ -5294,7 +5295,7 @@ fn round29_full_review_p1_p2_regressions() {
         "stacked CSS opacity animation with omitted 0% must fall back to BakedFrames"
     );
     let so_svg = vecanim::emit_svg(&so_asset, RenderOptions { time_ms: Some(1000), ..Default::default() });
-    let so_tree = resvg::usvg::Tree::from_str(&so_svg, &resvg::usvg::Options::default()).unwrap();
+    let so_tree = resvg::usvg::Tree::from_str(&so_svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).unwrap();
     let mut so_pm = resvg::tiny_skia::Pixmap::new(20, 20).unwrap();
     resvg::render(&so_tree, resvg::tiny_skia::Transform::identity(), &mut so_pm.as_mut());
     let a = so_pm.pixel(10, 10).unwrap().alpha();
@@ -5501,7 +5502,7 @@ fn round30_full_review_p1_p2_regressions() {
         },
         RenderOptions::default(),
     );
-    let il_tree = resvg::usvg::Tree::from_str(&il_svg, &resvg::usvg::Options::default()).unwrap();
+    let il_tree = resvg::usvg::Tree::from_str(&il_svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).unwrap();
     let mut il_pm = resvg::tiny_skia::Pixmap::new(100, 100).unwrap();
     resvg::render(&il_tree, resvg::tiny_skia::Transform::identity(), &mut il_pm.as_mut());
     assert_eq!(il_pm.pixel(25, 50).unwrap().alpha(), 0, "left half masked out");

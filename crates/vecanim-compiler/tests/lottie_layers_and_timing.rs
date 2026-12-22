@@ -26,7 +26,8 @@ fn pixel_at(rgba: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
 
 fn render_resvg_rgba(svg: &str, width: u32, height: u32) -> Vec<u8> {
     let opt = resvg::usvg::Options::default();
-    let tree = resvg::usvg::Tree::from_str(svg, &opt).expect("resvg parse");
+    let tree =
+        resvg::usvg::Tree::from_str(svg, &opt, &resvg::usvg::Resolvers::default()).expect("resvg parse");
     let mut pm = resvg::tiny_skia::Pixmap::new(width, height).expect("pixmap");
     let sx = width as f32 / tree.size().width();
     let sy = height as f32 / tree.size().height();
