@@ -4,6 +4,7 @@
 //! shapes, path morphing, fills, strokes, linear/radial gradients, and trim paths) directly
 //! into compact `VA01` binary scenes playable on bare-metal `#![no_std]` MCUs, desktop, and WASM.
 
+use crate::math::DetFloat;
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::PI;
 
@@ -2703,14 +2704,14 @@ impl LowerCtx {
             let pow_signed = |base_pct: f32, exp: f32| -> f32 {
                 let b = base_pct * 0.01;
                 if b >= 0.0 {
-                    b.powf(exp)
+                    b.d_powf(exp)
                 } else {
                     let sign = if (exp.round() as i32).rem_euclid(2) != 0 {
                         -1.0
                     } else {
                         1.0
                     };
-                    b.abs().powf(exp) * sign
+                    b.abs().d_powf(exp) * sign
                 }
             };
             let sx = pow_signed(s[0], k) * 100.0;
@@ -3007,8 +3008,8 @@ impl LowerCtx {
                     let mut repeated = Vec::with_capacity(base.len().saturating_mul(count));
                     for copy_idx in 0..count {
                         let k = copy_idx as f32 + off;
-                        let sx = (s[0] * 0.01).powf(k) * 100.0;
-                        let sy = (s[1] * 0.01).powf(k) * 100.0;
+                        let sx = (s[0] * 0.01).d_powf(k) * 100.0;
+                        let sy = (s[1] * 0.01).d_powf(k) * 100.0;
                         let mat = compose_lottie_matrix(
                             [p[0] * k + a[0], p[1] * k + a[1]],
                             r * k,
@@ -3654,8 +3655,8 @@ impl LowerCtx {
                 };
                 for (emit_i, copy_idx) in order.into_iter().enumerate() {
                     let k = copy_idx as f32 + off;
-                    let sx = (s[0] * 0.01).powf(k) * 100.0;
-                    let sy = (s[1] * 0.01).powf(k) * 100.0;
+                    let sx = (s[0] * 0.01).d_powf(k) * 100.0;
+                    let sy = (s[1] * 0.01).d_powf(k) * 100.0;
                     let mat = compose_lottie_matrix(
                         [p[0] * k + a[0], p[1] * k + a[1]],
                         r * k,
@@ -4754,13 +4755,13 @@ impl LowerCtx {
         let kind = if gtype == 2 {
             let dx = end[0] - start[0];
             let dy = end[1] - start[1];
-            let r = dx.hypot(dy).max(1e-4);
+            let r = dx.d_hypot(dy).max(1e-4);
             let h = parse_scalar_prop(item.get("h"), 0.0).initial();
             let a = parse_scalar_prop(item.get("a"), 0.0).initial();
             let (fx, fy) = if h.abs() > 1e-4 {
-                let theta = dy.atan2(dx) + a.to_radians();
+                let theta = dy.d_atan2(dx) + a.to_radians();
                 let fd = (h * 0.01).clamp(-0.99, 0.99) * r;
-                (start[0] + fd * theta.cos(), start[1] + fd * theta.sin())
+                (start[0] + fd * theta.d_cos(), start[1] + fd * theta.d_sin())
             } else {
                 (start[0], start[1])
             };
@@ -6149,7 +6150,7 @@ impl LowerCtx {
                         if prev_iv.is_some() && next_iv.is_some() {
                             let p_pt = resolve_empty_anchor(sample, s, prev_iv);
                             let n_pt = resolve_empty_anchor(sample, s, next_iv);
-                            if (p_pt.0 - n_pt.0).hypot(p_pt.1 - n_pt.1) > 1e-3 {
+                            if (p_pt.0 - n_pt.0).d_hypot(p_pt.1 - n_pt.1) > 1e-3 {
                                 needs_seam_split = true;
                             }
                         }
@@ -7608,7 +7609,7 @@ fn eval_spatial_cubic(
     let mut prev = eval_b(0.0);
     for k in 1..=N {
         let cur = eval_b(k as f64 / N as f64);
-        cum[k] = cum[k - 1] + (cur[0] - prev[0]).hypot(cur[1] - prev[1]);
+        cum[k] = cum[k - 1] + (cur[0] - prev[0]).d_hypot(cur[1] - prev[1]);
         prev = cur;
     }
     let total = cum[N];
@@ -7822,17 +7823,17 @@ impl GeomAnim {
                 let non_zero = s
                     .keyframes
                     .iter()
-                    .find(|k| f64::from(k.value[0]).hypot(f64::from(k.value[1])) > 1e-6);
+                    .find(|k| f64::from(k.value[0]).d_hypot(f64::from(k.value[1])) > 1e-6);
                 let uniform_ratio = match non_zero {
                     None => true,
                     Some(ref_kf) => {
                         let rw = f64::from(ref_kf.value[0]);
                         let rh = f64::from(ref_kf.value[1]);
-                        let r_norm = rw.hypot(rh);
+                        let r_norm = rw.d_hypot(rh);
                         s.keyframes.iter().all(|k| {
                             let kw = f64::from(k.value[0]);
                             let kh = f64::from(k.value[1]);
-                            let k_norm = kw.hypot(kh);
+                            let k_norm = kw.d_hypot(kh);
                             k_norm <= 1e-6 || (kw * rh - kh * rw).abs() <= 1e-4 * k_norm * r_norm
                         })
                     }
@@ -8385,7 +8386,7 @@ fn cubic_t_for_arclen(
     for i in 1..=N {
         let t1 = i as f32 / N as f32;
         let pt = eval_cubic_pt(p0, p1, p2, p3, t1);
-        let seg = (pt.0 - prev.0).hypot(pt.1 - prev.1);
+        let seg = (pt.0 - prev.0).d_hypot(pt.1 - prev.1);
         if acc + seg >= target && seg > 1e-7 {
             let t0 = (i - 1) as f32 / N as f32;
             let frac = ((target - acc) / seg).clamp(0.0, 1.0);
@@ -8442,7 +8443,7 @@ fn collect_path_segs(cmds: &[IrPathCmd]) -> Vec<PathSeg> {
             }
             IrPathCmd::LineTo(x, y) => {
                 let p = (x, y);
-                let l = (p.0 - cur.0).hypot(p.1 - cur.1);
+                let l = (p.0 - cur.0).d_hypot(p.1 - cur.1);
                 if l > 1e-7 {
                     segs.push(PathSeg::Line(cur, p, l));
                 }
@@ -8469,7 +8470,7 @@ fn collect_path_segs(cmds: &[IrPathCmd]) -> Vec<PathSeg> {
                 cur = p;
             }
             IrPathCmd::Close => {
-                let l = (start.0 - cur.0).hypot(start.1 - cur.1);
+                let l = (start.0 - cur.0).d_hypot(start.1 - cur.1);
                 if l > 1e-7 {
                     segs.push(PathSeg::Line(cur, start, l));
                 }
@@ -8525,7 +8526,7 @@ fn append_path_interval(
                         let t1 = (hi / l).clamp(0.0, 1.0);
                         let p_start = (a.0 + (b.0 - a.0) * t0, a.1 + (b.1 - a.1) * t0);
                         let p_end = (a.0 + (b.0 - a.0) * t1, a.1 + (b.1 - a.1) * t1);
-                        if !started || (p_start.0 - last_pt.0).hypot(p_start.1 - last_pt.1) > 1e-4 {
+                        if !started || (p_start.0 - last_pt.0).d_hypot(p_start.1 - last_pt.1) > 1e-4 {
                             out.push(IrPathCmd::MoveTo(p_start.0, p_start.1));
                             started = true;
                         }
@@ -8536,7 +8537,7 @@ fn append_path_interval(
                         let t0 = cubic_t_for_arclen(p0, p1, p2, p3, lo);
                         let t1 = cubic_t_for_arclen(p0, p1, p2, p3, hi);
                         let [s0, s1, s2, s3] = split_cubic_sub(p0, p1, p2, p3, t0, t1);
-                        if !started || (s0.0 - last_pt.0).hypot(s0.1 - last_pt.1) > 1e-4 {
+                        if !started || (s0.0 - last_pt.0).d_hypot(s0.1 - last_pt.1) > 1e-4 {
                             out.push(IrPathCmd::MoveTo(s0.0, s0.1));
                             started = true;
                         }
@@ -10166,7 +10167,7 @@ fn single_subpath_to_cubics(cmds: &[IrPathCmd]) -> Option<([f32; 2], Vec<[f32; 6
             }
             IrPathCmd::Close => {
                 if let Some(s) = start
-                    && (cur[0] - s[0]).hypot(cur[1] - s[1]) > 1e-4
+                    && (cur[0] - s[0]).d_hypot(cur[1] - s[1]) > 1e-4
                 {
                     let c1 = [
                         cur[0] + (s[0] - cur[0]) / 3.0,
@@ -10523,7 +10524,7 @@ fn combine_rot_with_auto_orient(
         };
         let mut dx = p1[0] - p0[0];
         let mut dy = p1[1] - p0[1];
-        if dx.hypot(dy) <= 1e-5 {
+        if dx.d_hypot(dy) <= 1e-5 {
             let (q0, q1) = if forward {
                 (eval_pos(f), eval_pos(f + dt * 4.0))
             } else {
@@ -10532,17 +10533,17 @@ fn combine_rot_with_auto_orient(
             dx = q1[0] - q0[0];
             dy = q1[1] - q0[1];
         }
-        (dx.hypot(dy) > 1e-5).then(|| dy.atan2(dx).to_degrees())
+        (dx.d_hypot(dy) > 1e-5).then(|| dy.d_atan2(dx).to_degrees())
     };
     let eval_tangent = |f: f32| -> Option<f32> {
         let p_a = eval_pos(f - dt);
         let p_b = eval_pos(f + dt);
         let dx = p_b[0] - p_a[0];
         let dy = p_b[1] - p_a[1];
-        if dx.hypot(dy) <= 1e-5 {
+        if dx.d_hypot(dy) <= 1e-5 {
             return eval_tangent_dir(f, true).or_else(|| eval_tangent_dir(f, false));
         }
-        Some(dy.atan2(dx).to_degrees())
+        Some(dy.d_atan2(dx).to_degrees())
     };
     // Before the first movement (e.g. first keyframe at t > 0), adopt the initial motion tangent.
     let initial_deg = knots.iter().find_map(|&f| eval_tangent(f)).unwrap_or(0.0);
@@ -10925,14 +10926,14 @@ fn build_polystar_cmds(
         let cp_len = (2.0 * PI * or / count as f32) * os * 0.25;
         for i in 0..count {
             let ang = rot + (i as f32) * step;
-            let (s, c) = ang.sin_cos();
+            let (s, c) = ang.d_sin_cos();
             let x = cx + c * or;
             let y = cy + s * or;
             if i == 0 {
                 cmds.push(IrPathCmd::MoveTo(x, y));
             } else if has_roundness {
                 let prev_ang = rot + ((i - 1) as f32) * step;
-                let (ps, pc) = prev_ang.sin_cos();
+                let (ps, pc) = prev_ang.d_sin_cos();
                 let px = cx + pc * or;
                 let py = cy + ps * or;
                 cmds.push(IrPathCmd::CubicTo(
@@ -10949,10 +10950,10 @@ fn build_polystar_cmds(
         }
         if has_roundness {
             let prev_ang = rot + ((count - 1) as f32) * step;
-            let (ps, pc) = prev_ang.sin_cos();
+            let (ps, pc) = prev_ang.d_sin_cos();
             let px = cx + pc * or;
             let py = cy + ps * or;
-            let (s0, c0) = rot.sin_cos();
+            let (s0, c0) = rot.d_sin_cos();
             let x0 = cx + c0 * or;
             let y0 = cy + s0 * or;
             cmds.push(IrPathCmd::CubicTo(
@@ -10970,7 +10971,7 @@ fn build_polystar_cmds(
         let step = PI / count as f32;
         let vertex = |idx: usize| -> (f32, f32, f32, f32, f32) {
             let ang = rot + (idx as f32) * step;
-            let (s, c) = ang.sin_cos();
+            let (s, c) = ang.d_sin_cos();
             let (rad, rnd) = if idx.is_multiple_of(2) { (or, os) } else { (ir, is_r) };
             let cp = (2.0 * PI * rad / total as f32) * rnd * POLYSTAR_MAGIC;
             (cx + c * rad, cy + s * rad, s, c, cp)
@@ -11042,7 +11043,7 @@ fn compose_lottie_matrix(
     let mut m = [1.0, 0.0, 0.0, 1.0, pos[0], pos[1]];
     if rot_deg.abs() > 1e-5 {
         let rad = rot_deg.to_radians();
-        let (s, c) = rad.sin_cos();
+        let (s, c) = rad.d_sin_cos();
         m = mul_affine(m, [c, s, -s, c, 0.0, 0.0]);
     }
     if skew_deg.abs() > 1e-5 {
@@ -11061,8 +11062,8 @@ fn compose_lottie_matrix(
 
 fn lottie_skew_matrix(skew_deg: f32, axis_deg: f32) -> [f32; 6] {
     let axis = axis_deg.to_radians();
-    let (sa, ca) = axis.sin_cos();
-    let tan_sk = (-skew_deg).to_radians().tan();
+    let (sa, ca) = axis.d_sin_cos();
+    let tan_sk = (-skew_deg).to_radians().d_tan();
     let r_pos = [ca, sa, -sa, ca, 0.0, 0.0];
     let sh = [1.0, 0.0, tan_sk, 1.0, 0.0, 0.0];
     let r_neg = [ca, -sa, sa, ca, 0.0, 0.0];
@@ -11447,7 +11448,7 @@ fn estimate_geom_length(geom: &IrGeom) -> f32 {
                 PI * (3.0 * (a + b) - ((3.0 * a + b) * (a + 3.0 * b)).sqrt())
             }
         }
-        IrGeom::Line { x1, y1, x2, y2 } => (x2 - x1).hypot(y2 - y1),
+        IrGeom::Line { x1, y1, x2, y2 } => (x2 - x1).d_hypot(y2 - y1),
         IrGeom::Path(cmds) => {
             let mut total = 0.0f32;
             let mut cur = (0.0f32, 0.0f32);
@@ -11459,7 +11460,7 @@ fn estimate_geom_length(geom: &IrGeom) -> f32 {
                         start = cur;
                     }
                     IrPathCmd::LineTo(x, y) => {
-                        total += (x - cur.0).hypot(y - cur.1);
+                        total += (x - cur.0).d_hypot(y - cur.1);
                         cur = (x, y);
                     }
                     IrPathCmd::QuadTo(x1, y1, x, y) => {
@@ -11471,7 +11472,7 @@ fn estimate_geom_length(geom: &IrGeom) -> f32 {
                         cur = (x, y);
                     }
                     IrPathCmd::Close => {
-                        total += (start.0 - cur.0).hypot(start.1 - cur.1);
+                        total += (start.0 - cur.0).d_hypot(start.1 - cur.1);
                         cur = start;
                     }
                 }
@@ -11492,7 +11493,7 @@ fn approx_quad_len(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32)) -> f32 {
             u * u * p0.0 + 2.0 * u * t * p1.0 + t * t * p2.0,
             u * u * p0.1 + 2.0 * u * t * p1.1 + t * t * p2.1,
         );
-        len += (pt.0 - prev.0).hypot(pt.1 - prev.1);
+        len += (pt.0 - prev.0).d_hypot(pt.1 - prev.1);
         prev = pt;
     }
     len
@@ -11515,7 +11516,7 @@ fn approx_cubic_len(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f3
                 + 3.0 * u * t * t * p2.1
                 + t * t * t * p3.1,
         );
-        len += (pt.0 - prev.0).hypot(pt.1 - prev.1);
+        len += (pt.0 - prev.0).d_hypot(pt.1 - prev.1);
         prev = pt;
     }
     len
@@ -11850,22 +11851,22 @@ fn freeze_layers_at_frame(
                 let pf = eval_p(target_lf + dt);
                 let mut dx = pf[0] - p0[0];
                 let mut dy = pf[1] - p0[1];
-                if dx.hypot(dy) <= 1e-5 {
+                if dx.d_hypot(dy) <= 1e-5 {
                     let pf2 = eval_p(target_lf + dt * 4.0);
                     dx = pf2[0] - p0[0];
                     dy = pf2[1] - p0[1];
-                    if dx.hypot(dy) <= 1e-5 {
+                    if dx.d_hypot(dy) <= 1e-5 {
                         let pb = eval_p(target_lf - dt);
                         dx = p0[0] - pb[0];
                         dy = p0[1] - pb[1];
-                        if dx.hypot(dy) <= 1e-5 {
+                        if dx.d_hypot(dy) <= 1e-5 {
                             let pb2 = eval_p(target_lf - dt * 4.0);
                             dx = p0[0] - pb2[0];
                             dy = p0[1] - pb2[1];
                         }
                     }
                 }
-                if dx.hypot(dy) <= 1e-5 {
+                if dx.d_hypot(dy) <= 1e-5 {
                     // When frozen after the last motion keyframe (or before the first), preserve
                     // the nearest non-zero motion segment's tangent just like the live `ao` path.
                     let mut kf_times: Vec<f32> = Vec::new();
@@ -11889,14 +11890,14 @@ fn freeze_layers_at_frame(
                         let q0 = eval_p(kf - dt * 4.0);
                         let tx = q1[0] - q0[0];
                         let ty = q1[1] - q0[1];
-                        if tx.hypot(ty) > 1e-5 {
+                        if tx.d_hypot(ty) > 1e-5 {
                             dx = tx;
                             dy = ty;
                             break;
                         }
                     }
                     // If still stationary (e.g. frozen before first keyframe), search forwards.
-                    if dx.hypot(dy) <= 1e-5 {
+                    if dx.d_hypot(dy) <= 1e-5 {
                         for &kf in &kf_times {
                             if kf < target_lf - 1e-4 {
                                 continue;
@@ -11905,7 +11906,7 @@ fn freeze_layers_at_frame(
                             let q1 = eval_p(kf + dt * 4.0);
                             let tx = q1[0] - q0[0];
                             let ty = q1[1] - q0[1];
-                            if tx.hypot(ty) > 1e-5 {
+                            if tx.d_hypot(ty) > 1e-5 {
                                 dx = tx;
                                 dy = ty;
                                 break;
@@ -11913,8 +11914,8 @@ fn freeze_layers_at_frame(
                         }
                     }
                 }
-                if dx.hypot(dy) > 1e-5 {
-                    let ao_deg = dy.atan2(dx).to_degrees();
+                if dx.d_hypot(dy) > 1e-5 {
+                    let ao_deg = dy.d_atan2(dx).to_degrees();
                     let rot_prop =
                         parse_scalar_prop(ks.get("r").or_else(|| ks.get("rz")), 0.0);
                     let final_rot = rot_prop.eval_at_frame(target_lf) + ao_deg;

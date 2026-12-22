@@ -8730,20 +8730,24 @@ fn shape_has_zero_area_obb(node: roxmltree::Node<'_, '_>) -> bool {
                 min_y = min_y.min(y);
                 max_y = max_y.max(y);
             };
-            for seg in svgtypes::SimplifyingPathParser::from(d).flatten() {
-                match seg {
-                    svgtypes::SimplePathSegment::MoveTo { x, y }
-                    | svgtypes::SimplePathSegment::LineTo { x, y } => inc(x, y),
-                    svgtypes::SimplePathSegment::Quadratic { x1, y1, x, y } => {
-                        inc(x1, y1);
-                        inc(x, y);
+            let Some(cmds) = crate::svg_lower::parse_ir_path_cmds(d) else {
+                return true;
+            };
+            for cmd in cmds {
+                match cmd {
+                    vecanim_ir::IrPathCmd::MoveTo(x, y) | vecanim_ir::IrPathCmd::LineTo(x, y) => {
+                        inc(f64::from(x), f64::from(y));
                     }
-                    svgtypes::SimplePathSegment::CurveTo { x1, y1, x2, y2, x, y } => {
-                        inc(x1, y1);
-                        inc(x2, y2);
-                        inc(x, y);
+                    vecanim_ir::IrPathCmd::QuadTo(x1, y1, x, y) => {
+                        inc(f64::from(x1), f64::from(y1));
+                        inc(f64::from(x), f64::from(y));
                     }
-                    svgtypes::SimplePathSegment::ClosePath => {}
+                    vecanim_ir::IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
+                        inc(f64::from(x1), f64::from(y1));
+                        inc(f64::from(x2), f64::from(y2));
+                        inc(f64::from(x), f64::from(y));
+                    }
+                    vecanim_ir::IrPathCmd::Close => {}
                 }
             }
             !min_x.is_finite() || (max_x - min_x) <= 1e-6 || (max_y - min_y) <= 1e-6

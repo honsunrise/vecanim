@@ -4,6 +4,7 @@
 pub mod css;
 pub mod lottie;
 mod lottie_expr;
+mod math;
 pub mod smil_time;
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub mod svg;

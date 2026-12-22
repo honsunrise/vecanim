@@ -1,5 +1,6 @@
 //! AOT SVG-to-`VA01` scene graph & animation lowering pass.
 
+use crate::math::DetFloat;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
@@ -12,8 +13,8 @@ use vecanim_ir::{
 };
 use roxmltree::{Document, Node, NodeId};
 use svgtypes::{
-    Length, LengthUnit, Paint, PaintFallback, PaintOrder, PaintOrderKind, PointsParser,
-    SimplePathSegment, SimplifyingPathParser, TransformListParser, TransformListToken, ViewBox,
+    Length, LengthUnit, Paint, PaintFallback, PaintOrder, PaintOrderKind, PathParser, PathSegment,
+    PointsParser, TransformListParser, TransformListToken, ViewBox,
 };
 
 use crate::css::{
@@ -428,30 +429,342 @@ pub(crate) fn parse_ir_solid_color(raw: &str) -> Option<IrColor> {
     Some(IrColor::rgba(c.red, c.green, c.blue, c.alpha))
 }
 
+/// Converts an SVG elliptical arc from `(from_x, from_y)` to `(to_x, to_y)` into cubic
+/// Bézier commands using deterministic `libm` math (matching `kurbo`'s W3C F.6.5/F.6.6
+/// lowering without depending on OS `libm`).
+#[allow(clippy::too_many_arguments)]
+fn push_deterministic_arc_cubics(
+    cmds: &mut Vec<IrPathCmd>,
+    from_x: f64,
+    from_y: f64,
+    rx: f64,
+    ry: f64,
+    x_axis_rotation_deg: f64,
+    large_arc: bool,
+    sweep: bool,
+    to_x: f64,
+    to_y: f64,
+) -> (f64, f64) {
+    use std::f64::consts::{FRAC_PI_2, PI};
+
+    let mut rx = rx.abs();
+    let mut ry = ry.abs();
+    if rx <= 1e-5 || ry <= 1e-5 || (from_x == to_x && from_y == to_y) {
+        cmds.push(IrPathCmd::LineTo(to_x as f32, to_y as f32));
+        return (to_x, to_y);
+    }
+
+    let xr = x_axis_rotation_deg.to_radians() % (2.0 * PI);
+    let (sin_phi, cos_phi) = xr.d_sin_cos();
+    let hd_x = (from_x - to_x) * 0.5;
+    let hd_y = (from_y - to_y) * 0.5;
+    let hs_x = (from_x + to_x) * 0.5;
+    let hs_y = (from_y + to_y) * 0.5;
+
+    let px = cos_phi * hd_x + sin_phi * hd_y;
+    let py = -sin_phi * hd_x + cos_phi * hd_y;
+
+    let rf = px * px / (rx * rx) + py * py / (ry * ry);
+    if rf > 1.0 {
+        let scale = rf.sqrt();
+        rx *= scale;
+        ry *= scale;
+    }
+
+    let rxry = rx * ry;
+    let rxpy = rx * py;
+    let rypx = ry * px;
+    let sum_of_sq = rxpy * rxpy + rypx * rypx;
+    if sum_of_sq == 0.0 {
+        cmds.push(IrPathCmd::LineTo(to_x as f32, to_y as f32));
+        return (to_x, to_y);
+    }
+
+    let sign_coe = if large_arc == sweep { -1.0 } else { 1.0 };
+    let coe = sign_coe * ((rxry * rxry - sum_of_sq) / sum_of_sq).abs().sqrt();
+    let tcx = coe * rxpy / ry;
+    let tcy = -coe * rypx / rx;
+
+    let cx = cos_phi * tcx - sin_phi * tcy + hs_x;
+    let cy = sin_phi * tcx + cos_phi * tcy + hs_y;
+
+    let start_angle = ((py - tcy) / ry).d_atan2((px - tcx) / rx);
+    let end_angle = ((-py - tcy) / ry).d_atan2((-px - tcx) / rx);
+    let mut sweep_angle = (end_angle - start_angle) % (2.0 * PI);
+    if sweep && sweep_angle < 0.0 {
+        sweep_angle += 2.0 * PI;
+    } else if !sweep && sweep_angle > 0.0 {
+        sweep_angle -= 2.0 * PI;
+    }
+
+    let scaled_err = rx.max(ry) / 0.1;
+    let n_err = (1.1163 * scaled_err).d_powf(1.0 / 6.0).max(3.999_999);
+    let n_f = (n_err * sweep_angle.abs() * (1.0 / (2.0 * PI))).ceil().max(1.0);
+    let n = n_f as usize;
+    let angle_step = sweep_angle / n_f;
+    let arm_len = (4.0 / 3.0) * (0.25 * angle_step).abs().d_tan() * sweep_angle.signum();
+
+    let sample = |ang: f64| -> (f64, f64) {
+        let (sa, ca) = ang.d_sin_cos();
+        let u = rx * ca;
+        let v = ry * sa;
+        (u * cos_phi - v * sin_phi, u * sin_phi + v * cos_phi)
+    };
+
+    let mut angle0 = start_angle;
+    let mut p0 = sample(angle0);
+    let mut last = (from_x, from_y);
+    for _ in 0..n {
+        let angle1 = angle0 + angle_step;
+        let t0 = sample(angle0 + FRAC_PI_2);
+        let p1 = (p0.0 + arm_len * t0.0, p0.1 + arm_len * t0.1);
+        let p3 = sample(angle1);
+        let t1 = sample(angle1 + FRAC_PI_2);
+        let p2 = (p3.0 - arm_len * t1.0, p3.1 - arm_len * t1.1);
+        let ex = cx + p3.0;
+        let ey = cy + p3.1;
+        cmds.push(IrPathCmd::CubicTo(
+            (cx + p1.0) as f32,
+            (cy + p1.1) as f32,
+            (cx + p2.0) as f32,
+            (cy + p2.1) as f32,
+            ex as f32,
+            ey as f32,
+        ));
+        angle0 = angle1;
+        p0 = p3;
+        last = (ex, ey);
+    }
+    last
+}
+
 /// Parses an SVG `d` attribute into flattened [`IrPathCmd`] commands (arcs lowered to cubics).
 pub(crate) fn parse_ir_path_cmds(d: &str) -> Option<Vec<IrPathCmd>> {
     let mut cmds = Vec::new();
-    for seg in SimplifyingPathParser::from(d) {
+    let mut prev_mx = 0.0_f64;
+    let mut prev_my = 0.0_f64;
+    let mut prev_tx = 0.0_f64;
+    let mut prev_ty = 0.0_f64;
+    let mut prev_x = 0.0_f64;
+    let mut prev_y = 0.0_f64;
+    let mut prev_seg = PathSegment::MoveTo {
+        abs: true,
+        x: 0.0,
+        y: 0.0,
+    };
+    let mut prev_was_close = false;
+
+    for seg in PathParser::from(d) {
         let seg = seg.ok()?;
-        let cmd = match seg {
-            SimplePathSegment::MoveTo { x, y } => IrPathCmd::MoveTo(x as f32, y as f32),
-            SimplePathSegment::LineTo { x, y } => IrPathCmd::LineTo(x as f32, y as f32),
-            SimplePathSegment::Quadratic { x1, y1, x, y } => {
-                IrPathCmd::QuadTo(x1 as f32, y1 as f32, x as f32, y as f32)
+        if prev_was_close && !matches!(seg, PathSegment::MoveTo { .. } | PathSegment::ClosePath { .. })
+        {
+            cmds.push(IrPathCmd::MoveTo(prev_mx as f32, prev_my as f32));
+            prev_x = prev_mx;
+            prev_y = prev_my;
+            prev_was_close = false;
+        }
+
+        match seg {
+            PathSegment::MoveTo { abs, mut x, mut y } => {
+                if !abs {
+                    if prev_was_close {
+                        x += prev_mx;
+                        y += prev_my;
+                    } else {
+                        x += prev_x;
+                        y += prev_y;
+                    }
+                }
+                cmds.push(IrPathCmd::MoveTo(x as f32, y as f32));
+                prev_x = x;
+                prev_y = y;
+                prev_mx = x;
+                prev_my = y;
+                prev_was_close = false;
+                prev_seg = seg;
             }
-            SimplePathSegment::CurveTo {
-                x1,
-                y1,
-                x2,
-                y2,
-                x,
-                y,
-            } => IrPathCmd::CubicTo(
-                x1 as f32, y1 as f32, x2 as f32, y2 as f32, x as f32, y as f32,
-            ),
-            SimplePathSegment::ClosePath => IrPathCmd::Close,
-        };
-        cmds.push(cmd);
+            PathSegment::LineTo { abs, mut x, mut y } => {
+                if !abs {
+                    x += prev_x;
+                    y += prev_y;
+                }
+                cmds.push(IrPathCmd::LineTo(x as f32, y as f32));
+                prev_x = x;
+                prev_y = y;
+                prev_was_close = false;
+                prev_seg = seg;
+            }
+            PathSegment::HorizontalLineTo { abs, mut x } => {
+                if !abs {
+                    x += prev_x;
+                }
+                cmds.push(IrPathCmd::LineTo(x as f32, prev_y as f32));
+                prev_x = x;
+                prev_was_close = false;
+                prev_seg = seg;
+            }
+            PathSegment::VerticalLineTo { abs, mut y } => {
+                if !abs {
+                    y += prev_y;
+                }
+                cmds.push(IrPathCmd::LineTo(prev_x as f32, y as f32));
+                prev_y = y;
+                prev_was_close = false;
+                prev_seg = seg;
+            }
+            PathSegment::CurveTo {
+                abs,
+                mut x1,
+                mut y1,
+                mut x2,
+                mut y2,
+                mut x,
+                mut y,
+            } => {
+                if !abs {
+                    x1 += prev_x;
+                    y1 += prev_y;
+                    x2 += prev_x;
+                    y2 += prev_y;
+                    x += prev_x;
+                    y += prev_y;
+                }
+                cmds.push(IrPathCmd::CubicTo(
+                    x1 as f32, y1 as f32, x2 as f32, y2 as f32, x as f32, y as f32,
+                ));
+                prev_x = x;
+                prev_y = y;
+                prev_was_close = false;
+                prev_seg = PathSegment::CurveTo {
+                    abs: true,
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    x,
+                    y,
+                };
+            }
+            PathSegment::SmoothCurveTo {
+                abs,
+                mut x2,
+                mut y2,
+                mut x,
+                mut y,
+            } => {
+                let (x1, y1) = match prev_seg {
+                    PathSegment::CurveTo { x2, y2, x, y, .. }
+                    | PathSegment::SmoothCurveTo { x2, y2, x, y, .. } => {
+                        (x * 2.0 - x2, y * 2.0 - y2)
+                    }
+                    _ => (prev_x, prev_y),
+                };
+                if !abs {
+                    x2 += prev_x;
+                    y2 += prev_y;
+                    x += prev_x;
+                    y += prev_y;
+                }
+                cmds.push(IrPathCmd::CubicTo(
+                    x1 as f32, y1 as f32, x2 as f32, y2 as f32, x as f32, y as f32,
+                ));
+                prev_x = x;
+                prev_y = y;
+                prev_was_close = false;
+                prev_seg = PathSegment::SmoothCurveTo {
+                    abs: true,
+                    x2,
+                    y2,
+                    x,
+                    y,
+                };
+            }
+            PathSegment::Quadratic {
+                abs,
+                mut x1,
+                mut y1,
+                mut x,
+                mut y,
+            } => {
+                if !abs {
+                    x1 += prev_x;
+                    y1 += prev_y;
+                    x += prev_x;
+                    y += prev_y;
+                }
+                cmds.push(IrPathCmd::QuadTo(x1 as f32, y1 as f32, x as f32, y as f32));
+                prev_x = x;
+                prev_y = y;
+                prev_was_close = false;
+                prev_seg = PathSegment::Quadratic {
+                    abs: true,
+                    x1,
+                    y1,
+                    x,
+                    y,
+                };
+            }
+            PathSegment::SmoothQuadratic { abs, mut x, mut y } => {
+                let (x1, y1) = match prev_seg {
+                    PathSegment::Quadratic { x1, y1, x, y, .. } => (x * 2.0 - x1, y * 2.0 - y1),
+                    PathSegment::SmoothQuadratic { x, y, .. } => {
+                        (x * 2.0 - prev_tx, y * 2.0 - prev_ty)
+                    }
+                    _ => (prev_x, prev_y),
+                };
+                prev_tx = x1;
+                prev_ty = y1;
+                if !abs {
+                    x += prev_x;
+                    y += prev_y;
+                }
+                cmds.push(IrPathCmd::QuadTo(x1 as f32, y1 as f32, x as f32, y as f32));
+                prev_x = x;
+                prev_y = y;
+                prev_was_close = false;
+                prev_seg = PathSegment::SmoothQuadratic { abs: true, x, y };
+            }
+            PathSegment::EllipticalArc {
+                abs,
+                rx,
+                ry,
+                x_axis_rotation,
+                large_arc,
+                sweep,
+                mut x,
+                mut y,
+            } => {
+                if !abs {
+                    x += prev_x;
+                    y += prev_y;
+                }
+                let (ex, ey) = push_deterministic_arc_cubics(
+                    &mut cmds,
+                    prev_x,
+                    prev_y,
+                    rx,
+                    ry,
+                    x_axis_rotation,
+                    large_arc,
+                    sweep,
+                    x,
+                    y,
+                );
+                prev_x = ex;
+                prev_y = ey;
+                prev_was_close = false;
+                prev_seg = seg;
+            }
+            PathSegment::ClosePath { .. } => {
+                if !prev_was_close {
+                    cmds.push(IrPathCmd::Close);
+                }
+                prev_x = prev_mx;
+                prev_y = prev_my;
+                prev_was_close = true;
+                prev_seg = seg;
+            }
+        }
     }
     Some(cmds)
 }
@@ -1775,7 +2088,7 @@ impl<'a> LowerCtx<'a> {
                 st.stroke_width = 1.0;
             } else {
                 let diag =
-                    (self.view_box[2].hypot(self.view_box[3])) * std::f32::consts::FRAC_1_SQRT_2;
+                    (self.view_box[2].d_hypot(self.view_box[3])) * std::f32::consts::FRAC_1_SQRT_2;
                 let v = self.parse_length_str_vb(sw.trim(), diag)?;
                 if v >= 0.0 {
                     st.stroke_width = v;
@@ -1835,7 +2148,7 @@ impl<'a> LowerCtx<'a> {
                 st.stroke_dashoffset = 0.0;
             } else {
                 let diag =
-                    (self.view_box[2].hypot(self.view_box[3])) * std::f32::consts::FRAC_1_SQRT_2;
+                    (self.view_box[2].d_hypot(self.view_box[3])) * std::f32::consts::FRAC_1_SQRT_2;
                 st.stroke_dashoffset = self.parse_length_str_vb(doff.trim(), diag)?;
             }
         }
@@ -1921,7 +2234,7 @@ impl<'a> LowerCtx<'a> {
         let tag = node.tag_name().name();
         let vb_w = self.view_box[2];
         let vb_h = self.view_box[3];
-        let diag = vb_w.hypot(vb_h) * std::f32::consts::FRAC_1_SQRT_2;
+        let diag = vb_w.d_hypot(vb_h) * std::f32::consts::FRAC_1_SQRT_2;
 
         match tag {
             "path" => {
@@ -2767,7 +3080,7 @@ fn parse_dash_array(raw: &str, view_box: [f32; 4], font_size: f32) -> Option<Vec
     if trimmed.eq_ignore_ascii_case("none") || trimmed.is_empty() {
         return Some(Vec::new());
     }
-    let diag = view_box[2].hypot(view_box[3]) * std::f32::consts::FRAC_1_SQRT_2;
+    let diag = view_box[2].d_hypot(view_box[3]) * std::f32::consts::FRAC_1_SQRT_2;
     let mut out = Vec::new();
     for tok in trimmed.split(|c: char| c.is_ascii_whitespace() || c == ',') {
         if tok.is_empty() {
@@ -2908,14 +3221,14 @@ fn parse_svg_transform_list(raw: &str) -> Result<[f32; 6], svgtypes::Error> {
             TransformListToken::Translate { tx, ty } => [1.0, 0.0, 0.0, 1.0, tx as f32, ty as f32],
             TransformListToken::Scale { sx, sy } => [sx as f32, 0.0, 0.0, sy as f32, 0.0, 0.0],
             TransformListToken::Rotate { angle } => {
-                let (s, c) = (angle as f32).to_radians().sin_cos();
+                let (s, c) = (angle as f32).to_radians().d_sin_cos();
                 [c, s, -s, c, 0.0, 0.0]
             }
             TransformListToken::SkewX { angle } => {
-                [1.0, 0.0, (angle as f32).to_radians().tan(), 1.0, 0.0, 0.0]
+                [1.0, 0.0, (angle as f32).to_radians().d_tan(), 1.0, 0.0, 0.0]
             }
             TransformListToken::SkewY { angle } => {
-                [1.0, (angle as f32).to_radians().tan(), 0.0, 1.0, 0.0, 0.0]
+                [1.0, (angle as f32).to_radians().d_tan(), 0.0, 1.0, 0.0, 0.0]
             }
         };
         acc = mul_affine(acc, m);
@@ -3057,7 +3370,7 @@ fn parse_css_static_transform_syntax(raw: &str, allow_pct_len: bool) -> Option<[
                         IDENTITY_TRANSFORM
                     } else {
                         let eff_deg = if z > 0.0 { deg } else { -deg };
-                        let (s, c) = eff_deg.to_radians().sin_cos();
+                        let (s, c) = eff_deg.to_radians().d_sin_cos();
                         [c, s, -s, c, 0.0, 0.0]
                     }
                 } else if allow_pct_len {
@@ -3075,7 +3388,7 @@ fn parse_css_static_transform_syntax(raw: &str, allow_pct_len: bool) -> Option<[
             }
             "rotate" | "rotatez" if matches!(raw_args.len(), 1 | 3) => {
                 let deg = parse_css_transform_angle(raw_args[0])?;
-                let (s, c) = deg.to_radians().sin_cos();
+                let (s, c) = deg.to_radians().d_sin_cos();
                 let rot = [c, s, -s, c, 0.0, 0.0];
                 if raw_args.len() == 3 {
                     let cx = parse_css_transform_len(raw_args[1], allow_pct_len)?;
@@ -3089,9 +3402,9 @@ fn parse_css_static_transform_syntax(raw: &str, allow_pct_len: bool) -> Option<[
                 }
             }
             "skew" if matches!(raw_args.len(), 1 | 2) => {
-                let ax = parse_css_transform_angle(raw_args[0])?.to_radians().tan();
+                let ax = parse_css_transform_angle(raw_args[0])?.to_radians().d_tan();
                 let ay = match raw_args.get(1) {
-                    Some(s) => parse_css_transform_angle(s)?.to_radians().tan(),
+                    Some(s) => parse_css_transform_angle(s)?.to_radians().d_tan(),
                     None => 0.0,
                 };
                 if !ax.is_finite() || !ay.is_finite() {
@@ -3101,11 +3414,11 @@ fn parse_css_static_transform_syntax(raw: &str, allow_pct_len: bool) -> Option<[
             }
             "skewx" if raw_args.len() == 1 => {
                 let deg = parse_css_transform_angle(raw_args[0])?;
-                [1.0, 0.0, deg.to_radians().tan(), 1.0, 0.0, 0.0]
+                [1.0, 0.0, deg.to_radians().d_tan(), 1.0, 0.0, 0.0]
             }
             "skewy" if raw_args.len() == 1 => {
                 let deg = parse_css_transform_angle(raw_args[0])?;
-                [1.0, deg.to_radians().tan(), 0.0, 1.0, 0.0, 0.0]
+                [1.0, deg.to_radians().d_tan(), 0.0, 1.0, 0.0, 0.0]
             }
             "matrix" if raw_args.len() == 6 => {
                 let mut m = [0.0f32; 6];
@@ -3457,7 +3770,7 @@ fn parse_individual_css_transforms(
                 return None;
             }
             let deg = parse_css_angle_deg_str(parts[0])?;
-            let (s, c) = deg.to_radians().sin_cos();
+            let (s, c) = deg.to_radians().d_sin_cos();
             mat = mul_affine(mat, [c, s, -s, c, 0.0, 0.0]);
         }
     }

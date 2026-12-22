@@ -6,6 +6,7 @@
 //! that render identically across every Native Shell backend without requiring
 //! browser SMIL or CSS animation engines.
 
+use crate::math::DetFloat;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -3078,7 +3079,7 @@ fn smil_percent_ref_span(attr: &str, view_box: [f32; 4]) -> Option<f32> {
         "x" | "width" | "cx" | "fx" | "rx" | "x1" | "x2" => Some(view_box[2]),
         "y" | "height" | "cy" | "fy" | "ry" | "y1" | "y2" => Some(view_box[3]),
         "r" | "fr" | "stroke-width" | "stroke-dashoffset" => {
-            Some(view_box[2].hypot(view_box[3]) / std::f32::consts::SQRT_2)
+            Some(view_box[2].d_hypot(view_box[3]) / std::f32::consts::SQRT_2)
         }
         _ => None,
     }
@@ -4634,7 +4635,7 @@ fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilT
             let mut total = 0.0f64;
             for w in pts.windows(2) {
                 let _ = write!(d, " L{} {}", fmt_num(w[1].0), fmt_num(w[1].1));
-                total += f64::from(w[1].0 - w[0].0).hypot(f64::from(w[1].1 - w[0].1));
+                total += f64::from(w[1].0 - w[0].0).d_hypot(f64::from(w[1].1 - w[0].1));
                 cum.push(total);
             }
             let synth_kp = if pts.len() >= 3 && total > 0.0 {
@@ -6105,7 +6106,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 last_q1 = None;
             }
             svgtypes::PathSegment::ClosePath { .. } => {
-                if (sub_start.0 - cur.0).hypot(sub_start.1 - cur.1) > 1e-6 {
+                if (sub_start.0 - cur.0).d_hypot(sub_start.1 - cur.1) > 1e-6 {
                     cmd_segs.push(vec![cur, sub_start]);
                 }
                 cur = sub_start;
@@ -6129,7 +6130,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
     let mut sub_segs: Vec<((f32, f32), (f32, f32), f32)> = Vec::new();
     let mut total = 0.0_f32;
     for w in pts.windows(2) {
-        let len = (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1);
+        let len = (w[1].0 - w[0].0).d_hypot(w[1].1 - w[0].1);
         if len > 1e-6 {
             total += len;
             sub_segs.push((w[0], w[1], len));
@@ -6144,13 +6145,13 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
     for &((x0, y0), (x1, y1), seg_len) in &sub_segs {
         if acc + seg_len >= target - 1e-6 {
             let f = ((target - acc) / seg_len).clamp(0.0, 1.0);
-            let deg = (y1 - y0).atan2(x1 - x0).to_degrees();
+            let deg = (y1 - y0).d_atan2(x1 - x0).to_degrees();
             return Some((x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, deg));
         }
         acc += seg_len;
     }
     sub_segs.last().map(|&((x0, y0), (x1, y1), _)| {
-        let deg = (y1 - y0).atan2(x1 - x0).to_degrees();
+        let deg = (y1 - y0).d_atan2(x1 - x0).to_degrees();
         (x1, y1, deg)
     })
 }
@@ -6167,7 +6168,7 @@ fn sample_motion_path_with_tangent(path_d: &str, t: f32) -> Option<(f32, f32, f3
         for w in sub.windows(2) {
             let dx = w[1].0 - w[0].0;
             let dy = w[1].1 - w[0].1;
-            let seg_len = dx.hypot(dy);
+            let seg_len = dx.d_hypot(dy);
             if seg_len > 1e-6 {
                 total += seg_len;
                 segments.push((w[0], w[1], seg_len));
@@ -6186,13 +6187,13 @@ fn sample_motion_path_with_tangent(path_d: &str, t: f32) -> Option<(f32, f32, f3
     for &((x0, y0), (x1, y1), seg_len) in &segments {
         if acc + seg_len > target + 1e-6 {
             let f = ((target - acc) / seg_len).clamp(0.0, 1.0);
-            let deg = (y1 - y0).atan2(x1 - x0).to_degrees();
+            let deg = (y1 - y0).d_atan2(x1 - x0).to_degrees();
             return Some((x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, deg));
         }
         acc += seg_len;
     }
     segments.last().map(|&((x0, y0), (x1, y1), _)| {
-        let deg = (y1 - y0).atan2(x1 - x0).to_degrees();
+        let deg = (y1 - y0).d_atan2(x1 - x0).to_degrees();
         (x1, y1, deg)
     })
 }
@@ -6201,7 +6202,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
     fn tangent_deg(from: (f32, f32), to: (f32, f32)) -> Option<f32> {
         let dx = to.0 - from.0;
         let dy = to.1 - from.1;
-        ((dx * dx + dy * dy) > 1e-12).then(|| dy.atan2(dx).to_degrees())
+        ((dx * dx + dy * dy) > 1e-12).then(|| dy.d_atan2(dx).to_degrees())
     }
     fn push_anchor(
         anchors: &mut Vec<((f32, f32), f32)>,
@@ -6403,7 +6404,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 last_q1 = None;
             }
             svgtypes::PathSegment::ClosePath { .. } => {
-                if (sub_start.0 - cur.0).hypot(sub_start.1 - cur.1) > 1e-6 {
+                if (sub_start.0 - cur.0).d_hypot(sub_start.1 - cur.1) > 1e-6 {
                     let d = tangent_deg(cur, sub_start);
                     push_anchor(&mut anchors, sub_start, d, d);
                 }
@@ -6432,7 +6433,7 @@ fn svg_path_length(d: &str) -> f32 {
         for w in sub.windows(2) {
             let dx = w[1].0 - w[0].0;
             let dy = w[1].1 - w[0].1;
-            total += dx.hypot(dy);
+            total += dx.d_hypot(dy);
         }
     }
     total
@@ -6760,7 +6761,7 @@ fn element_geometric_length(
 ) -> Option<f32> {
     let vb_w = view_box.map(|vb| vb[2]);
     let vb_h = view_box.map(|vb| vb[3]);
-    let vb_diag = view_box.map(|vb| vb[2].hypot(vb[3]) / std::f32::consts::SQRT_2);
+    let vb_diag = view_box.map(|vb| vb[2].d_hypot(vb[3]) / std::f32::consts::SQRT_2);
     let len = match node.tag_name().name() {
         "path" => svg_path_length(attr_or_override(node, overrides, "d")?),
         "line" => {
@@ -6768,7 +6769,7 @@ fn element_geometric_length(
             let y1 = resolve_svg_coord_attr(node, overrides, "y1", vb_h, true, Some(0.0))?;
             let x2 = resolve_svg_coord_attr(node, overrides, "x2", vb_w, true, Some(0.0))?;
             let y2 = resolve_svg_coord_attr(node, overrides, "y2", vb_h, true, Some(0.0))?;
-            (x2 - x1).hypot(y2 - y1)
+            (x2 - x1).d_hypot(y2 - y1)
         }
         "circle" => {
             let r = resolve_svg_coord_attr(node, overrides, "r", vb_diag, false, Some(0.0))?;
@@ -6809,10 +6810,10 @@ fn element_geometric_length(
             let mut total = 0.0_f32;
             let count = pts.len() / 2;
             for i in 1..count {
-                total += (pts[i * 2] - pts[(i - 1) * 2]).hypot(pts[i * 2 + 1] - pts[(i - 1) * 2 + 1]);
+                total += (pts[i * 2] - pts[(i - 1) * 2]).d_hypot(pts[i * 2 + 1] - pts[(i - 1) * 2 + 1]);
             }
             if node.tag_name().name() == "polygon" && count >= 2 {
-                total += (pts[0] - pts[(count - 1) * 2]).hypot(pts[1] - pts[(count - 1) * 2 + 1]);
+                total += (pts[0] - pts[(count - 1) * 2]).d_hypot(pts[1] - pts[(count - 1) * 2 + 1]);
             }
             total
         }
@@ -7446,7 +7447,7 @@ fn push_arc(
         return;
     }
     let phi = f64::from(x_axis_rot_deg).to_radians();
-    let (sin_phi, cos_phi) = phi.sin_cos();
+    let (sin_phi, cos_phi) = phi.d_sin_cos();
     let x1p = cos_phi * dx + sin_phi * dy;
     let y1p = -sin_phi * dx + cos_phi * dy;
 
@@ -7478,7 +7479,7 @@ fn push_arc(
     let angle = |ux: f64, uy: f64, vx: f64, vy: f64| -> f64 {
         let cross = ux * vy - uy * vx;
         let dot = ux * vx + uy * vy;
-        cross.atan2(dot)
+        cross.d_atan2(dot)
     };
 
     let ux = (x1p - cxp) / rx;
@@ -7497,7 +7498,7 @@ fn push_arc(
     let steps = ((dtheta.abs() / 0.025).ceil() as usize).clamp(16, 256);
     for step in 1..=steps {
         let theta = theta1 + dtheta * (step as f64 / steps as f64);
-        let (st, ct) = theta.sin_cos();
+        let (st, ct) = theta.d_sin_cos();
         let px = cos_phi * rx * ct - sin_phi * ry * st + cx;
         let py = sin_phi * rx * ct + cos_phi * ry * st + cy;
         out.push((px as f32, py as f32));
@@ -8901,7 +8902,7 @@ fn resolve_stroke_box_inflation(
                     .ok()
                     .filter(|v| v.is_finite())
                     .map(|val| {
-                        let diag = view_box[2].hypot(view_box[3]) / std::f32::consts::SQRT_2;
+                        let diag = view_box[2].d_hypot(view_box[3]) / std::f32::consts::SQRT_2;
                         val / 100.0 * diag
                     })
                     .unwrap_or(0.0)
@@ -8926,11 +8927,11 @@ fn segment_stroke_box_transformed(
     pad: f32,
     mat: [f32; 6],
 ) -> BBox {
-    let pad_x = (mat[0] * pad).hypot(mat[2] * pad);
-    let pad_y = (mat[1] * pad).hypot(mat[3] * pad);
+    let pad_x = (mat[0] * pad).d_hypot(mat[2] * pad);
+    let pad_y = (mat[1] * pad).d_hypot(mat[3] * pad);
     let dx = x2 - x1;
     let dy = y2 - y1;
-    let len = dx.hypot(dy);
+    let len = dx.d_hypot(dy);
     if len <= 1e-6 {
         let (tx, ty) = mat_point(mat, x1, y1);
         if cap.eq_ignore_ascii_case("round") {
@@ -9123,7 +9124,7 @@ fn open_polyline_stroke_box_transformed(
     for &p in pts {
         if clean
             .last()
-            .is_none_or(|&(lx, ly)| (p.0 - lx).hypot(p.1 - ly) > 1e-6)
+            .is_none_or(|&(lx, ly)| (p.0 - lx).d_hypot(p.1 - ly) > 1e-6)
         {
             clean.push(p);
         }
@@ -9131,7 +9132,7 @@ fn open_polyline_stroke_box_transformed(
     if closed
         && clean.len() > 2
         && let (Some(&first), Some(&last)) = (clean.first(), clean.last())
-        && (first.0 - last.0).hypot(first.1 - last.1) <= 1e-6
+        && (first.0 - last.0).d_hypot(first.1 - last.1) <= 1e-6
     {
         clean.pop();
     }
@@ -9159,7 +9160,7 @@ fn open_polyline_stroke_box_transformed(
         let c = clean[(k + 1) % clean.len()];
         let dx = c.0 - a.0;
         let dy = c.1 - a.1;
-        let len = dx.hypot(dy);
+        let len = dx.d_hypot(dy);
         let ux = dx / len;
         let uy = dy / len;
         let nx = -uy;
@@ -9185,8 +9186,8 @@ fn open_polyline_stroke_box_transformed(
                 let (wx, wy) = mat_point(mat, end_pt.0, end_pt.1);
                 let (ax, ay) = mat_vec(mat, out_u.0 * pad, out_u.1 * pad);
                 let (bx, by) = mat_vec(mat, n.0 * pad, n.1 * pad);
-                let rx = ax.hypot(bx);
-                let ry = ay.hypot(by);
+                let rx = ax.d_hypot(bx);
+                let ry = ay.d_hypot(by);
                 let mut x_lo = (wx - bx).min(wx + bx);
                 let mut x_hi = (wx - bx).max(wx + bx);
                 if ax >= 0.0 {
@@ -9248,8 +9249,8 @@ fn open_polyline_stroke_box_transformed(
         }
         if is_round_join {
             // Exact extrema of the transformed outer circular arc of radius `pad` around `v`.
-            let ax = mat[2].atan2(mat[0]);
-            let ay = mat[3].atan2(mat[1]);
+            let ax = mat[2].d_atan2(mat[0]);
+            let ay = mat[3].d_atan2(mat[1]);
             let candidates = [
                 ax,
                 ax + std::f32::consts::PI,
@@ -9266,7 +9267,7 @@ fn open_polyline_stroke_box_transformed(
             let o1 = (s_outer * n_in.0, s_outer * n_in.1);
             let o2 = (s_outer * n_out.0, s_outer * n_out.1);
             for theta in candidates {
-                let (sin_t, cos_t) = theta.sin_cos();
+                let (sin_t, cos_t) = theta.d_sin_cos();
                 let on_arc = if foldback {
                     cos_t * u_in.0 + sin_t * u_in.1 >= -1e-6
                 } else if cross > 0.0 {
@@ -9680,8 +9681,8 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
                 }
                 let b = shape_world_bbox_with_overrides(node, acc_mat, view_box, Some(ov))?;
                 if pad > 0.0 {
-                    let pad_x = (acc_mat[0] * pad).hypot(acc_mat[2] * pad);
-                    let pad_y = (acc_mat[1] * pad).hypot(acc_mat[3] * pad);
+                    let pad_x = (acc_mat[0] * pad).d_hypot(acc_mat[2] * pad);
+                    let pad_y = (acc_mat[1] * pad).d_hypot(acc_mat[3] * pad);
                     return Some(BBox {
                         min_x: b.min_x - pad_x,
                         min_y: b.min_y - pad_y,
@@ -10388,8 +10389,8 @@ fn css_transform_to_svg(
             "skew" => {
                 if let Some(ax) = args.first() {
                     if let Some(ay) = args.get(1) {
-                        let tx = ax.value.to_radians().tan();
-                        let ty = ay.value.to_radians().tan();
+                        let tx = ax.value.to_radians().d_tan();
+                        let ty = ay.value.to_radians().d_tan();
                         if tx.is_finite() && ty.is_finite() {
                             ops.push(format!("matrix(1 {} {} 1 0 0)", fmt_num(ty), fmt_num(tx)));
                         }
@@ -10682,7 +10683,7 @@ fn parse_svg_transform_matrix(raw: &str) -> [f32; 6] {
             ]),
             "rotate" | "rotatez" if !args.is_empty() => {
                 let rad = args[0].to_radians();
-                let (s, c) = rad.sin_cos();
+                let (s, c) = rad.d_sin_cos();
                 if args.len() >= 3 {
                     let (cx, cy) = (args[1], args[2]);
                     Some(mat_mul(
@@ -10694,12 +10695,12 @@ fn parse_svg_transform_matrix(raw: &str) -> [f32; 6] {
                 }
             }
             "skew" if !args.is_empty() => {
-                let tx = args[0].to_radians().tan();
-                let ty = args.get(1).copied().unwrap_or(0.0).to_radians().tan();
+                let tx = args[0].to_radians().d_tan();
+                let ty = args.get(1).copied().unwrap_or(0.0).to_radians().d_tan();
                 Some([1.0, ty, tx, 1.0, 0.0, 0.0])
             }
-            "skewx" if !args.is_empty() => Some([1.0, 0.0, args[0].to_radians().tan(), 1.0, 0.0, 0.0]),
-            "skewy" if !args.is_empty() => Some([1.0, args[0].to_radians().tan(), 0.0, 1.0, 0.0, 0.0]),
+            "skewx" if !args.is_empty() => Some([1.0, 0.0, args[0].to_radians().d_tan(), 1.0, 0.0, 0.0]),
+            "skewy" if !args.is_empty() => Some([1.0, args[0].to_radians().d_tan(), 0.0, 1.0, 0.0, 0.0]),
             "matrix" if args.len() >= 6 => {
                 Some([args[0], args[1], args[2], args[3], args[4], args[5]])
             }
@@ -10805,7 +10806,7 @@ fn include_arc_bbox(
         return;
     }
     let phi = f64::from(phi_deg).to_radians();
-    let (sin_phi, cos_phi) = phi.sin_cos();
+    let (sin_phi, cos_phi) = phi.d_sin_cos();
     let x1p = cos_phi * dx2 + sin_phi * dy2;
     let y1p = -sin_phi * dx2 + cos_phi * dy2;
     let lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
@@ -10829,13 +10830,13 @@ fn include_arc_bbox(
     let cx = (cos_phi * cxp - sin_phi * cyp + (f64::from(x1) + f64::from(x2)) * 0.5) as f32;
     let cy = (sin_phi * cxp + cos_phi * cyp + (f64::from(y1) + f64::from(y2)) * 0.5) as f32;
     let angle_between = |ux: f64, uy: f64, vx: f64, vy: f64| -> f64 {
-        let len = ux.hypot(uy) * vx.hypot(vy);
+        let len = ux.d_hypot(uy) * vx.d_hypot(vy);
         if len < 1e-12 {
             return 0.0;
         }
         let cross = ux * vy - uy * vx;
         let dot = ux * vx + uy * vy;
-        cross.atan2(dot)
+        cross.d_atan2(dot)
     };
     let theta1 = angle_between(1.0, 0.0, (x1p - cxp) / rx, (y1p - cyp) / ry);
     let mut dtheta = angle_between(
@@ -10860,12 +10861,12 @@ fn include_arc_bbox(
     let (wcx, wcy) = mat_point(mat, cx, cy);
     let (ux, uy) = mat_vec(mat, cos_phi * rx, sin_phi * rx);
     let (vx, vy) = mat_vec(mat, -sin_phi * ry, cos_phi * ry);
-    let candidates = [vx.atan2(ux), vy.atan2(uy)];
+    let candidates = [vx.d_atan2(ux), vy.d_atan2(uy)];
     for base in candidates {
         for k in -4..=4 {
             let t = base + (k as f32) * std::f32::consts::PI;
             if t >= t_min && t <= t_max {
-                let (st, ct) = t.sin_cos();
+                let (st, ct) = t.d_sin_cos();
                 b.include_point(wcx + ux * ct + vx * st, wcy + uy * ct + vy * st);
             }
         }
@@ -11125,7 +11126,7 @@ fn shape_world_bbox_with_overrides(
     };
     let vw = view_box[2];
     let vh = view_box[3];
-    let vdiag = vw.hypot(vh) / std::f32::consts::SQRT_2;
+    let vdiag = vw.d_hypot(vh) / std::f32::consts::SQRT_2;
     match node.tag_name().name() {
         "path" => attr("d").and_then(|d| path_bbox(d, mat)),
         "circle" => {
@@ -11140,8 +11141,8 @@ fn shape_world_bbox_with_overrides(
                 .unwrap_or(0.0)
                 .abs();
             let (tx, ty) = mat_point(mat, cx, cy);
-            let hx = (mat[0] * r).hypot(mat[2] * r);
-            let hy = (mat[1] * r).hypot(mat[3] * r);
+            let hx = (mat[0] * r).d_hypot(mat[2] * r);
+            let hy = (mat[1] * r).d_hypot(mat[3] * r);
             Some(BBox {
                 min_x: tx - hx,
                 min_y: ty - hy,
@@ -11165,8 +11166,8 @@ fn shape_world_bbox_with_overrides(
                 .unwrap_or(0.0)
                 .abs();
             let (tx, ty) = mat_point(mat, cx, cy);
-            let hx = (mat[0] * rx).hypot(mat[2] * ry);
-            let hy = (mat[1] * rx).hypot(mat[3] * ry);
+            let hx = (mat[0] * rx).d_hypot(mat[2] * ry);
+            let hy = (mat[1] * rx).d_hypot(mat[3] * ry);
             Some(BBox {
                 min_x: tx - hx,
                 min_y: ty - hy,
@@ -11527,7 +11528,7 @@ fn measure_node_visual_bounds(
                     .ok()
                     .filter(|v| v.is_finite())
                     .map(|val| {
-                        let diag = view_box[2].hypot(view_box[3]) / std::f32::consts::SQRT_2;
+                        let diag = view_box[2].d_hypot(view_box[3]) / std::f32::consts::SQRT_2;
                         val / 100.0 * diag
                     })
             } else {
@@ -11570,7 +11571,7 @@ fn measure_node_visual_bounds(
         let tag = node.tag_name().name();
         let zero_dim_unrendered = match tag {
             "circle" => {
-                let vdiag = view_box[2].hypot(view_box[3]) / std::f32::consts::SQRT_2;
+                let vdiag = view_box[2].d_hypot(view_box[3]) / std::f32::consts::SQRT_2;
                 node.attribute("r")
                     .and_then(|s| parse_geom_len(s, vdiag))
                     .unwrap_or(0.0)
@@ -11699,8 +11700,8 @@ fn measure_node_visual_bounds(
                         world = lb;
                     }
                 } else {
-                    let pad_x = stroke_width * 0.55 * mat[0].hypot(mat[2]);
-                    let pad_y = stroke_width * 0.55 * mat[1].hypot(mat[3]);
+                    let pad_x = stroke_width * 0.55 * mat[0].d_hypot(mat[2]);
+                    let pad_y = stroke_width * 0.55 * mat[1].d_hypot(mat[3]);
                     world.min_x -= pad_x;
                     world.max_x += pad_x;
                     world.min_y -= pad_y;
@@ -12479,7 +12480,7 @@ fn decompose_2d_affine(m: [f32; 6]) -> Option<(f32, f32, f32, f32, f32, f32)> {
     if !m.iter().all(|v| v.is_finite()) || (a * d - b * c).abs() <= 1e-12 {
         return None;
     }
-    let mut scale_x = a.hypot(b);
+    let mut scale_x = a.d_hypot(b);
     let (mut r0x, mut r0y) = if scale_x > 1e-12 {
         (a / scale_x, b / scale_x)
     } else {
@@ -12488,7 +12489,7 @@ fn decompose_2d_affine(m: [f32; 6]) -> Option<(f32, f32, f32, f32, f32, f32)> {
     let mut shear = r0x * c + r0y * d;
     let mut r1x = c - r0x * shear;
     let mut r1y = d - r0y * shear;
-    let mut scale_y = r1x.hypot(r1y);
+    let mut scale_y = r1x.d_hypot(r1y);
     if scale_y > 1e-12 {
         r1x /= scale_y;
         r1y /= scale_y;
@@ -12510,7 +12511,7 @@ fn decompose_2d_affine(m: [f32; 6]) -> Option<(f32, f32, f32, f32, f32, f32)> {
             shear = -shear;
         }
     }
-    let angle = r0y.atan2(r0x);
+    let angle = r0y.d_atan2(r0x);
     Some((e, f, scale_x, scale_y, shear, angle))
 }
 
@@ -12541,7 +12542,7 @@ fn interpolate_2d_matrix(ma: [f32; 6], mb: [f32; 6], t: f32) -> [f32; 6] {
         delta_ang += 2.0 * std::f32::consts::PI;
     }
     let ang = da.5 + delta_ang * t;
-    let (sin, cos) = ang.sin_cos();
+    let (sin, cos) = ang.d_sin_cos();
     [
         cos * sx,
         sin * sx,
