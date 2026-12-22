@@ -24,13 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: clippy, rustfmt
 
       - uses: taiki-e/install-action@taplo
-
-      - uses: Swatinem/rust-cache@v2
 
       - name: Check TOML formatting
         run: taplo check
@@ -44,9 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
 
       - name: Run workspace tests
         env:
@@ -59,10 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install embedded and WASM targets
-        run: rustup target add thumbv7em-none-eabihf riscv32imafc-unknown-none-elf wasm32-unknown-unknown
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: thumbv7em-none-eabihf, riscv32imafc-unknown-none-elf, wasm32-unknown-unknown
 
       - name: Check ARM Cortex-M4F (no_std, zero-alloc)
         run: cargo check -p vecanim-ir -p vecanim -p vecanim-eg --no-default-features --locked --target thumbv7em-none-eabihf
@@ -79,9 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
 
       - name: Verify workspace crate packages
         run: cargo package --workspace --locked
