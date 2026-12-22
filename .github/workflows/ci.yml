@@ -59,9 +59,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: thumbv7em-none-eabihf, riscv32imafc-unknown-none-elf, wasm32-unknown-unknown
+      - name: Install embedded and WASM targets
+        run: rustup target add thumbv7em-none-eabihf riscv32imafc-unknown-none-elf wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2
 
