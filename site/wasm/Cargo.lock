@@ -10,7 +10,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "vecanim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
  "vecanim-ir",
@@ -18,14 +18,14 @@ dependencies = [
 
 [[package]]
 name = "vecanim-ir"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "vecanim-mesh"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "vecanim",
  "vecanim-ir",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "vecanim-rig"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
  "vecanim-ir",

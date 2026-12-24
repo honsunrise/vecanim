@@ -86,7 +86,7 @@ if(DEFINED ESP_PLATFORM)
     target_link_libraries(${COMPONENT_LIB} INTERFACE vecanim_imported)
 else()
     cmake_minimum_required(VERSION 3.16)
-    project(vecanim VERSION 0.2.0 LANGUAGES C)
+    project(vecanim VERSION 0.2.1 LANGUAGES C)
     include(GNUInstallDirs)
 
     set(_va_target_is_bare_metal FALSE)

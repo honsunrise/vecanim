@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "vecanim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
  "resvg",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "vecanim-c"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "vecanim",
  "vecanim-mesh",
@@ -965,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "vecanim-compiler"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cssparser",
  "libm",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "vecanim-eg"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "embedded-graphics-core",
  "vecanim",
@@ -995,14 +995,14 @@ dependencies = [
 
 [[package]]
 name = "vecanim-ir"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "vecanim-mesh"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "vecanim",
  "vecanim-ir",
@@ -1011,7 +1011,7 @@ dependencies = [
 
 [[package]]
 name = "vecanim-rig"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
  "vecanim-ir",

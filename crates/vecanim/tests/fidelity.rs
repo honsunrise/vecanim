@@ -11374,3 +11374,85 @@ fn joint_review_bezier_sliver_scurve_reverse_gop_unused_mask_and_stream_caps() {
         );
     }
 }
+
+#[test]
+fn hollow_small_radius_strokes_and_anisotropic_curves_match_resvg() {
+    // Radii r=6, r=5, r=4 on a 24x24 viewBox rendered at 64x64 map to 16.0, 13.33, 10.67 px,
+    // which previously fell inside the coarse STROKE_FLATNESS=0.32 band and shrunk inward by ~0.3 px.
+    // Compare directly against a 16x16 analytical annulus ground truth (exact to < 1/256).
+    let size = 64u32;
+    let scale = size as f32 / 24.0;
+    let sw = 1.5f32;
+    for r_user in [6.0f32, 5.0, 4.0] {
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+                <circle cx="12" cy="12" r="{r_user}" fill="none" stroke="#38bdf8" stroke-width="{sw}"/>
+            </svg>"##
+        );
+        let asset = compile_svg(&svg, CompileOptions::default()).unwrap();
+        let got = rasterize_rgba(&asset, size, size, RenderOptions::default()).unwrap();
+
+        let cx = 12.0 * scale;
+        let cy = 12.0 * scale;
+        let r_dev = r_user * scale;
+        let hw_dev = 0.5 * sw * scale;
+        let r_in_sq = (r_dev - hw_dev) * (r_dev - hw_dev);
+        let r_out_sq = (r_dev + hw_dev) * (r_dev + hw_dev);
+
+        let mut max_alpha_diff = 0u8;
+        let mut alpha_err_sum = 0u64;
+        for py in 0..size {
+            for px in 0..size {
+                let mut inside = 0u32;
+                for sy in 0..16u32 {
+                    let y = py as f32 + (sy as f32 + 0.5) / 16.0 - cy;
+                    for sx in 0..16u32 {
+                        let x = px as f32 + (sx as f32 + 0.5) / 16.0 - cx;
+                        let d2 = x * x + y * y;
+                        if d2 >= r_in_sq && d2 <= r_out_sq {
+                            inside += 1;
+                        }
+                    }
+                }
+                let exact_a = ((inside * 255 + 128) / 256) as u8;
+                let got_a = got[((py * size + px) * 4 + 3) as usize];
+                let diff = got_a.abs_diff(exact_a);
+                max_alpha_diff = max_alpha_diff.max(diff);
+                alpha_err_sum += diff as u64;
+            }
+        }
+        let alpha_mae = alpha_err_sum as f64 / (size * size) as f64;
+        assert!(
+            max_alpha_diff <= 42 && alpha_mae <= 0.50,
+            "r={r_user} (R_dev={r_dev:.2}): analytical annulus max_alpha_diff={max_alpha_diff}, alpha_mae={alpha_mae:.4}"
+        );
+        assert_matches_resvg("hollow_circle_stroke", &svg, size, RenderOptions::default(), 0.75);
+    }
+
+    let hollow_rrect = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+        <rect x="2" y="2" width="20" height="20" rx="5" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+    </svg>"##;
+    assert_matches_resvg("hollow_rrect_48", hollow_rrect, 48, RenderOptions::default(), 1.25);
+    assert_matches_resvg("hollow_rrect_64", hollow_rrect, 64, RenderOptions::default(), 1.25);
+
+    let hollow_arc = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+        <path d="M12 8 A4 4 0 1 1 8 12" fill="none" stroke="#fb923c" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>"##;
+    assert_matches_resvg("hollow_arc_48", hollow_arc, 48, RenderOptions::default(), 0.75);
+    assert_matches_resvg("hollow_arc_64", hollow_arc, 64, RenderOptions::default(), 0.75);
+
+    // Non-similarity (anisotropic scale) stroke + dashed curve in user space at high scale.
+    let anisotropic_and_dashed = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+        <g transform="translate(12 12) scale(1.25 0.75) translate(-12 -12)">
+            <circle cx="12" cy="12" r="6" fill="none" stroke="#e2e8f0" stroke-width="1.5"/>
+        </g>
+        <path d="M3 18 C8 16.5 16 19.5 21 18" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="3 1.5"/>
+    </svg>"##;
+    assert_matches_resvg(
+        "anisotropic_and_dashed_strokes",
+        anisotropic_and_dashed,
+        96,
+        RenderOptions::default(),
+        1.0,
+    );
+}

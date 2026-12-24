@@ -18,7 +18,7 @@ exclude = [
 resolver = "3"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 readme = "README.md"
@@ -28,8 +28,8 @@ rust-version = "1.89"
 [workspace.dependencies]
 embedded-graphics-core = "0.4"
 libm = "0.2"
-vecanim = { path = "crates/vecanim", version = "0.2.0", default-features = false }
-vecanim-compiler = { path = "crates/vecanim-compiler", version = "0.2.0" }
-vecanim-ir = { path = "crates/vecanim-ir", version = "0.2.0", default-features = false }
-vecanim-mesh = { path = "crates/vecanim-mesh", version = "0.2.0", default-features = false }
-vecanim-rig = { path = "crates/vecanim-rig", version = "0.2.0", default-features = false }
+vecanim = { path = "crates/vecanim", version = "0.2.1", default-features = false }
+vecanim-compiler = { path = "crates/vecanim-compiler", version = "0.2.1" }
+vecanim-ir = { path = "crates/vecanim-ir", version = "0.2.1", default-features = false }
+vecanim-mesh = { path = "crates/vecanim-mesh", version = "0.2.1", default-features = false }
+vecanim-rig = { path = "crates/vecanim-rig", version = "0.2.1", default-features = false }

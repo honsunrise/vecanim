@@ -199,9 +199,9 @@ dependencies = [
  "nsh-icons-kubai",
  "png",
  "serde_json",
- "vecanim 0.2.0",
+ "vecanim 0.2.1",
  "vecanim-compiler",
- "vecanim-ir 0.2.0",
+ "vecanim-ir 0.2.1",
  "vecanim-mesh",
  "vecanim-rig",
 ]
@@ -612,15 +612,15 @@ dependencies = [
 
 [[package]]
 name = "vecanim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
- "vecanim-ir 0.2.0",
+ "vecanim-ir 0.2.1",
 ]
 
 [[package]]
 name = "vecanim-compiler"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cssparser",
  "libm",
@@ -632,7 +632,7 @@ dependencies = [
  "serde",
  "serde_json",
  "svgtypes",
- "vecanim-ir 0.2.0",
+ "vecanim-ir 0.2.1",
  "vecanim-mesh",
  "vecanim-rig",
 ]
@@ -648,26 +648,26 @@ dependencies = [
 
 [[package]]
 name = "vecanim-ir"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "vecanim-mesh"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
- "vecanim 0.2.0",
- "vecanim-ir 0.2.0",
+ "vecanim 0.2.1",
+ "vecanim-ir 0.2.1",
  "vecanim-rig",
 ]
 
 [[package]]
 name = "vecanim-rig"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libm",
- "vecanim-ir 0.2.0",
+ "vecanim-ir 0.2.1",
 ]
 
 [[package]]

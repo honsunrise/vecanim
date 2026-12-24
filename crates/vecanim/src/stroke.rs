@@ -13,7 +13,7 @@ use vecanim_ir::{F32Iter, GeomRef, IrLineCap, IrLineJoin, IrPathCmd, MAX_DASHES}
 #[cfg(feature = "alloc")]
 use crate::geom::for_each_owned_geom_cmd;
 use crate::geom::{
-    DEVICE_FLATNESS, STROKE_FLATNESS, affine_max_scale, flatten_cubic, flatten_cubic_dev_y_clipped,
+    DEVICE_FLATNESS, FlatnessTol, affine_max_scale, flatten_cubic, flatten_cubic_dev_y_clipped,
     flatten_cubic_stroke_y_clipped, flatten_quad, flatten_quad_dev_y_clipped, flatten_quad_stroke_y_clipped,
     for_each_geom_cmd,
 };
@@ -135,8 +135,7 @@ fn feed_stroked_with<S: EdgeSink>(
         return;
     }
     let scale = affine_max_scale(ctm);
-    let user_tol = (STROKE_FLATNESS / scale).clamp(1e-4, 0.5);
-    let tol_sq = user_tol * user_tol;
+    let user_tol = FlatnessTol::scaled(DEVICE_FLATNESS, scale);
     let hw = style.width * 0.5;
     let hw_dev = hw * scale;
 
@@ -262,10 +261,10 @@ fn feed_stroked_with<S: EdgeSink>(
         Some(s) if s > 0.0 => (ctm[0] / s, ctm[1] / s),
         _ => (1.0, 0.0),
     };
-    let eff_tol_sq = if dev_mode {
-        STROKE_FLATNESS * STROKE_FLATNESS
+    let eff_tol = if dev_mode {
+        FlatnessTol::device(DEVICE_FLATNESS * DEVICE_FLATNESS)
     } else {
-        tol_sq
+        user_tol
     };
     let eff_ctm = if dev_mode {
         [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
@@ -368,7 +367,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             p0,
                             p1,
                             p2,
-                            eff_tol_sq,
+                            eff_tol,
                             clip_y_min,
                             clip_y_max,
                             &mut |seg| match seg {
@@ -381,7 +380,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             },
                         );
                     } else {
-                        flatten_quad(p0, p1, p2, eff_tol_sq, &mut |ax, ay, bx, by| {
+                        flatten_quad(p0, p1, p2, eff_tol, &mut |ax, ay, bx, by| {
                             emitter.push_segment((ax, ay), (bx, by));
                         });
                     }
@@ -407,7 +406,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             p1,
                             p2,
                             p3,
-                            eff_tol_sq,
+                            eff_tol,
                             clip_y_min,
                             clip_y_max,
                             &mut |seg| match seg {
@@ -420,7 +419,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             },
                         );
                     } else {
-                        flatten_cubic(p0, p1, p2, p3, eff_tol_sq, &mut |ax, ay, bx, by| {
+                        flatten_cubic(p0, p1, p2, p3, eff_tol, &mut |ax, ay, bx, by| {
                             emitter.push_segment((ax, ay), (bx, by));
                         });
                     }
@@ -473,7 +472,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             p0,
                             (x1, y1),
                             (x, y),
-                            tol_sq,
+                            user_tol,
                             ctm,
                             clip_y_min,
                             clip_y_max,
@@ -487,7 +486,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             },
                         );
                     } else {
-                        flatten_quad(p0, (x1, y1), (x, y), tol_sq, &mut |ax, ay, bx, by| {
+                        flatten_quad(p0, (x1, y1), (x, y), user_tol, &mut |ax, ay, bx, by| {
                             emitter.push_segment((ax, ay), (bx, by));
                         });
                     }
@@ -510,7 +509,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             (x1, y1),
                             (x2, y2),
                             (x, y),
-                            tol_sq,
+                            user_tol,
                             ctm,
                             clip_y_min,
                             clip_y_max,
@@ -524,7 +523,7 @@ fn feed_stroked_with<S: EdgeSink>(
                             },
                         );
                     } else {
-                        flatten_cubic(p0, (x1, y1), (x2, y2), (x, y), tol_sq, &mut |ax, ay, bx, by| {
+                        flatten_cubic(p0, (x1, y1), (x2, y2), (x, y), user_tol, &mut |ax, ay, bx, by| {
                             emitter.push_segment((ax, ay), (bx, by));
                         });
                     }

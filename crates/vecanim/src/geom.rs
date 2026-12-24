@@ -13,12 +13,40 @@ const KAPPA: f32 = 0.552_284_8;
 /// Flattening tolerance in device pixels (sub-sixth-pixel accuracy).
 pub(crate) const DEVICE_FLATNESS: f32 = 0.15;
 
-/// Flattening tolerance for stroke outlines (Wang cubic bound `<= 0.22 px` true chord error).
-pub(crate) const STROKE_FLATNESS: f32 = 0.32;
-
 /// Squared cross-product tolerance (`|cross| <= 0.30 px^2`, `< 0.10 px^2` parabolic area error)
 /// preventing long shallow curves or S-curves from collapsing onto their chord.
 const AREA_TOL_SQ: f32 = 0.09;
+
+/// Coordinate-space-aware curve flattening tolerances (device space or scaled user space).
+#[derive(Clone, Copy)]
+pub(crate) struct FlatnessTol {
+    pub(crate) tol_sq: f32,
+    pub(crate) area_tol_sq: f32,
+    pub(crate) bulge_eps: f32,
+}
+
+impl FlatnessTol {
+    #[inline]
+    pub(crate) const fn device(tol_sq: f32) -> Self {
+        Self {
+            tol_sq,
+            area_tol_sq: AREA_TOL_SQ,
+            bulge_eps: 1.0 / 256.0,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn scaled(device_tol: f32, scale: f32) -> Self {
+        let user_tol = (device_tol / scale).clamp(1e-4, 0.5);
+        let inv_scale = (user_tol / device_tol).max(1e-4);
+        let inv_s2 = inv_scale * inv_scale;
+        Self {
+            tol_sq: user_tol * user_tol,
+            area_tol_sq: AREA_TOL_SQ * inv_s2 * inv_s2,
+            bulge_eps: (1.0 / 256.0) * inv_scale,
+        }
+    }
+}
 
 /// Maximum iterative subdivision depth per Bézier curve (zero heap, zero recursion).
 const MAX_SUBDIV_DEPTH: u8 = 10;
@@ -27,41 +55,43 @@ const MAX_SUBDIV_DEPTH: u8 = 10;
 const SUBDIV_STACK_CAP: usize = MAX_SUBDIV_DEPTH as usize + 2;
 
 #[inline]
-fn quad_is_flat(a: (f32, f32), b: (f32, f32), c: (f32, f32), tol_sq: f32) -> bool {
+fn quad_is_flat(a: (f32, f32), b: (f32, f32), c: (f32, f32), tol: FlatnessTol) -> bool {
     let dx = a.0 - 2.0 * b.0 + c.0;
     let dy = a.1 - 2.0 * b.1 + c.1;
-    if (dx * dx + dy * dy) > 16.0 * tol_sq {
+    if (dx * dx + dy * dy) > 16.0 * tol.tol_sq {
         return false;
     }
     let cdx = c.0 - a.0;
     let cdy = c.1 - a.1;
     let cross = cdx * (b.1 - a.1) - cdy * (b.0 - a.0);
-    if cross * cross > AREA_TOL_SQ {
+    if cross * cross > tol.area_tol_sq {
         return false;
     }
-    let horiz_bulge = cdy.abs() <= (1.0 / 256.0) && (b.1 - a.1).abs() > (1.0 / 256.0);
-    let vert_bulge = cdx.abs() <= (1.0 / 256.0) && (b.0 - a.0).abs() > (1.0 / 256.0);
+    let eps = tol.bulge_eps;
+    let horiz_bulge = cdy.abs() <= eps && (b.1 - a.1).abs() > eps;
+    let vert_bulge = cdx.abs() <= eps && (b.0 - a.0).abs() > eps;
     !horiz_bulge && !vert_bulge
 }
 
 #[inline]
-fn cubic_is_flat(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32), tol_sq: f32) -> bool {
+fn cubic_is_flat(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32), tol: FlatnessTol) -> bool {
     let ux = 3.0 * b.0 - 2.0 * a.0 - d.0;
     let uy = 3.0 * b.1 - 2.0 * a.1 - d.1;
     let vx = 3.0 * c.0 - 2.0 * d.0 - a.0;
     let vy = 3.0 * c.1 - 2.0 * d.1 - a.1;
-    if (ux * ux + uy * uy).max(vx * vx + vy * vy) > 16.0 * tol_sq {
+    if (ux * ux + uy * uy).max(vx * vx + vy * vy) > 16.0 * tol.tol_sq {
         return false;
     }
     let cdx = d.0 - a.0;
     let cdy = d.1 - a.1;
     let cross1 = cdx * (b.1 - a.1) - cdy * (b.0 - a.0);
     let cross2 = cdx * (c.1 - a.1) - cdy * (c.0 - a.0);
-    if (cross1 * cross1).max(cross2 * cross2) > AREA_TOL_SQ {
+    if (cross1 * cross1).max(cross2 * cross2) > tol.area_tol_sq {
         return false;
     }
-    let horiz_bulge = cdy.abs() <= (1.0 / 256.0) && (b.1 - a.1).abs().max((c.1 - a.1).abs()) > (1.0 / 256.0);
-    let vert_bulge = cdx.abs() <= (1.0 / 256.0) && (b.0 - a.0).abs().max((c.0 - a.0).abs()) > (1.0 / 256.0);
+    let eps = tol.bulge_eps;
+    let horiz_bulge = cdy.abs() <= eps && (b.1 - a.1).abs().max((c.1 - a.1).abs()) > eps;
+    let vert_bulge = cdx.abs() <= eps && (b.0 - a.0).abs().max((c.0 - a.0).abs()) > eps;
     !horiz_bulge && !vert_bulge
 }
 
@@ -70,10 +100,10 @@ pub(crate) fn flatten_quad(
     p0: (f32, f32),
     p1: (f32, f32),
     p2: (f32, f32),
-    tol_sq: f32,
+    tol: FlatnessTol,
     emit_seg: &mut impl FnMut(f32, f32, f32, f32),
 ) {
-    if quad_is_flat(p0, p1, p2, tol_sq) {
+    if quad_is_flat(p0, p1, p2, tol) {
         emit_seg(p0.0, p0.1, p2.0, p2.1);
         return;
     }
@@ -88,7 +118,7 @@ pub(crate) fn flatten_quad(
     while sp > 0 {
         sp -= 1;
         let (a, b, c, depth) = stack[sp];
-        if quad_is_flat(a, b, c, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if quad_is_flat(a, b, c, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit_seg(a.0, a.1, c.0, c.1);
             continue;
         }
@@ -107,10 +137,10 @@ pub(crate) fn flatten_cubic(
     p1: (f32, f32),
     p2: (f32, f32),
     p3: (f32, f32),
-    tol_sq: f32,
+    tol: FlatnessTol,
     emit_seg: &mut impl FnMut(f32, f32, f32, f32),
 ) {
-    if cubic_is_flat(p0, p1, p2, p3, tol_sq) {
+    if cubic_is_flat(p0, p1, p2, p3, tol) {
         emit_seg(p0.0, p0.1, p3.0, p3.1);
         return;
     }
@@ -129,7 +159,7 @@ pub(crate) fn flatten_cubic(
     while sp > 0 {
         sp -= 1;
         let (a, b, c, d, depth) = stack[sp];
-        if cubic_is_flat(a, b, c, d, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if cubic_is_flat(a, b, c, d, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit_seg(a.0, a.1, d.0, d.1);
             continue;
         }
@@ -159,7 +189,8 @@ pub(crate) fn flatten_quad_y_clipped(
     if p0.1.max(p1.1).max(p2.1) <= clip_y0 || p0.1.min(p1.1).min(p2.1) >= clip_y1 {
         return;
     }
-    if quad_is_flat(p0, p1, p2, tol_sq) {
+    let tol = FlatnessTol::device(tol_sq);
+    if quad_is_flat(p0, p1, p2, tol) {
         emit_seg(p0.0, p0.1, p2.0, p2.1);
         return;
     }
@@ -177,7 +208,7 @@ pub(crate) fn flatten_quad_y_clipped(
         if a.1.max(b.1).max(c.1) <= clip_y0 || a.1.min(b.1).min(c.1) >= clip_y1 {
             continue;
         }
-        if quad_is_flat(a, b, c, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if quad_is_flat(a, b, c, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit_seg(a.0, a.1, c.0, c.1);
             continue;
         }
@@ -206,7 +237,8 @@ pub(crate) fn flatten_cubic_y_clipped(
     if p0.1.max(p1.1).max(p2.1).max(p3.1) <= clip_y0 || p0.1.min(p1.1).min(p2.1).min(p3.1) >= clip_y1 {
         return;
     }
-    if cubic_is_flat(p0, p1, p2, p3, tol_sq) {
+    let tol = FlatnessTol::device(tol_sq);
+    if cubic_is_flat(p0, p1, p2, p3, tol) {
         emit_seg(p0.0, p0.1, p3.0, p3.1);
         return;
     }
@@ -228,7 +260,7 @@ pub(crate) fn flatten_cubic_y_clipped(
         if a.1.max(b.1).max(c.1).max(d.1) <= clip_y0 || a.1.min(b.1).min(c.1).min(d.1) >= clip_y1 {
             continue;
         }
-        if cubic_is_flat(a, b, c, d, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if cubic_is_flat(a, b, c, d, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit_seg(a.0, a.1, d.0, d.1);
             continue;
         }
@@ -250,7 +282,7 @@ pub(crate) fn flatten_quad_stroke_y_clipped(
     p0: (f32, f32),
     p1: (f32, f32),
     p2: (f32, f32),
-    tol_sq: f32,
+    tol: FlatnessTol,
     clip_y_min: f32,
     clip_y_max: f32,
     emit: &mut impl FnMut(Option<(f32, f32, f32, f32)>),
@@ -259,9 +291,17 @@ pub(crate) fn flatten_quad_stroke_y_clipped(
         emit(None);
         return;
     }
+    if quad_is_flat(p0, p1, p2, tol) {
+        emit(Some((p0.0, p0.1, p2.0, p2.1)));
+        return;
+    }
     let mut stack = [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
-    stack[0] = (p0, p1, p2, 0);
-    let mut sp = 1usize;
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let mid0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    stack[0] = (mid0, bc0, p2, 1);
+    stack[1] = (p0, ab0, mid0, 1);
+    let mut sp = 2usize;
 
     while sp > 0 {
         sp -= 1;
@@ -270,9 +310,7 @@ pub(crate) fn flatten_quad_stroke_y_clipped(
             emit(None);
             continue;
         }
-        let dx = a.0 - 2.0 * b.0 + c.0;
-        let dy = a.1 - 2.0 * b.1 + c.1;
-        if (dx * dx + dy * dy) <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if quad_is_flat(a, b, c, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit(Some((a.0, a.1, c.0, c.1)));
             continue;
         }
@@ -293,7 +331,7 @@ pub(crate) fn flatten_cubic_stroke_y_clipped(
     p1: (f32, f32),
     p2: (f32, f32),
     p3: (f32, f32),
-    tol_sq: f32,
+    tol: FlatnessTol,
     clip_y_min: f32,
     clip_y_max: f32,
     emit: &mut impl FnMut(Option<(f32, f32, f32, f32)>),
@@ -302,10 +340,21 @@ pub(crate) fn flatten_cubic_stroke_y_clipped(
         emit(None);
         return;
     }
+    if cubic_is_flat(p0, p1, p2, p3, tol) {
+        emit(Some((p0.0, p0.1, p3.0, p3.1)));
+        return;
+    }
     let mut stack =
         [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
-    stack[0] = (p0, p1, p2, p3, 0);
-    let mut sp = 1usize;
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let cd0 = ((p2.0 + p3.0) * 0.5, (p2.1 + p3.1) * 0.5);
+    let abc0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    let bcd0 = ((bc0.0 + cd0.0) * 0.5, (bc0.1 + cd0.1) * 0.5);
+    let mid0 = ((abc0.0 + bcd0.0) * 0.5, (abc0.1 + bcd0.1) * 0.5);
+    stack[0] = (mid0, bcd0, cd0, p3, 1);
+    stack[1] = (p0, ab0, abc0, mid0, 1);
+    let mut sp = 2usize;
 
     while sp > 0 {
         sp -= 1;
@@ -314,12 +363,7 @@ pub(crate) fn flatten_cubic_stroke_y_clipped(
             emit(None);
             continue;
         }
-        let ux = 3.0 * b.0 - 2.0 * a.0 - d.0;
-        let uy = 3.0 * b.1 - 2.0 * a.1 - d.1;
-        let vx = 3.0 * c.0 - 2.0 * d.0 - a.0;
-        let vy = 3.0 * c.1 - 2.0 * d.1 - a.1;
-        let err_sq = (ux * ux + uy * uy).max(vx * vx + vy * vy);
-        if err_sq <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if cubic_is_flat(a, b, c, d, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit(Some((a.0, a.1, d.0, d.1)));
             continue;
         }
@@ -342,7 +386,7 @@ pub(crate) fn flatten_quad_dev_y_clipped(
     p0: (f32, f32),
     p1: (f32, f32),
     p2: (f32, f32),
-    tol_sq: f32,
+    tol: FlatnessTol,
     ctm: [f32; 6],
     clip_y_min: f32,
     clip_y_max: f32,
@@ -354,9 +398,17 @@ pub(crate) fn flatten_quad_dev_y_clipped(
         emit(None);
         return;
     }
+    if quad_is_flat(p0, p1, p2, tol) {
+        emit(Some((p0.0, p0.1, p2.0, p2.1)));
+        return;
+    }
     let mut stack = [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
-    stack[0] = (p0, p1, p2, 0);
-    let mut sp = 1usize;
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let mid0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    stack[0] = (mid0, bc0, p2, 1);
+    stack[1] = (p0, ab0, mid0, 1);
+    let mut sp = 2usize;
 
     while sp > 0 {
         sp -= 1;
@@ -366,9 +418,7 @@ pub(crate) fn flatten_quad_dev_y_clipped(
             emit(None);
             continue;
         }
-        let dx = a.0 - 2.0 * b.0 + c.0;
-        let dy_e = a.1 - 2.0 * b.1 + c.1;
-        if (dx * dx + dy_e * dy_e) <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if quad_is_flat(a, b, c, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit(Some((a.0, a.1, c.0, c.1)));
             continue;
         }
@@ -389,7 +439,7 @@ pub(crate) fn flatten_cubic_dev_y_clipped(
     p1: (f32, f32),
     p2: (f32, f32),
     p3: (f32, f32),
-    tol_sq: f32,
+    tol: FlatnessTol,
     ctm: [f32; 6],
     clip_y_min: f32,
     clip_y_max: f32,
@@ -401,10 +451,21 @@ pub(crate) fn flatten_cubic_dev_y_clipped(
         emit(None);
         return;
     }
+    if cubic_is_flat(p0, p1, p2, p3, tol) {
+        emit(Some((p0.0, p0.1, p3.0, p3.1)));
+        return;
+    }
     let mut stack =
         [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
-    stack[0] = (p0, p1, p2, p3, 0);
-    let mut sp = 1usize;
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let cd0 = ((p2.0 + p3.0) * 0.5, (p2.1 + p3.1) * 0.5);
+    let abc0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    let bcd0 = ((bc0.0 + cd0.0) * 0.5, (bc0.1 + cd0.1) * 0.5);
+    let mid0 = ((abc0.0 + bcd0.0) * 0.5, (abc0.1 + bcd0.1) * 0.5);
+    stack[0] = (mid0, bcd0, cd0, p3, 1);
+    stack[1] = (p0, ab0, abc0, mid0, 1);
+    let mut sp = 2usize;
 
     while sp > 0 {
         sp -= 1;
@@ -414,12 +475,7 @@ pub(crate) fn flatten_cubic_dev_y_clipped(
             emit(None);
             continue;
         }
-        let ux = 3.0 * b.0 - 2.0 * a.0 - d.0;
-        let uy = 3.0 * b.1 - 2.0 * a.1 - d.1;
-        let vx = 3.0 * c.0 - 2.0 * d.0 - a.0;
-        let vy = 3.0 * c.1 - 2.0 * d.1 - a.1;
-        let err_sq = (ux * ux + uy * uy).max(vx * vx + vy * vy);
-        if err_sq <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+        if cubic_is_flat(a, b, c, d, tol) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit(Some((a.0, a.1, d.0, d.1)));
             continue;
         }
