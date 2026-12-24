@@ -9,8 +9,146 @@ use crate::timing::{AnimationSpec, PlaybackMode, RestAnchor};
 /// 4-byte magic prefix identifying a compiled `VA01` vector animation payload.
 pub const VA01_MAGIC: [u8; 4] = *b"VA01";
 
-/// Current `VA01` binary schema version (`v4`: integer-millisecond timebase + compiler baked color slots).
-pub const VA01_VERSION: u8 = 4;
+/// Current `VA01` binary schema version (`v5`: header-declared path/GOP codec & optional LZ4 blocks;
+/// decoders remain backwards-compatible with `v4`).
+pub const VA01_VERSION: u8 = 5;
+
+/// Minimum `VA01` binary schema version supported by the v5 decoder.
+pub const VA01_MIN_VERSION: u8 = 4;
+
+/// Path and inter-frame encoding scheme declared in the `VA01 v5` binary header.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PathCodec {
+    /// Uncompressed IEEE-754 `f32` path commands (default for exact icons & SVG).
+    #[default]
+    RawF32 = 0,
+    /// Quantized relative zigzag-varint paths with bit-packed command tags (`0` extra RAM).
+    QPathIntra = 1,
+    /// GOP I-frame + single-hop P-frame (`Keep` / `Translate` / `New`) with O(1) seek table (`0` extra RAM).
+    QPathGop1Hop = 2,
+    /// GOP I-frame + chained P-frame (`Keep` / `Translate` / `MorphDelta` / `New`) with O(1) seek table.
+    QPathGopChain = 3,
+}
+
+/// Optional GOP-level block compression declared in the `VA01 v5` binary header.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum BlockCompression {
+    /// Uncompressed blocks (direct Flash XIP streaming).
+    #[default]
+    None = 0,
+    /// Pure `#![no_std]` LZ4 raw-block compression per GOP.
+    Lz4 = 1,
+}
+
+/// Header-declared codec configuration for `VA01 v5` payloads (packed into 1 header byte).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct CodecConfig {
+    /// Path and inter-frame encoding mode (`bits [1:0]`).
+    pub path_codec: PathCodec,
+    /// Optional GOP block compression (`bits [3:2]`).
+    pub block: BlockCompression,
+    /// Subpixel quantization shift (`bits [7:4]`, scale = `1 << quant_shift`, valid `0..=8`).
+    pub quant_shift: u8,
+}
+
+impl CodecConfig {
+    /// Legacy uncompressed IEEE-754 `f32` encoding.
+    pub const RAW: Self = Self {
+        path_codec: PathCodec::RawF32,
+        block: BlockCompression::None,
+        quant_shift: 0,
+    };
+
+    /// Zero-RAM intra-frame quantized relative varint encoding (`0.25 px` step).
+    pub const QPATH_INTRA: Self = Self {
+        path_codec: PathCodec::QPathIntra,
+        block: BlockCompression::None,
+        quant_shift: 2,
+    };
+
+    /// Zero-RAM single-hop GOP I/P contour reuse (`Keep`/`Translate`/`New`, `0.25 px` step).
+    pub const QPATH_GOP_1HOP: Self = Self {
+        path_codec: PathCodec::QPathGop1Hop,
+        block: BlockCompression::None,
+        quant_shift: 2,
+    };
+
+    /// Chained GOP I/P with `MorphDelta` control-point residuals (`0.25 px` step).
+    pub const QPATH_GOP_CHAIN: Self = Self {
+        path_codec: PathCodec::QPathGopChain,
+        block: BlockCompression::None,
+        quant_shift: 2,
+    };
+
+    /// Single-hop GOP I/P combined with `#![no_std]` GOP-level LZ4 compression (`0.25 px` step).
+    pub const QPATH_GOP_1HOP_LZ4: Self = Self {
+        path_codec: PathCodec::QPathGop1Hop,
+        block: BlockCompression::Lz4,
+        quant_shift: 2,
+    };
+
+    /// Chained GOP I/P (`MorphDelta`) combined with `#![no_std]` GOP-level LZ4 compression (`0.25 px` step).
+    pub const QPATH_GOP_CHAIN_LZ4: Self = Self {
+        path_codec: PathCodec::QPathGopChain,
+        block: BlockCompression::Lz4,
+        quant_shift: 2,
+    };
+
+    /// Packs this codec configuration into the single `VA01 v5` header byte.
+    #[inline]
+    pub const fn to_byte(self) -> u8 {
+        let p = (self.path_codec as u8) & 0x03;
+        let b = ((self.block as u8) & 0x03) << 2;
+        let q = (self.quant_shift & 0x0F) << 4;
+        p | b | q
+    }
+
+    /// Unpacks a `VA01 v5` codec header byte with full validation.
+    #[inline]
+    pub const fn from_byte(byte: u8) -> Result<Self, IrError> {
+        let path_codec = match byte & 0x03 {
+            0 => PathCodec::RawF32,
+            1 => PathCodec::QPathIntra,
+            2 => PathCodec::QPathGop1Hop,
+            _ => PathCodec::QPathGopChain,
+        };
+        let block = match (byte >> 2) & 0x03 {
+            0 => BlockCompression::None,
+            1 => BlockCompression::Lz4,
+            _ => return Err(IrError::InvalidTag("block_compression", byte)),
+        };
+        let quant_shift = (byte >> 4) & 0x0F;
+        if quant_shift > 8 {
+            return Err(IrError::InvalidTag("quant_shift", quant_shift));
+        }
+        Ok(Self {
+            path_codec,
+            block,
+            quant_shift,
+        })
+    }
+
+    /// Returns `true` when streaming this codec requires a fixed scratch buffer (`StreamScratch`).
+    #[inline]
+    pub const fn requires_stream_scratch(self) -> bool {
+        matches!(self.path_codec, PathCodec::QPathGopChain) || matches!(self.block, BlockCompression::Lz4)
+    }
+
+    /// Short human-readable label identifying the codec scheme.
+    #[inline]
+    pub const fn label(self) -> &'static str {
+        match (self.path_codec, self.block) {
+            (PathCodec::RawF32, BlockCompression::None) => "raw-f32",
+            (PathCodec::RawF32, BlockCompression::Lz4) => "raw-f32+lz4",
+            (PathCodec::QPathIntra, BlockCompression::None) => "qpath-intra",
+            (PathCodec::QPathIntra, BlockCompression::Lz4) => "qpath-intra+lz4",
+            (PathCodec::QPathGop1Hop, BlockCompression::None) => "gop-1hop",
+            (PathCodec::QPathGop1Hop, BlockCompression::Lz4) => "gop-1hop+lz4",
+            (PathCodec::QPathGopChain, BlockCompression::None) => "gop-chain",
+            (PathCodec::QPathGopChain, BlockCompression::Lz4) => "gop-chain+lz4",
+        }
+    }
+}
 
 /// Control-character placeholder (`U+0001`, forbidden in XML 1.0) emitted by `vecanim-compiler`
 /// into `IrPayload::BakedFrames` templates at every verified color-substitution site.
@@ -63,6 +201,8 @@ impl AssetFlags {
     /// `BakedFrames` templates were pre-processed by `vecanim-compiler` with `BAKED_COLOR_SLOT`
     /// markers, so frames without a slot have no recolorable site or are protected by `Blocked`.
     pub const BAKED_COLOR_SLOTS: u16 = 1 << 9;
+    /// Asset carries a rigged 2D interactive puppet (`IrPayload::Rigged`, payload tag `2`).
+    pub const RIGGED: u16 = 1 << 10;
 
     /// Returns `true` when all bits in `mask` are set.
     #[inline]
@@ -74,6 +214,12 @@ impl AssetFlags {
     #[inline]
     pub fn insert(&mut self, mask: u16) {
         self.0 |= mask;
+    }
+
+    /// Clears the bits in `mask`.
+    #[inline]
+    pub fn remove(&mut self, mask: u16) {
+        self.0 &= !mask;
     }
 }
 
@@ -122,7 +268,7 @@ impl IrAnimHeader {
                             .min(u64::from(u32::MAX)) as u32
                     }
                 }
-            }
+            },
             PlaybackMode::Phased {
                 forward_ms,
                 reverse_ms,
@@ -148,18 +294,17 @@ impl IrAnimHeader {
                             .min(u64::from(u32::MAX)) as u32
                     }
                 }
-            }
+            },
             PlaybackMode::Loop { duration_ms } => {
                 let dur = u64::from(secs_to_ms_round(f64::from(duration_ms) / 1000.0)).max(1);
                 u64::from(self.loop_steady_offset_ms)
                     .saturating_add(scale_round(dur, i, n))
                     .min(u64::from(u32::MAX)) as u32
-            }
+            },
             _ => {
-                let dur = u64::from(secs_to_ms_round(f64::from(self.spec.duration_ms()) / 1000.0))
-                    .max(1);
+                let dur = u64::from(secs_to_ms_round(f64::from(self.spec.duration_ms()) / 1000.0)).max(1);
                 scale_round(dur, i, n - 1).min(u64::from(u32::MAX)) as u32
-            }
+            },
         }
     }
 
@@ -183,9 +328,7 @@ impl IrColor {
     /// Packs sRGB + alpha bytes into [`IrColor::Rgba`].
     #[inline]
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
-        Self::Rgba(
-            ((r as u32) << 24) | ((g as u32) << 16) | ((b as u32) << 8) | (a as u32),
-        )
+        Self::Rgba(((r as u32) << 24) | ((g as u32) << 16) | ((b as u32) << 8) | (a as u32))
     }
 
     /// Resolves to `[r, g, b, a]` bytes, substituting `current` when [`Self::CurrentColor`].
@@ -376,23 +519,17 @@ impl IrSegEasing {
                 } else {
                     (f64::from(dt) / f64::from(span_ms)) as f32
                 }
-            }
+            },
             Self::Discrete => {
                 if dt >= span_ms {
                     1.0
                 } else {
                     0.0
                 }
-            }
+            },
             Self::CubicBezier([x1, y1, x2, y2]) => {
-                crate::timing::solve_cubic_bezier_f64(
-                    f64::from(dt) / f64::from(span_ms),
-                    x1,
-                    y1,
-                    x2,
-                    y2,
-                )
-            }
+                crate::timing::solve_cubic_bezier_f64(f64::from(dt) / f64::from(span_ms), x1, y1, x2, y2)
+            },
             Self::Steps(count, pos) => {
                 let n = u64::from(count.max(1));
                 let span = u64::from(span_ms);
@@ -409,19 +546,17 @@ impl IrSegEasing {
                 let out = match pos {
                     IrStepPos::JumpStart => ((step_i + 1).clamp(0, n as i64) as f64) / n_f,
                     IrStepPos::JumpEnd => (step_i.clamp(0, n as i64) as f64) / n_f,
-                    IrStepPos::JumpBoth => {
-                        ((step_i + 1).clamp(0, (n + 1) as i64) as f64) / (n_f + 1.0)
-                    }
+                    IrStepPos::JumpBoth => ((step_i + 1).clamp(0, (n + 1) as i64) as f64) / (n_f + 1.0),
                     IrStepPos::JumpNone => {
                         if count <= 1 {
                             0.0
                         } else {
                             (step_i.clamp(0, (n - 1) as i64) as f64) / (n_f - 1.0)
                         }
-                    }
+                    },
                 };
                 out as f32
-            }
+            },
         }
     }
 
@@ -442,11 +577,7 @@ impl IrSegEasing {
         let valid_span = span > 0.0 && span.is_finite() && num.is_finite();
         let t = if valid_span {
             let r = num / span;
-            if r.is_finite() {
-                r.clamp(0.0, 1.0)
-            } else {
-                0.0
-            }
+            if r.is_finite() { r.clamp(0.0, 1.0) } else { 0.0 }
         } else {
             0.0
         };
@@ -458,28 +589,18 @@ impl IrSegEasing {
                 } else {
                     0.0
                 }
-            }
-            Self::CubicBezier([x1, y1, x2, y2]) => {
-                crate::timing::solve_cubic_bezier_f64(t, x1, y1, x2, y2)
-            }
+            },
+            Self::CubicBezier([x1, y1, x2, y2]) => crate::timing::solve_cubic_bezier_f64(t, x1, y1, x2, y2),
             Self::Steps(count, pos) => {
                 let n = f64::from(count.max(1));
-                let clamped_num = if valid_span {
-                    num.clamp(0.0, span)
-                } else {
-                    0.0
-                };
+                let clamped_num = if valid_span { num.clamp(0.0, span) } else { 0.0 };
                 let scaled = if valid_span {
                     if clamped_num >= span {
                         n
                     } else {
                         let prod = clamped_num * n;
                         let div_first = (clamped_num / span) * n;
-                        let mul_first = if prod.is_finite() {
-                            prod / span
-                        } else {
-                            div_first
-                        };
+                        let mul_first = if prod.is_finite() { prod / span } else { div_first };
                         let ratio = div_first.max(mul_first);
                         if ratio.is_finite() {
                             ratio.min(n.next_down())
@@ -499,17 +620,13 @@ impl IrSegEasing {
                             let next_k = step + 1.0;
                             let cd_hi = next_k * span;
                             let cd_lo = libm::fma(next_k, span, -cd_hi);
-                            if cd_hi.is_finite()
-                                && (ab_hi > cd_hi || (ab_hi == cd_hi && ab_lo >= cd_lo))
-                            {
+                            if cd_hi.is_finite() && (ab_hi > cd_hi || (ab_hi == cd_hi && ab_lo >= cd_lo)) {
                                 step = next_k;
                             }
                         } else if step > 0.0 {
                             let cd_hi = step * span;
                             let cd_lo = libm::fma(step, span, -cd_hi);
-                            if cd_hi.is_finite()
-                                && (ab_hi < cd_hi || (ab_hi == cd_hi && ab_lo < cd_lo))
-                            {
+                            if cd_hi.is_finite() && (ab_hi < cd_hi || (ab_hi == cd_hi && ab_lo < cd_lo)) {
                                 step -= 1.0;
                             }
                         }
@@ -525,10 +642,10 @@ impl IrSegEasing {
                         } else {
                             (step.min(n - 1.0)) / (n - 1.0)
                         }
-                    }
+                    },
                 };
                 out as f32
-            }
+            },
         }
     }
 }
@@ -662,6 +779,12 @@ pub enum IrError {
     InvalidRange,
     /// Payload requires `alloc` feature (e.g. `BakedFrames`).
     UnsupportedPayload,
+    /// Stream codec (chained P-frames or LZ4 blocks) requires a caller-supplied scratch buffer.
+    CodecRequiresScratch,
+    /// Caller-supplied stream scratch buffer is too small for the active GOP or frame.
+    ScratchTooSmall,
+    /// Corrupted LZ4 compressed block.
+    InvalidCompressedBlock,
 }
 
 impl fmt::Display for IrError {
@@ -675,6 +798,11 @@ impl fmt::Display for IrError {
             Self::LimitExceeded(kind) => write!(f, "VA01 {kind} count exceeds safety limit"),
             Self::InvalidRange => f.write_str("invalid VA01 range"),
             Self::UnsupportedPayload => f.write_str("VA01 payload requires alloc feature"),
+            Self::CodecRequiresScratch => {
+                f.write_str("VA01 codec requires a StreamScratch buffer for streaming")
+            },
+            Self::ScratchTooSmall => f.write_str("VA01 stream scratch buffer too small"),
+            Self::InvalidCompressedBlock => f.write_str("invalid VA01 LZ4 compressed block"),
         }
     }
 }
@@ -764,10 +892,7 @@ pub fn eval_track_time_ext(timing: IrTrackTiming, time_ms: u32) -> Option<(u32, 
     };
 
     if dur == 0 {
-        let reversed = matches!(
-            timing.direction,
-            IrDirection::Reverse | IrDirection::AlternateReverse
-        );
+        let reversed = matches!(timing.direction, IrDirection::Reverse | IrDirection::AlternateReverse);
         let before = if timing.open_start_closed_end {
             t <= begin
         } else {
@@ -786,7 +911,7 @@ pub fn eval_track_time_ext(timing: IrTrackTiming, time_ms: u32) -> Option<(u32, 
                 } else {
                     elapsed % p64
                 }
-            }
+            },
             _ => elapsed,
         };
         let is_active = match timing.active_dur_ms {
@@ -798,7 +923,7 @@ pub fn eval_track_time_ext(timing: IrTrackTiming, time_ms: u32) -> Option<(u32, 
                 } else {
                     local_elapsed < u64::from(active)
                 }
-            }
+            },
         };
         if is_active {
             return Some((0, reversed));
@@ -837,7 +962,7 @@ pub fn eval_track_time_ext(timing: IrTrackTiming, time_ms: u32) -> Option<(u32, 
             } else {
                 elapsed % p64
             }
-        }
+        },
         _ => elapsed,
     };
 
@@ -906,9 +1031,8 @@ pub fn lerp_color(a: IrColor, b: IrColor, t: f32) -> IrColor {
             let [ra, ga, ba, aa] = IrColor::Rgba(ca).resolve([0; 4]);
             let [rb, gb, bb, ab] = IrColor::Rgba(cb).resolve([0; 4]);
             if aa == 255 && ab == 255 {
-                let ch = |x: u8, y: u8| {
-                    roundf(lerp_f32(f32::from(x), f32::from(y), t)).clamp(0.0, 255.0) as u8
-                };
+                let ch =
+                    |x: u8, y: u8| roundf(lerp_f32(f32::from(x), f32::from(y), t)).clamp(0.0, 255.0) as u8;
                 return IrColor::rgba(ch(ra, rb), ch(ga, gb), ch(ba, bb), 255);
             }
             // CSS Color 4 / SVG premultiplied-alpha interpolation avoids bleeding RGB from
@@ -925,14 +1049,14 @@ pub fn lerp_color(a: IrColor, b: IrColor, t: f32) -> IrColor {
                 roundf(premul / out_a).clamp(0.0, 255.0) as u8
             };
             IrColor::rgba(ch(ra, rb), ch(ga, gb), ch(ba, bb), out_a_u8)
-        }
+        },
         _ => {
             if t >= 0.5 {
                 b
             } else {
                 a
             }
-        }
+        },
     }
 }
 
@@ -943,10 +1067,7 @@ pub fn eval_transform_parts(op: IrTransformOp, origin: [f32; 2], data: [f32; 6],
         if cx == 0.0 && cy == 0.0 {
             m
         } else {
-            mul_affine(
-                mul_affine([1.0, 0.0, 0.0, 1.0, cx, cy], m),
-                [1.0, 0.0, 0.0, 1.0, -cx, -cy],
-            )
+            mul_affine(mul_affine([1.0, 0.0, 0.0, 1.0, cx, cy], m), [1.0, 0.0, 0.0, 1.0, -cx, -cy])
         }
     };
     match op {
@@ -954,38 +1075,34 @@ pub fn eval_transform_parts(op: IrTransformOp, origin: [f32; 2], data: [f32; 6],
             let tx = data[0];
             let ty = if len >= 2 { data[1] } else { 0.0 };
             [1.0, 0.0, 0.0, 1.0, tx, ty]
-        }
+        },
         IrTransformOp::Rotate => {
             let deg = data[0];
-            let (cx, cy) = if len >= 3 {
-                (data[1], data[2])
-            } else {
-                (ox, oy)
-            };
+            let (cx, cy) = if len >= 3 { (data[1], data[2]) } else { (ox, oy) };
             let rad = deg.to_radians();
             let c = cosf(rad);
             let s = sinf(rad);
             around([c, s, -s, c, 0.0, 0.0], cx, cy)
-        }
+        },
         IrTransformOp::Scale => {
             let sx = data[0];
             let sy = if len >= 2 { data[1] } else { sx };
             around([sx, 0.0, 0.0, sy, 0.0, 0.0], ox, oy)
-        }
+        },
         IrTransformOp::SkewX => {
             let sh = tanf(data[0].to_radians());
             around([1.0, 0.0, sh, 1.0, 0.0, 0.0], ox, oy)
-        }
+        },
         IrTransformOp::SkewY => {
             let sh = tanf(data[0].to_radians());
             around([1.0, sh, 0.0, 1.0, 0.0, 0.0], ox, oy)
-        }
+        },
         IrTransformOp::Matrix => {
             if len >= 6 {
                 around(data, ox, oy)
             } else {
                 IDENTITY_TRANSFORM
             }
-        }
+        },
     }
 }

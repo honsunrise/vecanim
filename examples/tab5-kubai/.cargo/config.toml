@@ -1,0 +1,11 @@
+# Keep compilation settings in this file and user/runtime settings in `esp-config.toml`.
+include = ["esp-config.toml"]
+
+[target.riscv32imafc-unknown-none-elf]
+runner = "espflash flash --monitor --chip esp32p4"
+
+[build]
+target = "riscv32imafc-unknown-none-elf"
+
+[unstable]
+build-std = ["alloc", "core"]

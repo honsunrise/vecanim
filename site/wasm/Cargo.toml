@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "vecanim-wasm"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+vecanim = { path = "../../crates/vecanim", default-features = false, features = ["alloc", "svg"] }
+vecanim-mesh = { path = "../../crates/vecanim-mesh", default-features = false, features = ["alloc"] }
+vecanim-rig = { path = "../../crates/vecanim-rig", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,9 +1,6 @@
 include = [
   "Cargo.toml",
-  "crates/vecanim-ir/Cargo.toml",
-  "crates/vecanim/Cargo.toml",
-  "crates/vecanim-eg/Cargo.toml",
-  "crates/vecanim-compiler/Cargo.toml",
+  "crates/*/Cargo.toml",
   "rust-toolchain.toml",
   ".clippy.toml",
   ".rustfmt.toml",
@@ -14,13 +11,7 @@ include = [
 reorder_keys = false
 
 [[rule]]
-include = [
-  "Cargo.toml",
-  "crates/vecanim-ir/Cargo.toml",
-  "crates/vecanim/Cargo.toml",
-  "crates/vecanim-eg/Cargo.toml",
-  "crates/vecanim-compiler/Cargo.toml",
-]
+include = ["Cargo.toml", "crates/*/Cargo.toml"]
 keys = [
   "workspace.dependencies",
   "dependencies",

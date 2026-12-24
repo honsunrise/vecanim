@@ -9,21 +9,20 @@ use std::ptr::NonNull;
 
 use cssparser::{
     AtRuleParser, BasicParseError, CowRcStr, DeclarationParser, ParseError, Parser, ParserState,
-    QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, SourcePosition, StyleSheetParser,
-    ToCss, Token, parse_important,
+    QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, SourcePosition, StyleSheetParser, ToCss, Token,
+    parse_important,
 };
 use precomputed_hash::PrecomputedHash;
 use roxmltree::{Node, NodeId};
 use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
 use selectors::bloom::BloomFilter;
 use selectors::context::{
-    MatchingContext, MatchingForInvalidation, MatchingMode, NeedsSelectorFlags, QuirksMode,
-    SelectorCaches,
+    MatchingContext, MatchingForInvalidation, MatchingMode, NeedsSelectorFlags, QuirksMode, SelectorCaches,
 };
 use selectors::matching::{ElementSelectorFlags, matches_selector};
 use selectors::parser::{
-    Combinator, Component, NonTSPseudoClass, ParseRelative, Parser as SelectorParserTrait,
-    PseudoElement, SelectorImpl, SelectorList, SelectorParseErrorKind,
+    Combinator, Component, NonTSPseudoClass, ParseRelative, Parser as SelectorParserTrait, PseudoElement,
+    SelectorImpl, SelectorList, SelectorParseErrorKind,
 };
 use selectors::visitor::{SelectorListKind, SelectorVisitor};
 use selectors::{Element, OpaqueElement};
@@ -135,7 +134,7 @@ impl ToCss for SvgPseudoClass {
             Self::NeverMatches(name) => {
                 dest.write_str(":")?;
                 dest.write_str(name)
-            }
+            },
         }
     }
 }
@@ -199,10 +198,7 @@ impl<'i> SelectorParserTrait<'i> for SvgSelectorParser<'_> {
         true
     }
 
-    fn parse_non_ts_pseudo_class(
-        &self,
-        name: &str,
-    ) -> Result<SvgPseudoClass, ParseError<Self::Error>> {
+    fn parse_non_ts_pseudo_class(&self, name: &str) -> Result<SvgPseudoClass, ParseError<Self::Error>> {
         if name.eq_ignore_ascii_case("hover") {
             return Ok(SvgPseudoClass::Hover);
         }
@@ -221,9 +217,7 @@ impl<'i> SelectorParserTrait<'i> for SvgSelectorParser<'_> {
         {
             return Ok(SvgPseudoClass::NeverMatches(name.to_ascii_lowercase()));
         }
-        Err(ParseError::custom(
-            SelectorParseErrorKind::UnsupportedPseudoClassOrElement,
-        ))
+        Err(ParseError::custom(SelectorParseErrorKind::UnsupportedPseudoClassOrElement))
     }
 
     fn default_namespace(&self) -> Option<CssAtom> {
@@ -261,9 +255,7 @@ impl<'a> Element for SvgElement<'a> {
     #[inline]
     fn opaque(&self) -> OpaqueElement {
         let id = self.node.id().get() as usize + 1;
-        OpaqueElement::from_ptr(NonNull::without_provenance(
-            NonZeroUsize::new(id).expect("non-zero node id"),
-        ))
+        OpaqueElement::from_ptr(NonNull::without_provenance(NonZeroUsize::new(id).expect("non-zero node id")))
     }
 
     #[inline]
@@ -385,11 +377,9 @@ impl<'a> Element for SvgElement<'a> {
             NamespaceConstraint::Specific(uri) => {
                 let target_uri = uri.as_str();
                 self.node.attributes().any(|a| {
-                    a.name() == local
-                        && a.namespace() == Some(target_uri)
-                        && operation.eval_str(a.value())
+                    a.name() == local && a.namespace() == Some(target_uri) && operation.eval_str(a.value())
                 })
-            }
+            },
         }
     }
 
@@ -421,10 +411,7 @@ impl<'a> Element for SvgElement<'a> {
     #[inline]
     fn is_link(&self) -> bool {
         self.node.tag_name().name() == "a"
-            && matches!(
-                self.node.tag_name().namespace(),
-                None | Some("http://www.w3.org/2000/svg")
-            )
+            && matches!(self.node.tag_name().namespace(), None | Some("http://www.w3.org/2000/svg"))
             && (self.node.attribute("href").is_some()
                 || self
                     .node
@@ -469,9 +456,10 @@ impl<'a> Element for SvgElement<'a> {
 
     #[inline]
     fn is_empty(&self) -> bool {
-        !self.node.children().any(|c| {
-            c.is_element() || (c.is_text() && c.text().is_some_and(|t| !t.is_empty()))
-        })
+        !self
+            .node
+            .children()
+            .any(|c| c.is_element() || (c.is_text() && c.text().is_some_and(|t| !t.is_empty())))
     }
 
     #[inline]
@@ -488,11 +476,7 @@ impl<'a> Element for SvgElement<'a> {
 #[inline]
 fn unpack_specificity(packed: u32) -> (u16, u16, u16) {
     let mask = (1u32 << 10) - 1;
-    (
-        (packed >> 20) as u16,
-        ((packed >> 10) & mask) as u16,
-        (packed & mask) as u16,
-    )
+    ((packed >> 20) as u16, ((packed >> 10) & mask) as u16, (packed & mask) as u16)
 }
 
 fn parse_selector_list_with_ns(
@@ -582,17 +566,11 @@ pub(crate) fn selector_specificity_if_matches_with_styles_ns<'a>(
     selector_specificity_with_opts(sel, node, false, Some(style_overrides), None, None, namespaces)
 }
 
-pub(crate) fn selector_has_unsupported_syntax_ns(
-    sel: &str,
-    namespaces: Option<&CssNamespaces>,
-) -> bool {
+pub(crate) fn selector_has_unsupported_syntax_ns(sel: &str, namespaces: Option<&CssNamespaces>) -> bool {
     parse_selector_list_with_ns(sel, namespaces).is_none()
 }
 
-pub(crate) fn selector_is_positional_ns(
-    sel: &str,
-    namespaces: Option<&CssNamespaces>,
-) -> bool {
+pub(crate) fn selector_is_positional_ns(sel: &str, namespaces: Option<&CssNamespaces>) -> bool {
     struct PositionalVisitor {
         found: bool,
     }
@@ -600,10 +578,7 @@ pub(crate) fn selector_is_positional_ns(
         type Impl = SvgSelectorImpl;
 
         fn visit_complex_selector(&mut self, combinator_to_right: Option<Combinator>) -> bool {
-            if matches!(
-                combinator_to_right,
-                Some(Combinator::NextSibling | Combinator::LaterSibling)
-            ) {
+            if matches!(combinator_to_right, Some(Combinator::NextSibling | Combinator::LaterSibling)) {
                 self.found = true;
                 return false;
             }
@@ -611,10 +586,7 @@ pub(crate) fn selector_is_positional_ns(
         }
 
         fn visit_simple_selector(&mut self, comp: &Component<SvgSelectorImpl>) -> bool {
-            if matches!(
-                comp,
-                Component::Nth(_) | Component::NthOf(_) | Component::Empty
-            ) {
+            if matches!(comp, Component::Nth(_) | Component::NthOf(_) | Component::Empty) {
                 self.found = true;
                 return false;
             }
@@ -651,22 +623,19 @@ fn scan_tokens_for_attr_selector(input: &mut Parser<'_>, attr_name: &str) -> boo
                                     if let Ok(Token::Ident(name)) = nested.next() {
                                         hit = name.as_ref() == attr_name;
                                     }
-                                }
+                                },
                                 Token::Delim('*') => {
                                     if nested.expect_delim('|').is_ok()
                                         && let Ok(Token::Ident(name)) = nested.next()
                                     {
                                         hit = name.as_ref() == attr_name;
                                     }
-                                }
+                                },
                                 Token::Ident(first_ident) => {
                                     let first_owned = first_ident.to_string();
                                     let state = nested.state();
                                     if matches!(nested.next_including_whitespace(), Ok(Token::Delim('|')))
-                                        && matches!(
-                                            nested.next_including_whitespace(),
-                                            Ok(Token::Ident(_))
-                                        )
+                                        && matches!(nested.next_including_whitespace(), Ok(Token::Ident(_)))
                                     {
                                         // Explicitly namespace-qualified attribute (`[x|attr]`)
                                         // never matches unprefixed SVG attributes.
@@ -675,8 +644,8 @@ fn scan_tokens_for_attr_selector(input: &mut Parser<'_>, attr_name: &str) -> boo
                                         nested.reset(&state);
                                         hit = first_owned == attr_name;
                                     }
-                                }
-                                _ => {}
+                                },
+                                _ => {},
                             }
                         }
                         while nested.next().is_ok() {}
@@ -686,7 +655,7 @@ fn scan_tokens_for_attr_selector(input: &mut Parser<'_>, attr_name: &str) -> boo
                 if matched {
                     return true;
                 }
-            }
+            },
             Token::ParenthesisBlock | Token::Function(_) | Token::CurlyBracketBlock => {
                 let matched = input
                     .parse_nested_block(|nested| -> Result<bool, ParseError<()>> {
@@ -698,8 +667,8 @@ fn scan_tokens_for_attr_selector(input: &mut Parser<'_>, attr_name: &str) -> boo
                 if matched {
                     return true;
                 }
-            }
-            _ => {}
+            },
+            _ => {},
         }
     }
     false
@@ -801,10 +770,7 @@ pub(crate) fn selector_has_unsafe_attr_context_ns(
         slice: &[selectors::parser::Selector<SvgSelectorImpl>],
         target: &str,
     ) -> bool {
-        let mut v = AnyAttrVisitor {
-            target,
-            found: false,
-        };
+        let mut v = AnyAttrVisitor { target, found: false };
         for s in slice {
             s.visit(&mut v);
             if v.found {
@@ -836,9 +802,8 @@ pub(crate) fn selector_has_unsafe_attr_context_ns(
             list: &[selectors::parser::Selector<SvgSelectorImpl>],
         ) -> bool {
             if self.in_non_subject
-                || list_kind.intersects(
-                    SelectorListKind::NEGATION | SelectorListKind::NTH_OF | SelectorListKind::HAS,
-                )
+                || list_kind
+                    .intersects(SelectorListKind::NEGATION | SelectorListKind::NTH_OF | SelectorListKind::HAS)
             {
                 if selector_slice_mentions_attr(list, self.target) {
                     self.unsafe_ctx = true;
@@ -920,39 +885,36 @@ fn stylesheet_mentions_attr_recursive(
                         match prefix {
                             Some(p) => {
                                 namespaces.prefixes.insert(p, uri);
-                            }
+                            },
                             None => {
                                 namespaces.default_ns = Some(uri);
-                            }
+                            },
                         }
-                    } else if !name.eq_ignore_ascii_case("charset")
-                        && !name.eq_ignore_ascii_case("import")
-                    {
+                    } else if !name.eq_ignore_ascii_case("charset") && !name.eq_ignore_ascii_case("import") {
                         seen_non_ns = true;
                     }
                 }
-            }
+            },
             CssSheetItem::QualifiedRule { prelude, .. } => {
                 seen_non_ns = true;
                 let ns_opt = (!namespaces.is_empty()).then_some(&*namespaces);
                 if selector_mentions_attr_ns(prelude, attr_name, ns_opt) {
                     return true;
                 }
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 block: Some(block),
                 ..
             } if is_grouping_at_rule(&name) => {
                 seen_non_ns = true;
-                if stylesheet_mentions_attr_recursive(block, attr_name, false, namespaces, depth + 1)
-                {
+                if stylesheet_mentions_attr_recursive(block, attr_name, false, namespaces, depth + 1) {
                     return true;
                 }
-            }
+            },
             CssSheetItem::AtRule { .. } => {
                 seen_non_ns = true;
-            }
+            },
         }
     }
     false
@@ -993,7 +955,7 @@ pub(crate) fn is_unconditional_media_prelude(prelude: &str) -> bool {
                 _ => {
                     simple = false;
                     break;
-                }
+                },
             }
         }
         if simple
@@ -1019,8 +981,7 @@ struct CalcVal {
 pub(crate) fn eval_css_calc_px(raw: &str, percent_base: Option<f32>) -> Option<(f32, bool)> {
     let trimmed = raw.trim();
     let bytes = trimmed.as_bytes();
-    if bytes.len() < 6 || !bytes[..5].eq_ignore_ascii_case(b"calc(") || bytes[bytes.len() - 1] != b')'
-    {
+    if bytes.len() < 6 || !bytes[..5].eq_ignore_ascii_case(b"calc(") || bytes[bytes.len() - 1] != b')' {
         return None;
     }
     let mut parser = Parser::new(&trimmed[5..trimmed.len() - 1]);
@@ -1037,8 +998,7 @@ pub(crate) fn eval_css_calc_px(raw: &str, percent_base: Option<f32>) -> Option<(
 pub(crate) fn eval_css_calc_number(raw: &str, percent_base: Option<f32>) -> Option<f32> {
     let trimmed = raw.trim();
     let bytes = trimmed.as_bytes();
-    if bytes.len() < 6 || !bytes[..5].eq_ignore_ascii_case(b"calc(") || bytes[bytes.len() - 1] != b')'
-    {
+    if bytes.len() < 6 || !bytes[..5].eq_ignore_ascii_case(b"calc(") || bytes[bytes.len() - 1] != b')' {
         return None;
     }
     let mut parser = Parser::new(&trimmed[5..trimmed.len() - 1]);
@@ -1056,8 +1016,7 @@ pub(crate) fn eval_css_calc_number(raw: &str, percent_base: Option<f32>) -> Opti
 pub(crate) fn eval_css_calc_angle_deg(raw: &str) -> Option<f32> {
     let trimmed = raw.trim();
     let bytes = trimmed.as_bytes();
-    if bytes.len() < 6 || !bytes[..5].eq_ignore_ascii_case(b"calc(") || bytes[bytes.len() - 1] != b')'
-    {
+    if bytes.len() < 6 || !bytes[..5].eq_ignore_ascii_case(b"calc(") || bytes[bytes.len() - 1] != b')' {
         return None;
     }
     let mut parser = Parser::new(&trimmed[5..trimmed.len() - 1]);
@@ -1092,10 +1051,9 @@ fn parse_calc_angle_sum(parser: &mut Parser<'_>, depth: u8) -> Option<CalcVal> {
             _ => {
                 parser.reset(&state);
                 break;
-            }
+            },
         };
-        if !saw_ws_before || !matches!(parser.next_including_whitespace(), Ok(Token::WhiteSpace(_)))
-        {
+        if !saw_ws_before || !matches!(parser.next_including_whitespace(), Ok(Token::WhiteSpace(_))) {
             return None;
         }
         let rhs = parse_calc_angle_product(parser, depth)?;
@@ -1125,7 +1083,7 @@ fn parse_calc_angle_product(parser: &mut Parser<'_>, depth: u8) -> Option<CalcVa
                     value: acc.value * rhs.value,
                     is_length: acc.is_length || rhs.is_length,
                 };
-            }
+            },
             Ok(Token::Delim('/')) => {
                 let rhs = parse_calc_angle_atom(parser, depth)?;
                 if rhs.value == 0.0 || (!acc.is_length && rhs.is_length) {
@@ -1135,11 +1093,11 @@ fn parse_calc_angle_product(parser: &mut Parser<'_>, depth: u8) -> Option<CalcVa
                     value: acc.value / rhs.value,
                     is_length: acc.is_length && !rhs.is_length,
                 };
-            }
+            },
             _ => {
                 parser.reset(&state);
                 break;
-            }
+            },
         }
     }
     acc.value.is_finite().then_some(acc)
@@ -1167,11 +1125,10 @@ fn parse_calc_angle_atom(parser: &mut Parser<'_>, depth: u8) -> Option<CalcVal> 
                 value: deg,
                 is_length: true,
             })
-        }
+        },
         Token::ParenthesisBlock => parser
             .parse_nested_block(|nested| -> Result<CalcVal, ParseError<()>> {
-                let v = parse_calc_angle_sum(nested, depth + 1)
-                    .ok_or_else(ParseError::unexpected_token)?;
+                let v = parse_calc_angle_sum(nested, depth + 1).ok_or_else(ParseError::unexpected_token)?;
                 nested.skip_whitespace();
                 if !nested.is_exhausted() {
                     return Err(ParseError::unexpected_token());
@@ -1181,8 +1138,7 @@ fn parse_calc_angle_atom(parser: &mut Parser<'_>, depth: u8) -> Option<CalcVal> 
             .ok(),
         Token::Function(name) if name.eq_ignore_ascii_case("calc") => parser
             .parse_nested_block(|nested| -> Result<CalcVal, ParseError<()>> {
-                let v = parse_calc_angle_sum(nested, depth + 1)
-                    .ok_or_else(ParseError::unexpected_token)?;
+                let v = parse_calc_angle_sum(nested, depth + 1).ok_or_else(ParseError::unexpected_token)?;
                 nested.skip_whitespace();
                 if !nested.is_exhausted() {
                     return Err(ParseError::unexpected_token());
@@ -1222,11 +1178,10 @@ fn parse_calc_sum(
             _ => {
                 parser.reset(&state);
                 break;
-            }
+            },
         };
         // Per CSS Values 4, `+` and `-` in `calc()` require whitespace on both sides.
-        if !saw_ws_before || !matches!(parser.next_including_whitespace(), Ok(Token::WhiteSpace(_)))
-        {
+        if !saw_ws_before || !matches!(parser.next_including_whitespace(), Ok(Token::WhiteSpace(_))) {
             return None;
         }
         let rhs = parse_calc_product(parser, percent_base, used_pct, depth)?;
@@ -1262,7 +1217,7 @@ fn parse_calc_product(
                     value: acc.value * rhs.value,
                     is_length: acc.is_length || rhs.is_length,
                 };
-            }
+            },
             Ok(Token::Delim('/')) => {
                 let rhs = parse_calc_atom(parser, percent_base, used_pct, depth)?;
                 // Per CSS Values 4: `length / number -> length`, `length / length -> number`,
@@ -1274,11 +1229,11 @@ fn parse_calc_product(
                     value: acc.value / rhs.value,
                     is_length: acc.is_length && !rhs.is_length,
                 };
-            }
+            },
             _ => {
                 parser.reset(&state);
                 break;
-            }
+            },
         }
     }
     acc.value.is_finite().then_some(acc)
@@ -1306,7 +1261,7 @@ fn parse_calc_atom(
                 value: v,
                 is_length: true,
             })
-        }
+        },
         Token::Dimension { value, unit, .. } => {
             let factor = if unit.eq_ignore_ascii_case("px") {
                 1.0_f32
@@ -1330,7 +1285,7 @@ fn parse_calc_atom(
                 value: v,
                 is_length: true,
             })
-        }
+        },
         Token::ParenthesisBlock => parser
             .parse_nested_block(|nested| -> Result<CalcVal, ParseError<()>> {
                 parse_calc_sum(nested, percent_base, used_pct, depth + 1)
@@ -1379,7 +1334,7 @@ pub(crate) fn parse_namespace_rule(at_name: &str, prelude: &str) -> Option<(Opti
                     .ok()?,
                 _ => return None,
             }
-        }
+        },
         _ => return None,
     };
     if !parser.is_exhausted() {
@@ -1407,9 +1362,7 @@ pub(crate) fn tokenize_css_shorthand(raw: &str) -> Vec<CssShorthandToken> {
         let start = parser.position();
         match parser.next() {
             Ok(Token::Ident(s)) => out.push(CssShorthandToken::Ident(s.as_ref().to_owned())),
-            Ok(Token::QuotedString(s)) => {
-                out.push(CssShorthandToken::QuotedString(s.as_ref().to_owned()))
-            }
+            Ok(Token::QuotedString(s)) => out.push(CssShorthandToken::QuotedString(s.as_ref().to_owned())),
             Ok(
                 Token::Function(_)
                 | Token::ParenthesisBlock
@@ -1422,13 +1375,13 @@ pub(crate) fn tokenize_css_shorthand(raw: &str) -> Vec<CssShorthandToken> {
                 });
                 let slice = strip_css_comments_preserve_quotes(parser.slice_from(start));
                 out.push(CssShorthandToken::Raw(slice.trim().to_owned()));
-            }
+            },
             Ok(_) => {
                 let slice = parser.slice_from(start).trim();
                 if !slice.is_empty() {
                     out.push(CssShorthandToken::Raw(slice.to_owned()));
                 }
-            }
+            },
             Err(_) => break,
         }
     }
@@ -1466,7 +1419,7 @@ pub(crate) fn parse_animation_name_token(raw: &str) -> Option<CssAnimName> {
             } else {
                 CssAnimName::Named(s.as_ref().to_owned())
             }
-        }
+        },
         Token::QuotedString(s) => CssAnimName::Named(s.as_ref().to_owned()),
         _ => return None,
     };
@@ -1511,7 +1464,7 @@ pub(crate) fn split_css_selector_list(sel_raw: &str) -> Vec<&str> {
                 parser.skip_whitespace();
                 seg_start = parser.position();
                 seg_end = seg_start;
-            }
+            },
             Ok(
                 Token::Function(_)
                 | Token::ParenthesisBlock
@@ -1523,10 +1476,10 @@ pub(crate) fn split_css_selector_list(sel_raw: &str) -> Vec<&str> {
                     Ok(())
                 });
                 seg_end = parser.position();
-            }
+            },
             Ok(_) => {
                 seg_end = parser.position();
-            }
+            },
             Err(_) => break,
         }
     }
@@ -1563,7 +1516,7 @@ fn consume_one_component(input: &mut Parser<'_>) -> Result<SourcePosition, Basic
                 Ok(())
             });
             Ok(input.position())
-        }
+        },
         Ok(_) => Ok(input.position()),
         Err(e) => Err(e),
     }
@@ -1603,7 +1556,7 @@ impl<'i> DeclarationParser<'i> for CssDeclListParser {
                 Ok(pos) => {
                     val_end = pos;
                     raw_end = pos;
-                }
+                },
                 Err(_) => break,
             }
         }
@@ -1720,13 +1673,11 @@ pub(crate) fn strip_css_comments_preserve_quotes(raw: &str) -> Cow<'_, str> {
             continue;
         }
         if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
-            let prev_byte = out.as_bytes().last().copied().or_else(|| {
-                if i > copied {
-                    Some(bytes[i - 1])
-                } else {
-                    None
-                }
-            });
+            let prev_byte = out
+                .as_bytes()
+                .last()
+                .copied()
+                .or_else(|| if i > copied { Some(bytes[i - 1]) } else { None });
             out.push_str(&raw[copied..i]);
             i += 2;
             while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
@@ -1796,10 +1747,7 @@ impl<'i> QualifiedRuleParser<'i> for SheetRuleParser {
     type QualifiedRule = CssSheetItem<'i>;
     type Error = ();
 
-    fn parse_prelude(
-        &mut self,
-        input: &mut Parser<'i>,
-    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
+    fn parse_prelude(&mut self, input: &mut Parser<'i>) -> Result<Self::Prelude, ParseError<Self::Error>> {
         input.skip_whitespace();
         let start = input.position();
         let mut end = start;
@@ -1891,7 +1839,7 @@ pub(crate) fn keyframes_rule_name(at_name: &str, prelude: &str) -> Option<String
     let name = match parser.next() {
         Ok(Token::Ident(s)) if !s.is_empty() && !is_forbidden_keyframes_ident(s.as_ref()) => {
             s.as_ref().to_owned()
-        }
+        },
         Ok(Token::QuotedString(s)) => s.as_ref().to_owned(),
         _ => return None,
     };
@@ -1904,18 +1852,11 @@ pub(crate) fn keyframes_rule_name(at_name: &str, prelude: &str) -> Option<String
 
 /// Checks whether a CSS stylesheet (including nested `@media`/`@supports`/`@layer` blocks)
 /// declares any property matching `predicate` (with CSS escapes decoded).
-pub(crate) fn style_text_declares_any_prop(
-    css: &str,
-    predicate: &impl Fn(&str) -> bool,
-) -> bool {
+pub(crate) fn style_text_declares_any_prop(css: &str, predicate: &impl Fn(&str) -> bool) -> bool {
     style_text_declares_any_prop_depth(css, predicate, 0)
 }
 
-fn style_text_declares_any_prop_depth(
-    css: &str,
-    predicate: &impl Fn(&str) -> bool,
-    depth: usize,
-) -> bool {
+fn style_text_declares_any_prop_depth(css: &str, predicate: &impl Fn(&str) -> bool, depth: usize) -> bool {
     if depth >= MAX_CSS_NESTING_DEPTH {
         return false;
     }
@@ -1925,18 +1866,20 @@ fn style_text_declares_any_prop_depth(
                 if parse_css_decls(body).iter().any(|d| predicate(&d.name)) {
                     return true;
                 }
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 block: Some(block),
                 ..
-            } if (is_grouping_at_rule(&name) || name.eq_ignore_ascii_case("keyframes")
+            } if (is_grouping_at_rule(&name)
+                || name.eq_ignore_ascii_case("keyframes")
                 || name.eq_ignore_ascii_case("-webkit-keyframes")
                 || name.eq_ignore_ascii_case("-moz-keyframes"))
-                && style_text_declares_any_prop_depth(block, predicate, depth + 1) => {
-                    return true;
-                }
-            _ => {}
+                && style_text_declares_any_prop_depth(block, predicate, depth + 1) =>
+            {
+                return true;
+            },
+            _ => {},
         }
     }
     false
@@ -1944,10 +1887,7 @@ fn style_text_declares_any_prop_depth(
 
 /// Removes `!important` strictly from declarations whose decoded property name satisfies
 /// `should_strip`, preserving CSS comments, quoted strings, and formatting verbatim.
-pub(crate) fn strip_important_from_style_text_for(
-    css: &str,
-    should_strip: impl Fn(&str) -> bool,
-) -> String {
+pub(crate) fn strip_important_from_style_text_for(css: &str, should_strip: impl Fn(&str) -> bool) -> String {
     let mut out = String::with_capacity(css.len());
     let mut parser = Parser::new(css);
     strip_important_in_block(&mut parser, &should_strip, false, 0, &mut out);
@@ -1999,33 +1939,33 @@ fn strip_important_in_block(
         match tok {
             Token::WhiteSpace(_) | Token::Comment(_) => {
                 out.push_str(parser.slice_from(tok_start));
-            }
+            },
             Token::AtKeyword(ref kw) if !in_decl_block => {
                 saw_rule_list_at_rule = is_grouping_at_rule(kw.as_ref())
                     || kw.eq_ignore_ascii_case("keyframes")
                     || kw.eq_ignore_ascii_case("-webkit-keyframes");
                 out.push_str(parser.slice_from(tok_start));
-            }
+            },
             Token::Semicolon if in_decl_block => {
                 out.push_str(parser.slice_from(tok_start));
                 expecting_prop = true;
                 in_value = false;
                 strip_this_decl = false;
-            }
+            },
             Token::Semicolon if !in_decl_block => {
                 out.push_str(parser.slice_from(tok_start));
                 saw_rule_list_at_rule = false;
-            }
+            },
             Token::Colon if in_decl_block && !in_value => {
                 out.push_str(parser.slice_from(tok_start));
                 in_value = true;
                 expecting_prop = false;
-            }
+            },
             Token::Ident(ref ident) if in_decl_block && expecting_prop => {
                 strip_this_decl = should_strip(ident.as_ref());
                 expecting_prop = false;
                 out.push_str(parser.slice_from(tok_start));
-            }
+            },
             Token::CurlyBracketBlock => {
                 out.push_str(parser.slice_from(tok_start));
                 if in_decl_block && in_value {
@@ -2042,13 +1982,7 @@ fn strip_important_in_block(
                     let child_in_decl = !saw_rule_list_at_rule;
                     saw_rule_list_at_rule = false;
                     let _ = parser.parse_nested_block(|nested| -> Result<(), ParseError<()>> {
-                        strip_important_in_block(
-                            nested,
-                            should_strip,
-                            child_in_decl,
-                            depth + 1,
-                            out,
-                        );
+                        strip_important_in_block(nested, should_strip, child_in_decl, depth + 1, out);
                         Ok(())
                     });
                     out.push('}');
@@ -2058,7 +1992,7 @@ fn strip_important_in_block(
                         strip_this_decl = false;
                     }
                 }
-            }
+            },
             Token::ParenthesisBlock | Token::Function(_) | Token::SquareBracketBlock => {
                 let open_slice = parser.slice_from(tok_start);
                 out.push_str(open_slice);
@@ -2072,14 +2006,14 @@ fn strip_important_in_block(
                     Ok(())
                 });
                 out.push_str(close);
-            }
+            },
             _ => {
                 if in_decl_block && expecting_prop {
                     expecting_prop = false;
                     strip_this_decl = false;
                 }
                 out.push_str(parser.slice_from(tok_start));
-            }
+            },
         }
     }
 }
@@ -2103,8 +2037,7 @@ mod tests {
         let mut ns = CssNamespaces::default();
         ns.prefixes
             .insert("xl".to_owned(), "http://www.w3.org/1999/xlink".to_owned());
-        ns.prefixes
-            .insert("xlink".to_owned(), "urn:other".to_owned());
+        ns.prefixes.insert("xlink".to_owned(), "urn:other".to_owned());
 
         assert_eq!(selector_specificity_if_matches_ns(r##"#a\2e b"##, path, None), Some((1, 0, 0)));
         assert_eq!(selector_specificity_if_matches_ns(r##".c\-1"##, path, None), Some((0, 1, 0)));
@@ -2112,7 +2045,11 @@ mod tests {
         assert!(selector_specificity_if_matches_ns("PATH", path, None).is_none());
         // R40-07: `@namespace` matches strictly by URI, not XML prefix.
         assert_eq!(
-            selector_specificity_if_matches_ns(r##"g[data-key=a\2e b i] > path[xl|href="#t"]"##, path, Some(&ns)),
+            selector_specificity_if_matches_ns(
+                r##"g[data-key=a\2e b i] > path[xl|href="#t"]"##,
+                path,
+                Some(&ns)
+            ),
             Some((0, 2, 2))
         );
         assert!(selector_specificity_if_matches_ns(r##"path[xlink|href="#t"]"##, path, Some(&ns)).is_none());

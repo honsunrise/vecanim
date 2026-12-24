@@ -179,7 +179,7 @@ fn assert_scene_finite(name: &str, scene: &IrScene) {
                     g.transform.iter().all(|v| v.is_finite()),
                     "{name}: non-finite group transform #{i}"
                 );
-            }
+            },
             IrNode::Shape(s) => {
                 assert!(
                     s.opacity.is_finite()
@@ -192,28 +192,23 @@ fn assert_scene_finite(name: &str, scene: &IrScene) {
                         && s.stroke_dasharray.iter().all(|v| v.is_finite()),
                     "{name}: non-finite shape #{i}"
                 );
-            }
+            },
         }
     }
     for (i, g) in scene.gradients.iter().enumerate() {
         assert!(
-            g.transform.iter().all(|v| v.is_finite())
-                && g.stops.iter().all(|st| st.offset.is_finite()),
+            g.transform.iter().all(|v| v.is_finite()) && g.stops.iter().all(|st| st.offset.is_finite()),
             "{name}: non-finite gradient #{i}"
         );
         match g.kind {
             IrGradientKind::Linear { x1, y1, x2, y2 } => {
                 assert!(x1.is_finite() && y1.is_finite() && x2.is_finite() && y2.is_finite());
-            }
+            },
             IrGradientKind::Radial { cx, cy, r, fx, fy } => {
                 assert!(
-                    cx.is_finite()
-                        && cy.is_finite()
-                        && r.is_finite()
-                        && fx.is_finite()
-                        && fy.is_finite()
+                    cx.is_finite() && cy.is_finite() && r.is_finite() && fx.is_finite() && fy.is_finite()
                 );
-            }
+            },
         }
     }
 }
@@ -227,7 +222,7 @@ fn scene_needs_offscreen(scene: &IrScene) -> bool {
                 || (s.opacity < 0.999
                     && !matches!(s.fill, IrPaint::None)
                     && !matches!(s.stroke, IrPaint::None))
-        }
+        },
     }) || scene.tracks.iter().any(|t| {
         matches!(t.channel, vecanim_ir::IrChannel::Opacity)
             && matches!(scene.nodes.get(t.target_node as usize), Some(IrNode::Group(_)))
@@ -252,7 +247,7 @@ fn real_open_source_lottie_fixtures_end_to_end() {
             .map(|a| match a.spec.mode {
                 PlaybackMode::Loop { duration_ms } | PlaybackMode::OneShot { duration_ms, .. } => {
                     duration_ms.round() as u32
-                }
+                },
                 PlaybackMode::IntroLoop {
                     intro_ms, loop_ms, ..
                 } => (intro_ms + loop_ms).round() as u32,

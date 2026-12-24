@@ -22,7 +22,7 @@ impl Easing {
             Self::EaseOutCubic => {
                 let inv = 1.0 - x;
                 1.0 - inv * inv * inv
-            }
+            },
             Self::CubicBezier(x1, y1, x2, y2) => solve_cubic_bezier(x, x1, y1, x2, y2),
         }
     }
@@ -37,7 +37,7 @@ impl Easing {
             Self::EaseOutCubic => {
                 let y = y.clamp(0.0, 1.0);
                 (1.0 - cbrtf(1.0 - y)).clamp(0.0, 1.0)
-            }
+            },
             Self::CubicBezier(x1, y1, x2, y2) => {
                 if (y <= 0.0 && y1 >= 0.0 && y2 >= 0.0) || (y >= 1.0 && y1 <= 1.0 && y2 <= 1.0) {
                     return y.clamp(0.0, 1.0);
@@ -51,9 +51,7 @@ impl Easing {
                 };
                 let eval_bx = |t: f64| -> f32 {
                     let u = 1.0 - t;
-                    let bx = 3.0 * u * u * t * f64::from(x1)
-                        + 3.0 * u * t * t * f64::from(x2)
-                        + t * t * t;
+                    let bx = 3.0 * u * u * t * f64::from(x1) + 3.0 * u * t * t * f64::from(x2) + t * t * t;
                     (bx as f32).clamp(0.0, 1.0)
                 };
                 // Fast monotonic path when y1, y2 are inside [0, 1] and y is in [0, 1].
@@ -120,7 +118,7 @@ impl Easing {
                     }
                 }
                 eval_bx(0.5 * (a + b))
-            }
+            },
         }
     }
 }
@@ -142,24 +140,39 @@ pub(crate) fn solve_cubic_bezier_f64(x64: f64, x1: f32, y1: f32, x2: f32, y2: f3
     }
     let x1_64 = f64::from(x1);
     let x2_64 = f64::from(x2);
+    // Cubic polynomial coefficients for B_x(t) = ((ax*t + bx)*t + cx)*t.
+    let cx = 3.0 * x1_64;
+    let bx_c = 3.0 * (x2_64 - x1_64) - cx;
+    let ax = 1.0 - cx - bx_c;
+
+    // Safeguarded Newton-Raphson in f64 with bisection fallback: reaches 1e-12 accuracy in
+    // 4-6 iterations (vs 56 bisection steps) while staying strictly bracketed on steep curves.
     let mut lo = 0.0_f64;
     let mut hi = 1.0_f64;
+    let mut t = x64;
     for _ in 0..56 {
-        let t = (lo + hi) * 0.5;
-        let s = 1.0 - t;
-        let bx = 3.0 * s * s * t * x1_64 + 3.0 * s * t * t * x2_64 + t * t * t;
-        if bx == x64 {
-            lo = t;
-            hi = t;
+        let bx = ((ax * t + bx_c) * t + cx) * t;
+        let err = bx - x64;
+        let deriv = (3.0 * ax * t + 2.0 * bx_c) * t + cx;
+        if err == 0.0 || (deriv > 0.0 && libm::fabs(err) <= 1e-12 * deriv) {
             break;
         }
-        if bx < x64 {
+        if err < 0.0 {
             lo = t;
         } else {
             hi = t;
         }
+        if hi - lo <= 1e-12 {
+            t = (lo + hi) * 0.5;
+            break;
+        }
+        let next = if deriv > 1e-9 { t - err / deriv } else { -1.0 };
+        t = if next > lo && next < hi {
+            next
+        } else {
+            (lo + hi) * 0.5
+        };
     }
-    let t = (lo + hi) * 0.5;
     let s = 1.0 - t;
     let y = 3.0 * s * s * t * f64::from(y1) + 3.0 * s * t * t * f64::from(y2) + t * t * t;
     y as f32
@@ -232,11 +245,10 @@ impl AnimationSpec {
     /// Cycle duration in milliseconds for one forward pass (or intro + one loop cycle).
     pub const fn duration_ms(self) -> f32 {
         match self.mode {
-            PlaybackMode::Reversible { forward_ms, .. }
-            | PlaybackMode::Phased { forward_ms, .. } => forward_ms,
-            PlaybackMode::OneShot { duration_ms, .. } | PlaybackMode::Loop { duration_ms } => {
-                duration_ms
-            }
+            PlaybackMode::Reversible { forward_ms, .. } | PlaybackMode::Phased { forward_ms, .. } => {
+                forward_ms
+            },
+            PlaybackMode::OneShot { duration_ms, .. } | PlaybackMode::Loop { duration_ms } => duration_ms,
             PlaybackMode::IntroLoop {
                 intro_ms, loop_ms, ..
             } => intro_ms + loop_ms,
@@ -245,10 +257,7 @@ impl AnimationSpec {
 
     /// Whether the animation repeats continuously while active.
     pub const fn loops(self) -> bool {
-        matches!(
-            self.mode,
-            PlaybackMode::Loop { .. } | PlaybackMode::IntroLoop { .. }
-        )
+        matches!(self.mode, PlaybackMode::Loop { .. } | PlaybackMode::IntroLoop { .. })
     }
 }
 
@@ -373,7 +382,7 @@ impl PlaybackOptions {
                 } else {
                     forward_ms
                 }
-            }
+            },
             _ => clipped.duration_ms(),
         };
         (ms / 1000.0).max(0.05)
@@ -391,13 +400,7 @@ pub enum RestAnchor {
     LoopPhase(f32),
 }
 
-fn reversible_clipped_pass_secs(
-    phase_ms: f32,
-    total_frames: usize,
-    lo: usize,
-    hi: usize,
-    speed: f32,
-) -> f32 {
+fn reversible_clipped_pass_secs(phase_ms: f32, total_frames: usize, lo: usize, hi: usize, speed: f32) -> f32 {
     let last_idx = total_frames.saturating_sub(1).max(1);
     let span_ratio = ((hi.saturating_sub(lo)).max(1) as f32 / last_idx as f32).clamp(0.05, 1.0);
     ((phase_ms / 1000.0).max(0.05) * span_ratio / speed.max(1e-4)).max(0.05)
@@ -459,8 +462,7 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
                 let orig_loop = total_frames.saturating_sub(intro_frames).max(1);
                 let scaled_intro =
                     (intro_ms * (rem_intro as f32 / intro_frames.max(1) as f32) / speed).max(50.0);
-                let scaled_loop =
-                    (loop_ms * (rem_loop as f32 / orig_loop as f32) / speed).max(50.0);
+                let scaled_loop = (loop_ms * (rem_loop as f32 / orig_loop as f32) / speed).max(50.0);
                 PlaybackMode::IntroLoop {
                     intro_ms: scaled_intro,
                     loop_ms: scaled_loop,
@@ -468,12 +470,9 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
                 }
             } else if hi < intro_frames {
                 let rem_intro = (hi - lo) + 1;
-                let seg_ms =
-                    (intro_ms * (rem_intro as f32 / intro_frames.max(1) as f32) / speed).max(50.0);
+                let seg_ms = (intro_ms * (rem_intro as f32 / intro_frames.max(1) as f32) / speed).max(50.0);
                 if loops {
-                    PlaybackMode::Loop {
-                        duration_ms: seg_ms,
-                    }
+                    PlaybackMode::Loop { duration_ms: seg_ms }
                 } else {
                     PlaybackMode::OneShot {
                         duration_ms: seg_ms,
@@ -485,9 +484,7 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
                 let orig_loop = total_frames.saturating_sub(intro_frames).max(1);
                 let seg_ms = (loop_ms * (rem_loop as f32 / orig_loop as f32) / speed).max(50.0);
                 if loops {
-                    PlaybackMode::Loop {
-                        duration_ms: seg_ms,
-                    }
+                    PlaybackMode::Loop { duration_ms: seg_ms }
                 } else {
                     PlaybackMode::OneShot {
                         duration_ms: seg_ms,
@@ -495,15 +492,13 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
                     }
                 }
             }
-        }
+        },
         PlaybackMode::Phased {
             forward_ms,
             reverse_ms,
             forward_count,
         } => {
-            if matches!(playback.repeat, RepeatMode::Auto)
-                && lo == 0
-                && hi == total_frames.saturating_sub(1)
+            if matches!(playback.repeat, RepeatMode::Auto) && lo == 0 && hi == total_frames.saturating_sub(1)
             {
                 PlaybackMode::Phased {
                     forward_ms: (forward_ms.max(50.0) / speed).max(50.0),
@@ -511,20 +506,11 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
                     forward_count,
                 }
             } else {
-                let raw_ms = phased_clipped_raw_ms(
-                    forward_ms,
-                    reverse_ms,
-                    forward_count,
-                    total_frames,
-                    lo,
-                    hi,
-                    loops,
-                );
+                let raw_ms =
+                    phased_clipped_raw_ms(forward_ms, reverse_ms, forward_count, total_frames, lo, hi, loops);
                 let dur_ms = (raw_ms / speed).max(50.0);
                 if loops {
-                    PlaybackMode::Loop {
-                        duration_ms: dur_ms,
-                    }
+                    PlaybackMode::Loop { duration_ms: dur_ms }
                 } else {
                     PlaybackMode::OneShot {
                         duration_ms: dur_ms,
@@ -532,17 +518,15 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
                     }
                 }
             }
-        }
+        },
         PlaybackMode::Reversible {
             forward_ms,
             reverse_ms,
             forward_easing,
             reverse_easing,
         } => {
-            let fwd_ms =
-                reversible_clipped_pass_secs(forward_ms, total_frames, lo, hi, speed) * 1000.0;
-            let rev_ms =
-                reversible_clipped_pass_secs(reverse_ms, total_frames, lo, hi, speed) * 1000.0;
+            let fwd_ms = reversible_clipped_pass_secs(forward_ms, total_frames, lo, hi, speed) * 1000.0;
+            let rev_ms = reversible_clipped_pass_secs(reverse_ms, total_frames, lo, hi, speed) * 1000.0;
             match playback.repeat {
                 RepeatMode::Auto => PlaybackMode::Reversible {
                     forward_ms: fwd_ms,
@@ -550,15 +534,13 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
                     forward_easing,
                     reverse_easing,
                 },
-                RepeatMode::Loop => PlaybackMode::Loop {
-                    duration_ms: fwd_ms,
-                },
+                RepeatMode::Loop => PlaybackMode::Loop { duration_ms: fwd_ms },
                 RepeatMode::Once => PlaybackMode::OneShot {
                     duration_ms: fwd_ms,
                     reset_on_end: false,
                 },
             }
-        }
+        },
         _ => {
             let base_secs = (spec.duration_ms() / 1000.0).max(0.0);
             let span_ratio = if loops {
@@ -578,16 +560,14 @@ pub fn clip_playback_spec(spec: AnimationSpec, playback: PlaybackOptions) -> (An
             ) && lo == 0
                 && hi + 1 >= total_frames;
             if loops {
-                PlaybackMode::Loop {
-                    duration_ms: dur_ms,
-                }
+                PlaybackMode::Loop { duration_ms: dur_ms }
             } else {
                 PlaybackMode::OneShot {
                     duration_ms: dur_ms,
                     reset_on_end,
                 }
             }
-        }
+        },
     };
     (AnimationSpec::new(mode, clipped_count), loops)
 }

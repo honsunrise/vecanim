@@ -1,0 +1,4 @@
+# Keep user/runtime configuration values in this file.
+[env]
+ESP_LOG = "info"
+ESP_HAL_CONFIG_ENSURE_MAIN_STACK_MINIMUM = "65536"

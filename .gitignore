@@ -1,6 +1,13 @@
 /target
+/dist
+/result
+/result-*
+examples/*/target
+tools/*/target
+site/wasm/target
 /.devenv
 /.direnv
+/.hallmark
 **/*.rs.bk
 *.profraw
 .DS_Store

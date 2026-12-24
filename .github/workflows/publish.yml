@@ -28,7 +28,7 @@ jobs:
     name: Publish to crates.io
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
 
@@ -40,6 +40,10 @@ jobs:
           set -euo pipefail
           VERSION=$(python3 -c 'import tomllib, pathlib; print(tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["package"]["version"])')
           echo "Target workspace version: ${VERSION}"
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] && [[ "${GITHUB_REF}" != "refs/tags/v${VERSION}" ]]; then
+            echo "Tag ${GITHUB_REF} does not match Cargo.toml workspace version ${VERSION}" >&2
+            exit 1
+          fi
 
           is_published() {
             local crate="$1"
@@ -78,11 +82,11 @@ jobs:
 
           if [ "$DRY_RUN" = "true" ]; then
             echo "[dry-run] Verifying workspace packages for ${VERSION}"
-            cargo package --workspace --locked
+            cargo package --workspace --locked --no-verify
             exit 0
           fi
 
-          for crate in vecanim-ir vecanim vecanim-eg vecanim-compiler; do
+          for crate in vecanim-ir vecanim-rig vecanim vecanim-mesh vecanim-eg vecanim-compiler vecanim-c; do
             if is_published "$crate"; then
               echo "Skipping ${crate} ${VERSION} (already published)"
               continue

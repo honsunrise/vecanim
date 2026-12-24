@@ -96,22 +96,18 @@ fn assert_emit_and_stream_parity(
                     || (s.opacity < 0.999
                         && !matches!(s.fill, IrPaint::None)
                         && !matches!(s.stroke, IrPaint::None))
-            }
+            },
         });
         let asset_ref = AssetRef::parse(bytes).expect("AssetRef::parse");
         let mut buf = vec![0u8; (w * h * 4) as usize];
         let mut surf = Rgba8888Surface::new(w, h, &mut buf).expect("surface");
         let mut cells = vec![CellNode::default(); 8192];
         let mut overrides = vec![NodeOverride::default(); scene.nodes.len().max(1)];
-        render_stream(&asset_ref, opts, &mut surf, &mut cells, &mut overrides, None)
-            .expect("render_stream");
+        render_stream(&asset_ref, opts, &mut surf, &mut cells, &mut overrides, None).expect("render_stream");
         surf.unpremultiply_in_place();
         if !needs_offscreen {
             let smae = premul_mae(&alloc_px, &buf);
-            assert!(
-                smae <= 0.1,
-                "{label}: render_stream diverged from alloc (MAE={smae:.3})"
-            );
+            assert!(smae <= 0.1, "{label}: render_stream diverged from alloc (MAE={smae:.3})");
         }
     }
     alloc_px
@@ -153,7 +149,10 @@ fn lottie_rect_ellipse_animated_geometry_and_clamped_roundness() {
         &bytes,
         120,
         120,
-        RenderOptions { time_ms: Some(0), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
         1.0,
     );
     // At t=0: rect is 40x20 centered at (60,30) with r=0 -> sharp corner (42,22) is red.
@@ -168,7 +167,10 @@ fn lottie_rect_ellipse_animated_geometry_and_clamped_roundness() {
         &bytes,
         120,
         120,
-        RenderOptions { time_ms: Some(500), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
         1.0,
     );
     // At t=500ms: rect is 60x30 centered at (60,30) with clamped pill radius r=15 -> corner (31,16) transparent, center (60,30) red.
@@ -224,7 +226,10 @@ fn lottie_polystar_star_and_polygon_static_and_animated() {
         &bytes,
         200,
         100,
-        RenderOptions { time_ms: Some(0), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
         1.2,
     );
     // Star center & top tip (50, 14) are orange; notch between tips (26, 26) is empty.
@@ -240,7 +245,10 @@ fn lottie_polystar_star_and_polygon_static_and_animated() {
         &bytes,
         200,
         100,
-        RenderOptions { time_ms: Some(500), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
         1.2,
     );
     // At 36deg rotation (half of 72deg 5-fold symmetry), top point (50, 14) rotated into notch -> transparent.
@@ -297,7 +305,10 @@ fn lottie_bezier_morph_matching_and_discrete_mismatched_topology() {
         &bytes,
         160,
         80,
-        RenderOptions { time_ms: Some(250), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(250),
+            ..Default::default()
+        },
         1.0,
     );
     // SmoothMorph at 25%: right edge = 30 + 10 = 40 -> x=35 red, x=45 empty.
@@ -312,7 +323,10 @@ fn lottie_bezier_morph_matching_and_discrete_mismatched_topology() {
         &bytes,
         160,
         80,
-        RenderOptions { time_ms: Some(500), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
         1.0,
     );
     // SmoothMorph at 50%: right edge = 50 -> x=45 red, x=55 empty.
@@ -356,7 +370,10 @@ fn lottie_repeater_copies_offset_opacity_ramp_and_composite_order() {
         &bytes,
         200,
         80,
-        RenderOptions { time_ms: Some(0), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
         1.0,
     );
     // Copies at x=20 (alpha=255) and x=60 (alpha ~ 102 = 40%); x=100 empty.
@@ -370,7 +387,10 @@ fn lottie_repeater_copies_offset_opacity_ramp_and_composite_order() {
         &bytes,
         200,
         80,
-        RenderOptions { time_ms: Some(900), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(900),
+            ..Default::default()
+        },
         1.0,
     );
     // Near t=1s, 3+ copies visible at x=20, 60, 100.
@@ -502,7 +522,10 @@ fn lottie_stroke_caps_joins_miter_and_animated_dashes() {
         &bytes,
         160,
         120,
-        RenderOptions { time_ms: Some(0), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
         1.5,
     );
     // At offset 0: [20..40] dash is drawn, [40..60] gap is empty (round cap extends slightly past 40 to ~46, so x=50 is empty).
@@ -517,7 +540,10 @@ fn lottie_stroke_caps_joins_miter_and_animated_dashes() {
         &bytes,
         160,
         120,
-        RenderOptions { time_ms: Some(500), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
         1.5,
     );
     // At offset 20 (half period 40): dash and gap invert -> x=30 empty, x=50 red.
@@ -560,24 +586,23 @@ fn lottie_linear_and_radial_gradient_fills_and_strokes_with_alpha_stops() {
         ]
     }"##;
     let (asset, bytes) = compile_roundtrip(json);
-    let px = assert_emit_and_stream_parity(
-        "gradients",
-        &asset,
-        &bytes,
-        200,
-        100,
-        RenderOptions::default(),
-        1.5,
-    );
+    let px =
+        assert_emit_and_stream_parity("gradients", &asset, &bytes, 200, 100, RenderOptions::default(), 1.5);
     // Linear gradient left edge is opaque red, right edge is ~50% alpha blue.
     let left = pixel_at(&px, 200, 14, 50);
     let right = pixel_at(&px, 200, 86, 50);
     assert!(left[0] > 230 && left[2] < 30 && left[3] > 240, "left={left:?}");
-    assert!(right[2] > 220 && right[0] < 30 && right[3] > 110 && right[3] < 160, "right={right:?}");
+    assert!(
+        right[2] > 220 && right[0] < 30 && right[3] > 110 && right[3] < 160,
+        "right={right:?}"
+    );
     // Radial gradient stroke right side (near focal highlight) is yellower than left side (greener).
     let stroke_r = pixel_at(&px, 200, 180, 50);
     let stroke_l = pixel_at(&px, 200, 120, 50);
-    assert!(stroke_r[0] > stroke_l[0] + 30 && stroke_r[1] > 200, "r={stroke_r:?} l={stroke_l:?}");
+    assert!(
+        stroke_r[0] > stroke_l[0] + 30 && stroke_r[1] > 200,
+        "r={stroke_r:?} l={stroke_l:?}"
+    );
 }
 
 #[test]
@@ -714,11 +739,17 @@ fn lottie_animated_color_and_legacy_0_255_rgb_palette() {
         &bytes,
         120,
         60,
-        RenderOptions { time_ms: Some(500), ..Default::default() },
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
         1.0,
     );
     let c_mid = pixel_at(&f_mid, 120, 30, 30);
-    assert!((118..=138).contains(&c_mid[0]) && (118..=138).contains(&c_mid[2]) && c_mid[1] == 0, "mid={c_mid:?}");
+    assert!(
+        (118..=138).contains(&c_mid[0]) && (118..=138).contains(&c_mid[2]) && c_mid[1] == 0,
+        "mid={c_mid:?}"
+    );
     assert_eq!(pixel_at(&f_mid, 120, 90, 30), [0, 255, 0, 255]);
 }
 

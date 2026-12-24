@@ -1,0 +1,20 @@
+[package]
+name = "vecanim-rig"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+description = "Pure-Rust no_std 2D rigging, parameter keyform blending, warp deformers, and spring physics for vecanim"
+keywords = ["no-std", "embedded", "rigging", "live2d", "animation"]
+categories = ["no-std", "embedded", "graphics", "rendering"]
+include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**"]
+
+[features]
+default = ["alloc"]
+alloc = ["vecanim-ir/alloc"]
+
+[dependencies]
+libm = { workspace = true }
+vecanim-ir = { workspace = true }

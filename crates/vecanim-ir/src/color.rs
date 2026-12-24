@@ -34,7 +34,7 @@ impl Rgb {
                 let g = nibble(bytes[1])?;
                 let b = nibble(bytes[2])?;
                 Ok(Self((r << 4) | r, (g << 4) | g, (b << 4) | b))
-            }
+            },
             6 => Ok(Self(
                 byte(bytes[0], bytes[1])?,
                 byte(bytes[2], bytes[3])?,

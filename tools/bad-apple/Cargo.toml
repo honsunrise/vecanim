@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "bad-apple"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vecanim = { path = "../../crates/vecanim" }
+vecanim-ir = { path = "../../crates/vecanim-ir" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"

@@ -1,0 +1,138 @@
+name: Release C SDK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-c-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build-host-sdks:
+    name: C SDK (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify Git tag matches workspace Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          EXPECTED_REF="refs/tags/v${VERSION}"
+          if [ "${GITHUB_REF}" != "${EXPECTED_REF}" ]; then
+            echo "Tag ${GITHUB_REF} does not match Cargo.toml workspace version ${VERSION} (expected ${EXPECTED_REF})" >&2
+            exit 1
+          fi
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Package C SDK + vecanimc CLI
+        run: sh scripts/package-c-sdk.sh --target "${{ matrix.target }}" --out-dir dist
+
+      - name: Verify install.sh + pkg-config + CMake consumer
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          sh scripts/install.sh --archive "dist/vecanim-${VERSION}-${{ matrix.target }}.tar.gz" --prefix "$RUNNER_TEMP/va-sdk"
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/va-sdk/lib/pkgconfig"
+          [ "$(pkg-config --modversion vecanim)" = "${VERSION}" ]
+          pkg-config --cflags --static --libs vecanim
+          "$RUNNER_TEMP/va-sdk/bin/vecanimc" --version
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdk-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+
+  build-mcu-sdks:
+    name: Bare-Metal MCU C SDKs
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - riscv32imc-unknown-none-elf
+          - riscv32imac-unknown-none-elf
+          - riscv32imafc-unknown-none-elf
+          - thumbv6m-none-eabi
+          - thumbv7m-none-eabi
+          - thumbv7em-none-eabihf
+          - thumbv8m.main-none-eabihf
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify Git tag matches workspace Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          if [ "${GITHUB_REF}" != "refs/tags/v${VERSION}" ]; then
+            echo "Tag ${GITHUB_REF} does not match Cargo.toml workspace version ${VERSION}" >&2
+            exit 1
+          fi
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Package MCU C SDK (libvecanim.a + libvecanim_zero_alloc.a)
+        run: sh scripts/package-c-sdk.sh --target "${{ matrix.target }}" --no-cli --out-dir dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdk-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+
+  github-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-host-sdks, build-mcu-sdks]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate combined SHA256SUMS
+        run: |
+          cd artifacts
+          sha256sum *.tar.gz > SHA256SUMS
+
+      - name: Upload C SDK archives to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.sha256
+            artifacts/SHA256SUMS
+          generate_release_notes: true

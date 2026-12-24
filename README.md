@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.svg" />
-    <img alt="vecanim — Pure-Rust no_std vector and animation engine" src="docs/hero-light.svg" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg" />
+    <img alt="vecanim — Zero-allocation vector animation and 2D rigging engine" src="assets/hero-light.svg" width="100%" />
   </picture>
 </p>
 
@@ -23,10 +23,13 @@ The runtime separates scene evaluation from analytical 256-level anti-aliased sc
 
 | Crate | `no_std` | Zero-Alloc | Description |
 | :--- | :---: | :---: | :--- |
-| [`vecanim-ir`](crates/vecanim-ir) | Yes | Yes (`default-features = false`) | Compact `VA01` binary IR format, Flash/ROM streaming reader (`AssetRef`, `SceneRef`), integer-millisecond timing evaluator, and optional `alloc` scene evaluator |
+| [`vecanim-ir`](crates/vecanim-ir) | Yes | Yes (`default-features = false`) | Compact `VA01` binary IR format, Flash/ROM streaming reader (`AssetRef`, `SceneRef`, LZ4/GOP codecs), integer-millisecond timing evaluator, and optional `alloc` scene evaluator |
 | [`vecanim`](crates/vecanim) | Yes | Yes (`default-features = false`) | Analytical 256-level AA scanline rasterizer, non-overlapping streaming stroke expander, linear/radial gradient shaders, `Rgba8888`/`Rgb565`/`Alpha8`/span-callback surfaces, `alloc` offscreen compositing, and `emit_svg` (`svg` feature) |
+| [`vecanim-rig`](crates/vecanim-rig) | Yes | No (`alloc`) | 2D hierarchical transform tree, 1D/2D parameter grid blend solver, spring-pendulum physics, and gaze/blink/breath/mouth controllers |
+| [`vecanim-mesh`](crates/vecanim-mesh) | Yes | No (`alloc`) | Subpixel fixed-point deformable textured triangle mesh rasterizer and unified `RigRuntime` / `PreparedRigFrame` for vector and Inochi2D characters |
 | [`vecanim-eg`](crates/vecanim-eg) | Yes | Yes | `embedded-graphics-core` `DrawTarget` adapter supporting `Rgb565`, `Rgb888`, `Gray8`, and `BinaryColor` |
-| [`vecanim-compiler`](crates/vecanim-compiler) | No (`std`) | No | Offline AOT compiler lowering SVG/SMIL/CSS and Lottie JSON (including AOT After Effects JS expressions) into `VA01` binary bytes |
+| [`vecanim-c`](crates/vecanim-c) | Yes | Yes (`default-features = false`) | Self-contained C99 / C++11 SDK (`libvecanim.a`, `vecanim.h`, `vecanim.pc`, `vecanimConfig.cmake`) and dual-mode ESP-IDF / CMake integration exposing zero-alloc streaming, full `alloc` compositing, and 2D rigged characters |
+| [`vecanim-compiler`](crates/vecanim-compiler) | No (`std`) | No | Offline AOT compiler library and `vecanimc` CLI lowering SVG/SMIL/CSS, Lottie JSON (including AOT After Effects JS expressions), and Inochi2D `.inp` puppets into `.va` binaries or C headers |
 
 ## Architecture
 
@@ -52,7 +55,7 @@ The runtime separates scene evaluation from analytical 256-level anti-aliased sc
 
 ```toml
 [dependencies]
-vecanim = { version = "0.1", default-features = false }
+vecanim = { version = "0.2", default-features = false }
 ```
 
 ```rust
@@ -62,11 +65,11 @@ use vecanim::{
     AssetRef, CellNode, NodeOverride, RenderOptions, Rgb, Rgb565Surface, render_stream,
 };
 
-// Precompiled VA01 bytes placed directly in Flash/ROM.
-static ICON_VA01: &[u8] = include_bytes!("icon.va01");
+// Precompiled VA01 binary (.va) placed directly in Flash/ROM.
+static ICON_VA: &[u8] = include_bytes!("icon.va");
 
 pub fn draw_frame(framebuffer: &mut [u16; 64 * 64], time_ms: u32) {
-    let asset = AssetRef::parse(ICON_VA01).expect("valid VA01");
+    let asset = AssetRef::parse(ICON_VA).expect("valid VA01");
     let mut surface = Rgb565Surface::new(64, 64, framebuffer).unwrap();
     let mut cells = [CellNode::default(); 512]; // 6 KB stack scratch; auto-bisects if full
     let mut overrides = [NodeOverride::default(); 32];
@@ -91,7 +94,7 @@ pub fn draw_frame(framebuffer: &mut [u16; 64 * 64], time_ms: u32) {
 
 ```toml
 [dependencies]
-vecanim-eg = "0.1"
+vecanim-eg = "0.2"
 ```
 
 ```rust
@@ -130,9 +133,11 @@ where
 
 ```toml
 [dependencies]
-vecanim = "0.1"
-vecanim-compiler = "0.1"
+vecanim = "0.2"
+vecanim-compiler = "0.2"
 ```
+
+> `vecanimc` / `vecanim-compiler` `0.2+` emits `VA01` schema v5 (quantized `QPath` / GOP inter-frame / LZ4 + 2D Rig payloads), which requires a `0.2+` runtime (`vecanim` `0.2+` remains backward-compatible with `VA01` schema v4 assets).
 
 ```rust
 use vecanim::{CompiledAsset, RenderOptions, Rgb, emit_svg, rasterize_rgba};
@@ -165,6 +170,65 @@ let frame_svg = emit_svg(
 );
 ```
 
+### 4. C / C++ SDK, `pkg-config`, Installer & Nix (`libvecanim`)
+
+`crates/vecanim-c` packages the C ABI as **`libvecanim.a`** (`-lvecanim`), [`include/vecanim.h`](crates/vecanim-c/include/vecanim.h), `lib/pkgconfig/vecanim.pc`, and `lib/cmake/vecanim/vecanimConfig.cmake` (`vecanim::vecanim`), paired with the offline `vecanimc` compiler CLI:
+
+- **One-line prebuilt install (no Rust toolchain required)**:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/honsunrise/vecanim/main/scripts/install.sh | sh
+  # Bare-metal MCU SDK (installs libvecanim.a + libvecanim_zero_alloc.a):
+  sh scripts/install.sh --target riscv32imafc-unknown-none-elf --prefix ./vendor/vecanim
+  # Local source build & install:
+  sh scripts/install.sh --from-source --prefix "$HOME/.local"
+  ```
+- **Nix / NixOS (`flake.nix` & `default.nix`)**:
+  ```bash
+  nix build .#vecanim                 # Full C SDK (libvecanim.a + vecanim.h + vecanim.pc + vecanimc)
+  nix build .#libvecanim              # C library + header + pkg-config + CMake config only
+  nix build .#libvecanim-zero-alloc   # Pure #![no_std] zero-allocation C static library
+  nix run .#vecanimc -- icon.svg --c-header --symbol ICON_VA -o icon_va.h
+  ```
+- **`pkg-config` / Makefile / Meson**:
+  ```bash
+  vecanimc icon.svg --c-header --symbol ICON_VA -o icon_va.h
+  cc -std=c99 -O2 $(pkg-config --cflags vecanim) main.c $(pkg-config --static --libs vecanim) -o app
+  ```
+- **CMake (`find_package` or `add_subdirectory`) & ESP-IDF**:
+  - Installed / prebuilt SDK: `find_package(vecanim REQUIRED)` and `target_link_libraries(app PRIVATE vecanim::vecanim)`.
+  - Source subproject: `add_subdirectory(/path/to/vecanim/crates/vecanim-c vecanim)` and `target_link_libraries(app PRIVATE vecanim::vecanim)` (pass `-DVECANIM_RUST_TARGET=thumbv7em-none-eabihf` or `riscv32imafc-unknown-none-elf` for bare-metal cross-builds).
+  - ESP-IDF component: `list(APPEND EXTRA_COMPONENT_DIRS "/path/to/vecanim/crates/vecanim-c")` and `REQUIRES vecanim-c`.
+
+```c
+#include "vecanim.h"
+
+/* Zero-heap static .bss arena for bare-metal Flash/ROM streaming */
+static uint8_t s_work_ram[VA_STREAM_WORK_BYTES(1024, 64)] __attribute__((aligned(16)));
+
+void draw_icon_rgb565(uint16_t *fb_64x64, const uint8_t *icon_va, size_t icon_len, uint32_t t_ms) {
+    va_stream_scratch_t scratch;
+    va_stream_scratch_init(&scratch, s_work_ram, sizeof(s_work_ram), 1024, 64);
+
+    va_surface_t surf = {
+        .format       = VA_PIXEL_RGB565_LE, /* or VA_PIXEL_RGB565_BE for SPI/QSPI LCDs */
+        .width        = 64,
+        .height       = 64,
+        .stride_bytes = 0,
+        .pixels       = fb_64x64,
+    };
+    va_render_opts_t opts = va_render_opts_default();
+    opts.use_time_ms = 1;
+    opts.time_ms     = t_ms;
+    opts.has_color   = 1;
+    opts.color_r     = 0x38;
+    opts.color_g     = 0xBD;
+    opts.color_b     = 0xF8;
+
+    va_surface_clear(&surf, 0x10, 0x12, 0x18, 0xFF);
+    va_render_stream(icon_va, icon_len, &opts, &surf, &scratch);
+}
+```
+
 ## Supported Formats & Features
 
 ### SVG / SMIL / CSS (`compile_svg`)
@@ -190,6 +254,12 @@ let frame_svg = emit_svg(
 | `vecanim` | `svg` | Yes | Enables zero-parse `emit_svg` serialization |
 | `vecanim` | `std` | No | Enables `std` support |
 | `vecanim-eg` | `alloc` | No | Enables `alloc`-backed helpers alongside zero-alloc `draw_asset_zero_alloc` |
+| `vecanim-c` | `alloc` | Yes | Enables `va_asset_decode`, `va_render_asset*`, and multi-core `va_asset_eval` / `va_render_evaluated_tile` |
+| `vecanim-c` | `rig` | Yes | Enables 2D interactive character rigging (`va_rig_*` and multi-core `va_prepared_rig_*`) |
+| `vecanim-c` | `svg` | Yes | Enables `va_emit_svg` / `va_string_free` |
+| `vecanim-c` | `c-allocator` | No | Routes `#![no_std]` `alloc` through C `malloc`/`free` when `std` is disabled |
+| `vecanim-c` | `c-panic` | No | Provides a `#![no_std]` panic handler calling C `abort()` when `std` is disabled |
+| `vecanim-c` | `std` | Yes | Links Rust `std` allocator and panic runtime for desktop C/C++ hosts |
 
 ## Verification
 

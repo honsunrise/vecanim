@@ -1194,9 +1194,8 @@ fn eval_sloppy<'js, V: rquickjs::FromJs<'js>, S: Into<Vec<u8>>>(
 }
 
 fn new_expr_runtime() -> Result<(Runtime, Context, Arc<AtomicUsize>), CompileError> {
-    let rt = Runtime::new().map_err(|e| {
-        CompileError::InvalidLottie(format!("expression runtime init failed: {e}"))
-    })?;
+    let rt = Runtime::new()
+        .map_err(|e| CompileError::InvalidLottie(format!("expression runtime init failed: {e}")))?;
     rt.set_memory_limit(EXPR_MEMORY_LIMIT);
     rt.set_max_stack_size(EXPR_STACK_LIMIT);
     let ticks = Arc::new(AtomicUsize::new(0));
@@ -1204,9 +1203,8 @@ fn new_expr_runtime() -> Result<(Runtime, Context, Arc<AtomicUsize>), CompileErr
     rt.set_interrupt_handler(Some(Box::new(move || {
         ticks_cb.fetch_add(1, Ordering::Relaxed) >= EXPR_INTERRUPT_TICK_LIMIT
     })));
-    let ctx = Context::full(&rt).map_err(|e| {
-        CompileError::InvalidLottie(format!("expression context init failed: {e}"))
-    })?;
+    let ctx = Context::full(&rt)
+        .map_err(|e| CompileError::InvalidLottie(format!("expression context init failed: {e}")))?;
     ctx.with(|js| {
         eval_sloppy::<(), _>(&js, AE_SHIM_JS)
             .map_err(|e| format_js_error(&js, "expression runtime init failed", e))
@@ -1235,17 +1233,13 @@ fn contains_expression(v: &Value) -> bool {
                 return true;
             }
             map.values().any(contains_expression)
-        }
+        },
         Value::Array(arr) => arr.iter().any(contains_expression),
         _ => false,
     }
 }
 
-fn eval_layers(
-    layers: &mut [Value],
-    comp: &CompEnv,
-    external_comps_js: &str,
-) -> Result<(), CompileError> {
+fn eval_layers(layers: &mut [Value], comp: &CompEnv, external_comps_js: &str) -> Result<(), CompileError> {
     if !layers.iter().any(contains_expression) {
         return Ok(());
     }
@@ -1306,13 +1300,8 @@ fn eval_layers(
                 if !target_ref.is_some_and(contains_expression) {
                     continue;
                 }
-                let comp_setup = build_comp_setup(
-                    layers,
-                    &orig_layers,
-                    comp,
-                    target_ref.unwrap(),
-                    external_comps_js,
-                );
+                let comp_setup =
+                    build_comp_setup(layers, &orig_layers, comp, target_ref.unwrap(), external_comps_js);
                 let mut layer = std::mem::take(&mut layers[layer_pos]);
                 match node {
                     IntraProp::Ef(ef_idx) => {
@@ -1349,7 +1338,7 @@ fn eval_layers(
                                 Some(&parent_grp_js),
                             )?;
                         }
-                    }
+                    },
                     IntraProp::Ks(key) => {
                         if pass > 0
                             && let Some(orig_ks) = orig_layer.get("ks").and_then(|k| k.get(key))
@@ -1358,10 +1347,8 @@ fn eval_layers(
                             *slot = orig_ks.clone();
                         }
                         if let Some(prop) = layer.get_mut("ks").and_then(|k| k.get_mut(key)) {
-                            let seed = mix_prop_path_hash(
-                                mix_prop_path_hash(0x811c_9dc5u32, b"ks"),
-                                key.as_bytes(),
-                            );
+                            let seed =
+                                mix_prop_path_hash(mix_prop_path_hash(0x811c_9dc5u32, b"ks"), key.as_bytes());
                             walk_and_eval_props_seeded(
                                 prop,
                                 comp,
@@ -1373,7 +1360,7 @@ fn eval_layers(
                                 None,
                             )?;
                         }
-                    }
+                    },
                     IntraProp::KsPosX => {
                         if pass > 0
                             && let Some(orig_x) = orig_layer
@@ -1393,10 +1380,7 @@ fn eval_layers(
                             .and_then(|p| p.get_mut("x"))
                         {
                             let seed = mix_prop_path_hash(
-                                mix_prop_path_hash(
-                                    mix_prop_path_hash(0x811c_9dc5u32, b"ks"),
-                                    b"p",
-                                ),
+                                mix_prop_path_hash(mix_prop_path_hash(0x811c_9dc5u32, b"ks"), b"p"),
                                 b"x",
                             );
                             walk_and_eval_props_seeded(
@@ -1410,7 +1394,7 @@ fn eval_layers(
                                 None,
                             )?;
                         }
-                    }
+                    },
                     IntraProp::KsPosY => {
                         if pass > 0
                             && let Some(orig_y) = orig_layer
@@ -1430,10 +1414,7 @@ fn eval_layers(
                             .and_then(|p| p.get_mut("y"))
                         {
                             let seed = mix_prop_path_hash(
-                                mix_prop_path_hash(
-                                    mix_prop_path_hash(0x811c_9dc5u32, b"ks"),
-                                    b"p",
-                                ),
+                                mix_prop_path_hash(mix_prop_path_hash(0x811c_9dc5u32, b"ks"), b"p"),
                                 b"y",
                             );
                             walk_and_eval_props_seeded(
@@ -1447,7 +1428,7 @@ fn eval_layers(
                                 None,
                             )?;
                         }
-                    }
+                    },
                 }
                 layers[layer_pos] = layer;
             }
@@ -1461,13 +1442,8 @@ fn eval_layers(
 
         // 3. Bake all remaining properties (`shapes`, etc.) with updated `ef` + `ks` snapshot.
         if contains_expression(&layers[layer_pos]) {
-            let comp_setup = build_comp_setup(
-                layers,
-                &orig_layers,
-                comp,
-                &layers[layer_pos],
-                external_comps_js,
-            );
+            let comp_setup =
+                build_comp_setup(layers, &orig_layers, comp, &layers[layer_pos], external_comps_js);
             let mut layer = std::mem::take(&mut layers[layer_pos]);
             walk_and_eval_props(&mut layer, comp, &comp_setup, &comp_hold_jumps, layer_pos, ind)?;
             layers[layer_pos] = layer;
@@ -1568,17 +1544,17 @@ fn order_intra_layer_props(layer: &Value, layer_ind: i64) -> (Vec<IntraProp>, bo
                 if let Some(prop) = ks_obj.and_then(|o| o.get(k)) {
                     collect_expr_strings(prop, &mut exprs);
                 }
-            }
+            },
             IntraProp::KsPosX => {
                 if let Some(prop) = ks_obj.and_then(|o| o.get("p")).and_then(|p| p.get("x")) {
                     collect_expr_strings(prop, &mut exprs);
                 }
-            }
+            },
             IntraProp::KsPosY => {
                 if let Some(prop) = ks_obj.and_then(|o| o.get("p")).and_then(|p| p.get("y")) {
                     collect_expr_strings(prop, &mut exprs);
                 }
-            }
+            },
         }
         for expr in exprs {
             let clean_expr = strip_js_comments(&expr);
@@ -1605,11 +1581,7 @@ fn order_intra_layer_props(layer: &Value, layer_ind: i64) -> (Vec<IntraProp>, bo
                             local_expr.as_bytes()[pos - 1],
                             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'$'
                         );
-                    if prev_ok
-                        && local_expr[after..]
-                            .trim_start()
-                            .starts_with('[')
-                    {
+                    if prev_ok && local_expr[after..].trim_start().starts_with('[') {
                         has_dynamic_intra = true;
                         break;
                     }
@@ -1779,8 +1751,8 @@ fn strip_cross_layer_refs(expr: &str, self_ind: i64, self_name: Option<&str>) ->
                                     cursor += 1;
                                     break;
                                 }
-                            }
-                            _ => {}
+                            },
+                            _ => {},
                         }
                     }
                     cursor += 1;
@@ -1790,13 +1762,9 @@ fn strip_cross_layer_refs(expr: &str, self_ind: i64, self_name: Option<&str>) ->
                     break;
                 }
                 let arg_inner = expr[arg_open + 1..cursor - 1].trim();
-                let is_known_other_layer = arg_inner
-                    .parse::<i64>()
-                    .ok()
-                    .is_some_and(|n| n != self_ind)
-                    || parse_js_quoted_string_with_rest(arg_inner).is_some_and(|(s, rest)| {
-                        rest.trim().is_empty() && self_name != Some(s.as_str())
-                    });
+                let is_known_other_layer = arg_inner.parse::<i64>().ok().is_some_and(|n| n != self_ind)
+                    || parse_js_quoted_string_with_rest(arg_inner)
+                        .is_some_and(|(s, rest)| rest.trim().is_empty() && self_name != Some(s.as_str()));
                 if !is_known_other_layer {
                     out.push_str(&expr[pos..cursor]);
                     pos = cursor;
@@ -1877,7 +1845,7 @@ fn parse_js_quoted_string_with_rest(raw: &str) -> Option<(String, &str)> {
                     if let Ok(code) = u8::from_str_radix(&h, 16) {
                         out.push(code as char);
                     }
-                }
+                },
                 'u' => {
                     let h: String = chars.by_ref().take(4).collect();
                     if let Ok(code) = u32::from_str_radix(&h, 16)
@@ -1885,7 +1853,7 @@ fn parse_js_quoted_string_with_rest(raw: &str) -> Option<(String, &str)> {
                     {
                         out.push(ch);
                     }
-                }
+                },
                 other => out.push(other),
             }
         } else {
@@ -1920,19 +1888,14 @@ fn extract_referenced_effects(expr: &str, efs: &[Value]) -> (Vec<usize>, bool) {
             while after_q < bytes.len() && bytes[after_q].is_ascii_whitespace() {
                 after_q += 1;
             }
-            if bytes.get(after_q) == Some(&b']')
-                && start > 0
-                && bytes[start - 1] == q
-            {
+            if bytes.get(after_q) == Some(&b']') && start > 0 && bytes[start - 1] == q {
                 has_dynamic = true;
             }
             continue;
         }
         if bytes.get(cursor) != Some(&b'(') {
             let after_ident_ok = cursor >= bytes.len()
-                || !(bytes[cursor].is_ascii_alphanumeric()
-                    || bytes[cursor] == b'_'
-                    || bytes[cursor] == b'$');
+                || !(bytes[cursor].is_ascii_alphanumeric() || bytes[cursor] == b'_' || bytes[cursor] == b'$');
             if after_ident_ok && expr[..start].trim_end().ends_with('.') {
                 has_dynamic = true;
             }
@@ -1977,12 +1940,10 @@ fn topo_order_layers(layers: &[Value]) -> (Vec<usize>, Vec<bool>) {
     let mut dynamic_layers: Vec<bool> = vec![false; n];
 
     let find_layer_by_ind = |ind: i64| {
-        layers.iter().enumerate().position(|(pos_i, l)| {
-            l.get("ind")
-                .and_then(Value::as_i64)
-                .unwrap_or((pos_i + 1) as i64)
-                == ind
-        })
+        layers
+            .iter()
+            .enumerate()
+            .position(|(pos_i, l)| l.get("ind").and_then(Value::as_i64).unwrap_or((pos_i + 1) as i64) == ind)
     };
 
     for (i, layer) in layers.iter().enumerate() {
@@ -2005,13 +1966,9 @@ fn topo_order_layers(layers: &[Value]) -> (Vec<usize>, Vec<bool>) {
                 if let Some(sub) = ef.get("ef").and_then(Value::as_array) {
                     for p in sub {
                         let is_layer_ref = p.get("ty").and_then(Value::as_i64) == Some(10)
-                            || p.get("mn").and_then(Value::as_str)
-                                == Some("ADBE Layer Control-0001");
+                            || p.get("mn").and_then(Value::as_str) == Some("ADBE Layer Control-0001");
                         if is_layer_ref
-                            && let Some(lid) = p
-                                .get("v")
-                                .and_then(|v| v.get("k"))
-                                .and_then(Value::as_i64)
+                            && let Some(lid) = p.get("v").and_then(|v| v.get("k")).and_then(Value::as_i64)
                             && let Some(target) = find_layer_by_ind(lid)
                             && target != i
                             && !deps[i].contains(&target)
@@ -2100,13 +2057,13 @@ fn collect_expr_strings(v: &Value, out: &mut Vec<String>) {
             for child in map.values() {
                 collect_expr_strings(child, out);
             }
-        }
+        },
         Value::Array(arr) => {
             for item in arr {
                 collect_expr_strings(item, out);
             }
-        }
-        _ => {}
+        },
+        _ => {},
     }
 }
 
@@ -2155,12 +2112,10 @@ fn extract_referenced_layers(expr: &str, layers: &[Value], self_idx: usize) -> (
         .and_then(Value::as_i64)
         .unwrap_or((self_idx + 1) as i64);
     let find_by_ind = |ind: i64| {
-        layers.iter().enumerate().position(|(pos_i, l)| {
-            l.get("ind")
-                .and_then(Value::as_i64)
-                .unwrap_or((pos_i + 1) as i64)
-                == ind
-        })
+        layers
+            .iter()
+            .enumerate()
+            .position(|(pos_i, l)| l.get("ind").and_then(Value::as_i64).unwrap_or((pos_i + 1) as i64) == ind)
     };
     let bytes = expr.as_bytes();
     let mut pos = 0usize;
@@ -2184,19 +2139,14 @@ fn extract_referenced_layers(expr: &str, layers: &[Value], self_idx: usize) -> (
             while after_q < bytes.len() && bytes[after_q].is_ascii_whitespace() {
                 after_q += 1;
             }
-            if bytes.get(after_q) == Some(&b']')
-                && start > 0
-                && bytes[start - 1] == q
-            {
+            if bytes.get(after_q) == Some(&b']') && start > 0 && bytes[start - 1] == q {
                 has_dynamic = true;
             }
             continue;
         }
         if bytes.get(cursor) != Some(&b'(') {
             let after_ident_ok = cursor >= bytes.len()
-                || !(bytes[cursor].is_ascii_alphanumeric()
-                    || bytes[cursor] == b'_'
-                    || bytes[cursor] == b'$');
+                || !(bytes[cursor].is_ascii_alphanumeric() || bytes[cursor] == b'_' || bytes[cursor] == b'$');
             if after_ident_ok && expr[..start].trim_end().ends_with('.') {
                 has_dynamic = true;
             }
@@ -2278,36 +2228,42 @@ fn serialize_shape_item_def(item: &Value, fr: f64, depth: u8) -> Value {
                     }
                 }
             }
-        }
+        },
         "sh" => {
-            push_prop("ks", "path", "Path", "ADBE Vector Shape", json!({ "v": [], "i": [], "o": [], "c": false }));
-        }
+            push_prop(
+                "ks",
+                "path",
+                "Path",
+                "ADBE Vector Shape",
+                json!({ "v": [], "i": [], "o": [], "c": false }),
+            );
+        },
         "tm" => {
             push_prop("s", "start", "Start", "ADBE Vector Trim Start", json!(0.0));
             push_prop("e", "end", "End", "ADBE Vector Trim End", json!(100.0));
             push_prop("o", "offset", "Offset", "ADBE Vector Trim Offset", json!(0.0));
-        }
+        },
         "rc" => {
             push_prop("s", "size", "Size", "ADBE Vector Rect Size", json!([0.0, 0.0]));
             push_prop("p", "position", "Position", "ADBE Vector Rect Position", json!([0.0, 0.0]));
             push_prop("r", "roundness", "Roundness", "ADBE Vector Rect Roundness", json!(0.0));
-        }
+        },
         "el" => {
             push_prop("s", "size", "Size", "ADBE Vector Ellipse Size", json!([0.0, 0.0]));
             push_prop("p", "position", "Position", "ADBE Vector Ellipse Position", json!([0.0, 0.0]));
-        }
+        },
         "sr" => {
             push_prop("pt", "points", "Points", "ADBE Vector Star Points", json!(5.0));
             push_prop("p", "position", "Position", "ADBE Vector Star Position", json!([0.0, 0.0]));
             push_prop("r", "rotation", "Rotation", "ADBE Vector Star Rotation", json!(0.0));
             push_prop("ir", "innerRadius", "Inner Radius", "ADBE Vector Star Inner Radius", json!(0.0));
             push_prop("or", "outerRadius", "Outer Radius", "ADBE Vector Star Outer Radius", json!(0.0));
-        }
+        },
         "fl" | "st" => {
             push_prop("c", "color", "Color", "ADBE Vector Fill Color", json!([0.0, 0.0, 0.0, 1.0]));
             push_prop("o", "opacity", "Opacity", "ADBE Vector Fill Opacity", json!(100.0));
             push_prop("w", "strokeWidth", "Stroke Width", "ADBE Vector Stroke Width", json!(1.0));
-        }
+        },
         "tr" => {
             push_prop("a", "anchorPoint", "Anchor Point", "ADBE Vector Anchor", json!([0.0, 0.0]));
             push_prop("p", "position", "Position", "ADBE Vector Position", json!([0.0, 0.0]));
@@ -2316,8 +2272,8 @@ fn serialize_shape_item_def(item: &Value, fr: f64, depth: u8) -> Value {
             push_prop("o", "opacity", "Opacity", "ADBE Vector Group Opacity", json!(100.0));
             push_prop("sk", "skew", "Skew", "ADBE Vector Skew", json!(0.0));
             push_prop("sa", "skewAxis", "Skew Axis", "ADBE Vector Skew Axis", json!(0.0));
-        }
-        _ => {}
+        },
+        _ => {},
     }
 
     let mut obj = json!({
@@ -2392,11 +2348,8 @@ fn serialize_comp_layers_json(
 
         let ks = layer.get("ks");
         let orig_ks = orig_layer.and_then(|l| l.get("ks"));
-        let p_def = serialize_pos_prop_def(
-            ks.and_then(|k| k.get("p")),
-            orig_ks.and_then(|k| k.get("p")),
-            comp.fr,
-        );
+        let p_def =
+            serialize_pos_prop_def(ks.and_then(|k| k.get("p")), orig_ks.and_then(|k| k.get("p")), comp.fr);
         let a_def = serialize_prop_def_with_orig(
             ks.and_then(|k| k.get("a")),
             orig_ks.and_then(|k| k.get("a")),
@@ -2441,8 +2394,7 @@ fn serialize_comp_layers_json(
                         let orig_p = orig_sub.and_then(|a| a.get(pi)).and_then(|op| op.get("v"));
                         let is_layer_ref = p.get("ty").and_then(Value::as_i64) == Some(10)
                             || p_mn == "ADBE Layer Control-0001";
-                        let p_def_v =
-                            serialize_prop_def_with_orig(p.get("v"), orig_p, comp.fr, json!(0.0));
+                        let p_def_v = serialize_prop_def_with_orig(p.get("v"), orig_p, comp.fr, json!(0.0));
                         params.push(json!({
                             "nm": p_nm,
                             "mn": p_mn,
@@ -2549,8 +2501,7 @@ fn build_external_comps_js(
         if keys.is_empty() {
             continue;
         }
-        let layers_json =
-            serialize_comp_layers_json(layers, layers, cenv, include_shapes, include_masks);
+        let layers_json = serialize_comp_layers_json(layers, layers, cenv, include_shapes, include_masks);
         let dur = ((cenv.op - cenv.ip) / cenv.fr).max(0.0);
         let fd = 1.0 / cenv.fr;
         out.push_str(&format!(
@@ -2573,8 +2524,7 @@ fn build_single_comp_js(
     include_shapes: bool,
     include_masks: bool,
 ) -> String {
-    let layers_json =
-        serialize_comp_layers_json(layers, orig_layers, comp, include_shapes, include_masks);
+    let layers_json = serialize_comp_layers_json(layers, orig_layers, comp, include_shapes, include_masks);
     let dur = ((comp.op - comp.ip) / comp.fr).max(0.0);
     let fd = 1.0 / comp.fr;
     format!(
@@ -2607,10 +2557,8 @@ fn build_comp_setup<'a>(
     }
     CompSetup {
         base_js: need_base.then(|| build_single_comp_js(layers, orig_layers, comp, false, false)),
-        shapes_js: need_shapes
-            .then(|| build_single_comp_js(layers, orig_layers, comp, true, false)),
-        masks_js: need_masks
-            .then(|| build_single_comp_js(layers, orig_layers, comp, false, true)),
+        shapes_js: need_shapes.then(|| build_single_comp_js(layers, orig_layers, comp, true, false)),
+        masks_js: need_masks.then(|| build_single_comp_js(layers, orig_layers, comp, false, true)),
         both_js: need_both.then(|| build_single_comp_js(layers, orig_layers, comp, true, true)),
         external_comps_js,
     }
@@ -2680,16 +2628,17 @@ fn walk_and_eval_props_seeded(
             }
             // If this object is a shape item (`ty` in shape types) or effect item, serialize it
             // once as the enclosing `propertyGroup(1)` for child expression properties.
-            let local_group_json = if map.get("ty").and_then(Value::as_str).is_some_and(|t| {
-                matches!(t, "gr" | "sh" | "tm" | "rc" | "el" | "sr" | "fl" | "st" | "tr")
-            }) && map.values().any(contains_expression)
-            {
-                let snap = Value::Object(map.clone());
-                let def = serialize_shape_item_def(&snap, comp.fr, 0);
-                serde_json::to_string(&def).ok()
-            } else {
-                None
-            };
+            let local_group_json =
+                if map.get("ty").and_then(Value::as_str).is_some_and(|t| {
+                    matches!(t, "gr" | "sh" | "tm" | "rc" | "el" | "sr" | "fl" | "st" | "tr")
+                }) && map.values().any(contains_expression)
+                {
+                    let snap = Value::Object(map.clone());
+                    let def = serialize_shape_item_def(&snap, comp.fr, 0);
+                    serde_json::to_string(&def).ok()
+                } else {
+                    None
+                };
             let child_parent = local_group_json.as_deref().or(parent_group_json);
             for (k, child) in map.iter_mut() {
                 let next_hash = mix_prop_path_hash(path_hash, k.as_bytes());
@@ -2704,7 +2653,7 @@ fn walk_and_eval_props_seeded(
                     child_parent,
                 )?;
             }
-        }
+        },
         Value::Array(arr) => {
             for (idx, item) in arr.iter_mut().enumerate() {
                 let next_hash = mix_prop_path_hash(path_hash, &(idx as u32).to_le_bytes());
@@ -2719,8 +2668,8 @@ fn walk_and_eval_props_seeded(
                     parent_group_json,
                 )?;
             }
-        }
-        _ => {}
+        },
+        _ => {},
     }
     Ok(())
 }
@@ -2910,7 +2859,7 @@ fn bake_expression_property(
                 prop_obj.insert("k".to_owned(), Value::Array(kfs));
             }
             return Ok(());
-        }
+        },
         BakedSamples::Nums(samples) => samples,
     };
 
@@ -2929,21 +2878,19 @@ fn bake_expression_property(
         let mut idx = 0usize;
         while idx < reduced.len() {
             let (f, ref nums, _) = reduced[idx];
-            let is_hold_pre_jump = idx + 1 < reduced.len()
-                && hold_pre_jumps.iter().any(|&pt| (pt - f).abs() <= 1e-5);
+            let is_hold_pre_jump =
+                idx + 1 < reduced.len() && hold_pre_jumps.iter().any(|&pt| (pt - f).abs() <= 1e-5);
             if is_hold_pre_jump {
                 // Pre-jump sample explicitly inserted before an authored hold transition: mark
                 // previous keyframe with `"h": 1` if its value matches, otherwise emit `"h": 1` here.
                 if let Some(prev) = kfs.last_mut().and_then(Value::as_object_mut)
-                    && prev
-                        .get("s")
-                        .and_then(Value::as_array)
-                        .is_some_and(|pv| {
-                            pv.len() == nums.len()
-                                && pv.iter().zip(nums.iter()).all(|(a, b)| {
-                                    a.as_f64().is_some_and(|av| (av - b).abs() <= 1e-4)
-                                })
-                        })
+                    && prev.get("s").and_then(Value::as_array).is_some_and(|pv| {
+                        pv.len() == nums.len()
+                            && pv
+                                .iter()
+                                .zip(nums.iter())
+                                .all(|(a, b)| a.as_f64().is_some_and(|av| (av - b).abs() <= 1e-4))
+                    })
                 {
                     prev.insert("h".to_owned(), json!(1));
                 } else {
@@ -2980,12 +2927,7 @@ fn is_lottie_prop_animated(obj: &Map<String, Value>) -> bool {
     }
 }
 
-fn collect_value_hold_jumps(
-    val: &Value,
-    comp: &CompEnv,
-    out: &mut Vec<(f64, f64)>,
-    depth: u8,
-) {
+fn collect_value_hold_jumps(val: &Value, comp: &CompEnv, out: &mut Vec<(f64, f64)>, depth: u8) {
     if depth > 24 || out.len() >= 64 {
         return;
     }
@@ -3003,10 +2945,7 @@ fn collect_value_hold_jumps(
                         && t_next <= comp.op + 1e-6
                     {
                         let pre = (t_next - 1e-3).clamp(comp.ip, comp.op);
-                        if pre > t_cur
-                            && pre < t_next
-                            && !out.iter().any(|&(p, _)| (p - pre).abs() <= 1e-5)
-                        {
+                        if pre > t_cur && pre < t_next && !out.iter().any(|&(p, _)| (p - pre).abs() <= 1e-5) {
                             out.push((pre, t_next.clamp(comp.ip, comp.op)));
                             if out.len() >= 64 {
                                 return;
@@ -3019,13 +2958,13 @@ fn collect_value_hold_jumps(
             for child in map.values() {
                 collect_value_hold_jumps(child, comp, out, depth + 1);
             }
-        }
+        },
         Value::Array(arr) => {
             for item in arr {
                 collect_value_hold_jumps(item, comp, out, depth + 1);
             }
-        }
-        _ => {}
+        },
+        _ => {},
     }
 }
 
@@ -3094,12 +3033,9 @@ fn simplify_samples(samples: &[(f64, Vec<f64>, bool)]) -> Vec<(f64, Vec<f64>, bo
         return samples.to_vec();
     }
     let first = &samples[0].1;
-    let all_const = samples.iter().all(|(_, v, _)| {
-        v.len() == first.len()
-            && v.iter()
-                .zip(first)
-                .all(|(a, b)| (a - b).abs() <= 1e-4)
-    });
+    let all_const = samples
+        .iter()
+        .all(|(_, v, _)| v.len() == first.len() && v.iter().zip(first).all(|(a, b)| (a - b).abs() <= 1e-4));
     if all_const {
         return vec![samples[0].clone()];
     }
@@ -3120,19 +3056,17 @@ fn simplify_samples(samples: &[(f64, Vec<f64>, bool)]) -> Vec<(f64, Vec<f64>, bo
         let mut worst_idx = None;
         let mut worst_err = TOL;
         for (idx, cur) in samples.iter().enumerate().take(hi).skip(lo + 1) {
-            if cur.2 || a.2 || a.1.len() != cur.1.len() || b.1.len() != cur.1.len() || span <= 1e-9
-            {
+            if cur.2 || a.2 || a.1.len() != cur.1.len() || b.1.len() != cur.1.len() || span <= 1e-9 {
                 worst_idx = Some(idx);
                 break;
             }
             let frac = (cur.0 - a.0) / span;
-            let err = a
-                .1
-                .iter()
-                .zip(&b.1)
-                .zip(&cur.1)
-                .map(|((&va, &vb), &vc)| (va + (vb - va) * frac - vc).abs())
-                .fold(0.0_f64, f64::max);
+            let err =
+                a.1.iter()
+                    .zip(&b.1)
+                    .zip(&cur.1)
+                    .map(|((&va, &vb), &vc)| (va + (vb - va) * frac - vc).abs())
+                    .fold(0.0_f64, f64::max);
             if err > worst_err {
                 worst_err = err;
                 worst_idx = Some(idx);
@@ -3266,10 +3200,7 @@ fn is_bezier_shape_prop(prop: &Value) -> bool {
     false
 }
 
-fn js_pair_array_to_json<'js>(
-    js: &Ctx<'js>,
-    val: &JsValue<'js>,
-) -> Result<Value, CompileError> {
+fn js_pair_array_to_json<'js>(js: &Ctx<'js>, val: &JsValue<'js>) -> Result<Value, CompileError> {
     let Some(arr) = val.as_array() else {
         return Ok(Value::Array(Vec::new()));
     };
@@ -3315,10 +3246,7 @@ fn js_pair_array_to_json<'js>(
     Ok(Value::Array(pairs))
 }
 
-fn js_value_to_bezier_shape<'js>(
-    js: &Ctx<'js>,
-    val: &JsValue<'js>,
-) -> Result<Value, CompileError> {
+fn js_value_to_bezier_shape<'js>(js: &Ctx<'js>, val: &JsValue<'js>) -> Result<Value, CompileError> {
     js_value_to_bezier_shape_depth(js, val, 0)
 }
 
@@ -3386,18 +3314,10 @@ fn serialize_pos_prop_def(baked: Option<&Value>, orig: Option<&Value>, fr: f64) 
         && obj.get("s").and_then(Value::as_bool) == Some(true)
     {
         let orig_obj = orig.and_then(Value::as_object);
-        let x_def = serialize_prop_def_with_orig(
-            obj.get("x"),
-            orig_obj.and_then(|o| o.get("x")),
-            fr,
-            json!(0.0),
-        );
-        let y_def = serialize_prop_def_with_orig(
-            obj.get("y"),
-            orig_obj.and_then(|o| o.get("y")),
-            fr,
-            json!(0.0),
-        );
+        let x_def =
+            serialize_prop_def_with_orig(obj.get("x"), orig_obj.and_then(|o| o.get("x")), fr, json!(0.0));
+        let y_def =
+            serialize_prop_def_with_orig(obj.get("y"), orig_obj.and_then(|o| o.get("y")), fr, json!(0.0));
         return json!({ "split": true, "x": x_def, "y": y_def });
     }
     serialize_prop_def_with_orig(baked, orig, fr, json!([0.0, 0.0]))
@@ -3496,11 +3416,7 @@ fn serialize_prop_def(prop: Option<&Value>, fr: f64, default: Value) -> Value {
             }
         }
     }
-    let init = kfs
-        .first()
-        .and_then(|k| k.get("v"))
-        .cloned()
-        .unwrap_or(default);
+    let init = kfs.first().and_then(|k| k.get("v")).cloned().unwrap_or(default);
     json!({ "val": init, "kfs": kfs })
 }
 

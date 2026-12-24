@@ -1,0 +1,65 @@
+[workspace]
+
+[package]
+name = "tab5-kubai"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+
+[[bin]]
+name = "tab5-kubai"
+path = "./src/bin/main.rs"
+test = false
+bench = false
+
+[lib]
+test = false
+bench = false
+
+[features]
+default = []
+# Enable dirty-rectangle PSRAM writeback (`flush_back_rect`, `flip_only`) and VDMA frame
+# counter (`frames_done`) provided by `patches/esp-hal-v1.3.0-p4-rev103.patch`.
+patched-dpi = []
+
+[dependencies]
+esp-hal = { version = "~1.3.0", features = [
+    "esp32p4",
+    "unstable",
+    "log-04",
+] }
+
+
+esp-bootloader-esp-idf = { version = "0.7.0", features = [
+    "log-04",
+    "esp32p4",
+] }
+log = "0.4.35"
+
+esp-log = { version = "0.1.0", features = [
+    "esp32p4",
+    "log-04",
+] }
+esp-backtrace = { version = "0.21.0", features = [
+    "esp32p4",
+    "panic-handler",
+    "log-04",
+] }
+esp-alloc = { version = "0.12.0", features = ["esp32p4"] }
+critical-section = "1.2.0"
+vecanim = { path = "../../crates/vecanim", default-features = false, features = ["alloc"] }
+vecanim-mesh = { path = "../../crates/vecanim-mesh", default-features = false, features = ["alloc"] }
+vecanim-rig = { path = "../../crates/vecanim-rig", default-features = false, features = ["alloc"] }
+
+
+# For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html
+[profile.dev]
+# The default debug profile is too slow and too big for resource-constrained devices.
+# Always build with some optimizations enabled.
+opt-level = "s"
+
+[profile.release]
+codegen-units = 1       # LLVM can perform better optimizations using a single thread
+debug = 2               # prefer slower builds but better debugging experience
+lto = 'fat'
+opt-level = 3

@@ -8,9 +8,9 @@ use core::ops::Range;
 use libm::fabsf;
 
 use vecanim_ir::{
-    AssetFlags, BAKED_COLOR_SLOT, CompiledAsset, EvaluatedScene, IDENTITY_TRANSFORM, IrAnimHeader,
-    IrColor, IrGeom, IrGradientKind, IrLineCap, IrLineJoin, IrNode, IrPaint, IrPathCmd, IrPayload,
-    IrSpreadMethod, MAX_TREE_DEPTH, PlaybackMode, Rgb, secs_to_ms_round,
+    AssetFlags, BAKED_COLOR_SLOT, CompiledAsset, EvaluatedScene, IDENTITY_TRANSFORM, IrAnimHeader, IrColor,
+    IrGeom, IrGradientKind, IrLineCap, IrLineJoin, IrNode, IrPaint, IrPathCmd, IrPayload, IrSpreadMethod,
+    MAX_TREE_DEPTH, PlaybackMode, Rgb, secs_to_ms_round,
 };
 
 use crate::engine::{RenderOptions, expand_view_box_in_place};
@@ -39,9 +39,7 @@ pub fn emit_svg(asset: &CompiledAsset, opts: RenderOptions) -> String {
             anim_frames,
         } => {
             let base = match opts.resolved_time_ms() {
-                Some(t_ms) if !anim_frames.is_empty() => {
-                    nearest_baked_frame(anim_frames, asset.anim, t_ms)
-                }
+                Some(t_ms) if !anim_frames.is_empty() => nearest_baked_frame(anim_frames, asset.anim, t_ms),
                 _ => static_svg.as_str(),
             };
             if base.contains(BAKED_COLOR_SLOT) {
@@ -59,7 +57,7 @@ pub fn emit_svg(asset: &CompiledAsset, opts: RenderOptions) -> String {
             } else {
                 base.to_owned()
             }
-        }
+        },
         IrPayload::Vector(scene) => {
             let mut eval = match opts.resolved_time_ms() {
                 Some(t_ms) => scene.eval_at(asset.view_box, t_ms),
@@ -71,7 +69,11 @@ pub fn emit_svg(asset: &CompiledAsset, opts: RenderOptions) -> String {
                 expand_view_box_in_place(&mut eval.view_box, anim.bleed_fraction);
             }
             format_evaluated_svg(asset, &eval, effective_color, stroke_override)
-        }
+        },
+        IrPayload::Rigged(rig) => match rig.eval_static_vector_scene(asset.view_box) {
+            Some(eval) => format_evaluated_svg(asset, &eval, effective_color, stroke_override),
+            None => String::new(),
+        },
     }
 }
 
@@ -86,8 +88,7 @@ pub fn replace_current_color_fast(markup: &str, color: Rgb) -> String {
         return markup.to_owned();
     }
     if !bytes.contains(&b'<') {
-        return replace_current_color_in_slice(markup, color, false)
-            .unwrap_or_else(|| markup.to_owned());
+        return replace_current_color_in_slice(markup, color, false).unwrap_or_else(|| markup.to_owned());
     }
     // If `<style>` contains an attribute selector referencing `currentColor` (e.g.
     // `[fill=currentColor]`), rewriting XML attributes would break selector matching;
@@ -191,9 +192,7 @@ pub fn replace_current_color_fast(markup: &str, color: Rgb) -> String {
             continue;
         }
         if markup[pos..].starts_with("<?") || markup[pos..].starts_with("<!") {
-            i = markup[pos..]
-                .find('>')
-                .map_or(bytes.len(), |p| pos + p + 1);
+            i = markup[pos..].find('>').map_or(bytes.len(), |p| pos + p + 1);
             continue;
         }
 
@@ -225,18 +224,18 @@ pub fn replace_current_color_fast(markup: &str, color: Rgb) -> String {
                         push_replaced(&mut out, &mut copied, &mut hex, val_start, cur, true);
                     }
                     quote = None;
-                }
-                Some(_) => {}
+                },
+                Some(_) => {},
                 None if b == b'"' || b == b'\'' => {
                     quote = Some(b);
                     val_start = cur + 1;
-                }
+                },
                 None if b == b'>' => {
                     self_closing = !closing && cur > pos + 1 && bytes[cur - 1] == b'/';
                     cur += 1;
                     break;
-                }
-                None => {}
+                },
+                None => {},
             }
             cur += 1;
         }
@@ -456,7 +455,7 @@ fn is_inside_url_func(bytes: &[u8], abs_pos: usize) -> bool {
                     return true;
                 }
                 return false;
-            }
+            },
             b';' => {
                 // Skip backward over XML entities (`&quot;`, `&apos;`, `&#34;`, `&#x22;`).
                 let mut k = j;
@@ -474,9 +473,9 @@ fn is_inside_url_func(bytes: &[u8], abs_pos: usize) -> bool {
                 if bytes[j] != b'&' {
                     return false;
                 }
-            }
+            },
             b')' | b'<' | b'>' => return false,
-            _ => {}
+            _ => {},
         }
     }
     false
@@ -615,16 +614,15 @@ fn find_style_close(lower: &str, from: usize) -> Option<(usize, usize)> {
             name_start += 1;
         }
         let mut name_end = name_start;
-        while name_end < bytes.len()
-            && !bytes[name_end].is_ascii_whitespace()
-            && bytes[name_end] != b'>'
-        {
+        while name_end < bytes.len() && !bytes[name_end].is_ascii_whitespace() && bytes[name_end] != b'>' {
             name_end += 1;
         }
         let full_name = &lower[name_start..name_end];
         let local = full_name.rsplit_once(':').map_or(full_name, |(_, l)| l);
         if local == "style" {
-            let after = lower[name_end..].find('>').map_or(bytes.len(), |g| name_end + g + 1);
+            let after = lower[name_end..]
+                .find('>')
+                .map_or(bytes.len(), |g| name_end + g + 1);
             return Some((close_start, after));
         }
         i = name_end;
@@ -651,17 +649,11 @@ fn style_current_color_attr_selectors(markup: &str, color: Rgb) -> CurrentColorA
         let mut brace_depth = 0usize;
         let mut i = 0usize;
         while i < body.len() {
-            if bracket_start.is_none()
-                && i + 9 <= body.len()
-                && &body[i..i + 9] == b"<![cdata["
-            {
+            if bracket_start.is_none() && i + 9 <= body.len() && &body[i..i + 9] == b"<![cdata[" {
                 i += 9;
                 continue;
             }
-            if bracket_start.is_none()
-                && i + 3 <= body.len()
-                && &body[i..i + 3] == b"]]>"
-            {
+            if bracket_start.is_none() && i + 3 <= body.len() && &body[i..i + 3] == b"]]>" {
                 i += 3;
                 continue;
             }
@@ -695,8 +687,7 @@ fn style_current_color_attr_selectors(markup: &str, color: Rgb) -> CurrentColorA
                 && i + 5 <= body.len()
                 && &body[i..i + 5] == b"color"
             {
-                let before_ok = i == 0
-                    || matches!(body[i - 1], b'{' | b';' | b' ' | b'\t' | b'\r' | b'\n');
+                let before_ok = i == 0 || matches!(body[i - 1], b'{' | b';' | b' ' | b'\t' | b'\r' | b'\n');
                 if before_ok {
                     let mut c = i + 5;
                     while c < body.len() && body[c].is_ascii_whitespace() {
@@ -711,19 +702,18 @@ fn style_current_color_attr_selectors(markup: &str, color: Rgb) -> CurrentColorA
                 b'{' => {
                     bracket_start = None;
                     brace_depth += 1;
-                }
+                },
                 b'}' => {
                     bracket_start = None;
                     brace_depth = brace_depth.saturating_sub(1);
-                }
+                },
                 b'[' if bracket_start.is_none() => bracket_start = Some(i + 1),
                 b']' => {
                     if let Some(bs) = bracket_start.take() {
                         let inner = body_str[bs..i].trim();
                         let attr_name = inner
                             .split(|c: char| {
-                                c.is_ascii_whitespace()
-                                    || matches!(c, '=' | '~' | '|' | '^' | '$' | '*')
+                                c.is_ascii_whitespace() || matches!(c, '=' | '~' | '|' | '^' | '$' | '*')
                             })
                             .next()
                             .unwrap_or("");
@@ -742,14 +732,12 @@ fn style_current_color_attr_selectors(markup: &str, color: Rgb) -> CurrentColorA
                                 | "lighting-color"
                                 | "style"
                         );
-                        if is_paint_attr
-                            && attr_selector_could_match_current_color(attr_name, inner, hex)
-                        {
+                        if is_paint_attr && attr_selector_could_match_current_color(attr_name, inner, hex) {
                             found.any_paint = true;
                         }
                     }
-                }
-                _ => {}
+                },
+                _ => {},
             }
             i += 1;
         }
@@ -805,15 +793,21 @@ fn inject_root_color_attr_fast(
         let rel = markup[i..].find('<')?;
         let pos = i + rel;
         if markup[pos..].starts_with("<!--") {
-            i = markup[pos + 4..].find("-->").map_or(bytes.len(), |p| pos + 4 + p + 3);
+            i = markup[pos + 4..]
+                .find("-->")
+                .map_or(bytes.len(), |p| pos + 4 + p + 3);
             continue;
         }
         if markup[pos..].starts_with("<?") {
-            i = markup[pos + 2..].find("?>").map_or(bytes.len(), |p| pos + 2 + p + 2);
+            i = markup[pos + 2..]
+                .find("?>")
+                .map_or(bytes.len(), |p| pos + 2 + p + 2);
             continue;
         }
         if markup[pos..].starts_with("<!") {
-            i = markup[pos + 2..].find('>').map_or(bytes.len(), |p| pos + 2 + p + 1);
+            i = markup[pos + 2..]
+                .find('>')
+                .map_or(bytes.len(), |p| pos + 2 + p + 1);
             continue;
         }
         let mut end = pos + 1;
@@ -979,11 +973,7 @@ fn inject_root_color_attr_fast(
     None
 }
 
-fn nearest_baked_frame(
-    frames: &[(u32, String)],
-    anim: Option<IrAnimHeader>,
-    time_ms: u32,
-) -> &str {
+fn nearest_baked_frame(frames: &[(u32, String)], anim: Option<IrAnimHeader>, time_ms: u32) -> &str {
     let t = u64::from(time_ms);
     let (slice, query, wrap_period) = match anim {
         Some(header) => match header.spec.mode {
@@ -996,7 +986,7 @@ fn nearest_baked_frame(
                     (dur - ((offset - t) % dur)) % dur
                 };
                 (frames, offset + rem, Some(dur))
-            }
+            },
             PlaybackMode::IntroLoop {
                 intro_ms,
                 loop_ms,
@@ -1010,12 +1000,11 @@ fn nearest_baked_frame(
                 } else if t < base {
                     (frames, t, None)
                 } else {
-                    let loop_dur =
-                        u64::from(secs_to_ms_round(f64::from(loop_ms) / 1000.0)).max(1);
+                    let loop_dur = u64::from(secs_to_ms_round(f64::from(loop_ms) / 1000.0)).max(1);
                     let rem = (t - base) % loop_dur;
                     (&frames[intro_n..], base + rem, Some(loop_dur))
                 }
-            }
+            },
             _ => (frames, t, None),
         },
         None => (frames, t, None),
@@ -1079,7 +1068,7 @@ fn format_evaluated_svg(
                     write_attr_num(&mut out, "y1", y1);
                     write_attr_num(&mut out, "x2", x2);
                     write_attr_num(&mut out, "y2", y2);
-                }
+                },
                 IrGradientKind::Radial { cx, cy, r, fx, fy } => {
                     let _ = write!(out, r#"<radialGradient id="g{i}""#);
                     write_attr_num(&mut out, "cx", cx);
@@ -1087,13 +1076,13 @@ fn format_evaluated_svg(
                     write_attr_num(&mut out, "r", r);
                     write_attr_num(&mut out, "fx", fx);
                     write_attr_num(&mut out, "fy", fy);
-                }
+                },
             }
             if g.user_space_on_use {
                 out.push_str(r#" gradientUnits="userSpaceOnUse""#);
             }
             match g.spread {
-                IrSpreadMethod::Pad => {}
+                IrSpreadMethod::Pad => {},
                 IrSpreadMethod::Reflect => out.push_str(r#" spreadMethod="reflect""#),
                 IrSpreadMethod::Repeat => out.push_str(r#" spreadMethod="repeat""#),
             }
@@ -1168,9 +1157,7 @@ fn format_evaluated_svg(
                         let mut oy1 = 1.1f32;
                         for node in eval.nodes.iter() {
                             let (node_mid, bbox) = match node {
-                                IrNode::Shape(s) => {
-                                    (s.mask_id, crate::engine::ir_geom_tight_bounds(&s.geom))
-                                }
+                                IrNode::Shape(s) => (s.mask_id, crate::engine::ir_geom_tight_bounds(&s.geom)),
                                 IrNode::Group(g) => (
                                     g.mask_id,
                                     crate::engine::eval_range_device_bounds(
@@ -1248,7 +1235,7 @@ fn format_evaluated_svg(
                                     },
                                 );
                                 (s.mask_id, b)
-                            }
+                            },
                             IrNode::Group(g) => (
                                 g.mask_id,
                                 crate::engine::eval_range_device_bounds(
@@ -1409,14 +1396,7 @@ fn format_evaluated_svg(
         out.push_str("</defs>");
     }
 
-    emit_node_range(
-        &mut out,
-        eval,
-        scene.root_children.clone(),
-        color,
-        stroke_override,
-        0,
-    );
+    emit_node_range(&mut out, eval, scene.root_children.clone(), color, stroke_override, 0);
     out.push_str("</svg>");
     out
 }
@@ -1460,7 +1440,7 @@ fn emit_node_range(
                 out.push('>');
                 emit_node_range(out, eval, g.children.clone(), color, stroke_override, depth + 1);
                 out.push_str("</g>");
-            }
+            },
             IrNode::Shape(s) => {
                 if !s.visible {
                     continue;
@@ -1479,7 +1459,7 @@ fn emit_node_range(
                             push_num(out, eff_op);
                             out.push('"');
                         }
-                    }
+                    },
                     IrPaint::Gradient(id) => {
                         let _ = write!(out, r#" fill="url(#g{id})""#);
                         if fabsf(s.fill_opacity - 1.0) > 1e-4 {
@@ -1487,7 +1467,7 @@ fn emit_node_range(
                             push_num(out, s.fill_opacity);
                             out.push('"');
                         }
-                    }
+                    },
                 }
                 if s.fill_rule_evenodd {
                     out.push_str(r#" fill-rule="evenodd""#);
@@ -1505,7 +1485,7 @@ fn emit_node_range(
                                 push_num(out, eff_op);
                                 out.push('"');
                             }
-                        }
+                        },
                         IrPaint::Gradient(id) => {
                             let _ = write!(out, r#" stroke="url(#g{id})""#);
                             if fabsf(s.stroke_opacity - 1.0) > 1e-4 {
@@ -1513,20 +1493,20 @@ fn emit_node_range(
                                 push_num(out, s.stroke_opacity);
                                 out.push('"');
                             }
-                        }
-                        IrPaint::None => {}
+                        },
+                        IrPaint::None => {},
                     }
                     let sw = stroke_override.unwrap_or(s.stroke_width);
                     out.push_str(r#" stroke-width=""#);
                     push_num(out, sw);
                     out.push('"');
                     match s.stroke_linecap {
-                        IrLineCap::Butt => {}
+                        IrLineCap::Butt => {},
                         IrLineCap::Round => out.push_str(r#" stroke-linecap="round""#),
                         IrLineCap::Square => out.push_str(r#" stroke-linecap="square""#),
                     }
                     match s.stroke_linejoin {
-                        IrLineJoin::Miter => {}
+                        IrLineJoin::Miter => {},
                         IrLineJoin::Round => out.push_str(r#" stroke-linejoin="round""#),
                         IrLineJoin::Bevel => out.push_str(r#" stroke-linejoin="bevel""#),
                     }
@@ -1571,7 +1551,7 @@ fn emit_node_range(
                     let _ = write!(out, r#" mask="url(#m{mid})""#);
                 }
                 out.push_str("/>");
-            }
+            },
         }
     }
 }
@@ -1590,13 +1570,13 @@ fn emit_geom_open(out: &mut String, geom: &IrGeom) {
                         push_num(out, x);
                         out.push(' ');
                         push_num(out, y);
-                    }
+                    },
                     IrPathCmd::LineTo(x, y) => {
                         out.push('L');
                         push_num(out, x);
                         out.push(' ');
                         push_num(out, y);
-                    }
+                    },
                     IrPathCmd::QuadTo(x1, y1, x, y) => {
                         out.push('Q');
                         push_num(out, x1);
@@ -1606,7 +1586,7 @@ fn emit_geom_open(out: &mut String, geom: &IrGeom) {
                         push_num(out, x);
                         out.push(' ');
                         push_num(out, y);
-                    }
+                    },
                     IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
                         out.push('C');
                         push_num(out, x1);
@@ -1620,12 +1600,12 @@ fn emit_geom_open(out: &mut String, geom: &IrGeom) {
                         push_num(out, x);
                         out.push(' ');
                         push_num(out, y);
-                    }
+                    },
                     IrPathCmd::Close => out.push('Z'),
                 }
             }
             out.push('"');
-        }
+        },
         IrGeom::Rect { x, y, w, h, rx, ry } => {
             out.push_str("<rect");
             if *x != 0.0 {
@@ -1642,27 +1622,27 @@ fn emit_geom_open(out: &mut String, geom: &IrGeom) {
                     write_attr_num(out, "ry", *ry);
                 }
             }
-        }
+        },
         IrGeom::Circle { cx, cy, r } => {
             out.push_str("<circle");
             write_attr_num(out, "cx", *cx);
             write_attr_num(out, "cy", *cy);
             write_attr_num(out, "r", *r);
-        }
+        },
         IrGeom::Ellipse { cx, cy, rx, ry } => {
             out.push_str("<ellipse");
             write_attr_num(out, "cx", *cx);
             write_attr_num(out, "cy", *cy);
             write_attr_num(out, "rx", *rx);
             write_attr_num(out, "ry", *ry);
-        }
+        },
         IrGeom::Line { x1, y1, x2, y2 } => {
             out.push_str("<line");
             write_attr_num(out, "x1", *x1);
             write_attr_num(out, "y1", *y1);
             write_attr_num(out, "x2", *x2);
             write_attr_num(out, "y2", *y2);
-        }
+        },
     }
 }
 
@@ -1683,7 +1663,7 @@ fn format_ir_color(c: IrColor, current_override: Option<Rgb>) -> (String, f32) {
         IrColor::Rgba(v) => {
             let [r, g, b, a] = IrColor::Rgba(v).resolve([0; 4]);
             (Rgb::new(r, g, b).hex(), f32::from(a) / 255.0)
-        }
+        },
     }
 }
 

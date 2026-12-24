@@ -56,9 +56,9 @@ pub fn invert_affine(m: [f32; 6]) -> Option<[f32; 6]> {
 }
 
 /// Absolute value of `x`.
-#[inline]
+#[inline(always)]
 pub fn fabsf(x: f32) -> f32 {
-    libm::fabsf(x)
+    x.abs()
 }
 
 /// Largest integer less than or equal to `x`.
@@ -110,9 +110,20 @@ pub fn tanf(x: f32) -> f32 {
 }
 
 /// Square root of `x`.
-#[inline]
+#[inline(always)]
 pub fn sqrtf(x: f32) -> f32 {
-    libm::sqrtf(x)
+    #[cfg(all(target_arch = "riscv32", target_feature = "f"))]
+    {
+        let out: f32;
+        unsafe {
+            core::arch::asm!("fsqrt.s {0}, {1}", out(freg) out, in(freg) x, options(pure, nomem, nostack));
+        }
+        out
+    }
+    #[cfg(not(all(target_arch = "riscv32", target_feature = "f")))]
+    {
+        libm::sqrtf(x)
+    }
 }
 
 /// Square root of `x` in `f64`.

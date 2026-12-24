@@ -1,0 +1,45 @@
+[package]
+name = "vecanim-c"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+description = "C99/C++11 FFI static library for vecanim supporting zero-alloc bare-metal MCU Flash streaming, full vector/Lottie compositing, and interactive 2D rigged characters"
+keywords = ["no-std", "embedded", "ffi", "c", "vector"]
+categories = ["no-std", "embedded", "graphics", "external-ffi-bindings"]
+include = [
+  "/Cargo.toml",
+  "/CMakeLists.txt",
+  "/LICENSE*",
+  "/README.md",
+  "/vecanim.pc.in",
+  "/cmake/**",
+  "/include/**",
+  "/src/**",
+]
+
+[lib]
+name = "vecanim_c"
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = ["std", "rig", "svg"]
+alloc = ["vecanim/alloc"]
+svg = ["alloc", "vecanim/svg"]
+rig = [
+  "alloc",
+  "dep:vecanim-rig",
+  "dep:vecanim-mesh",
+  "vecanim-rig/alloc",
+  "vecanim-mesh/alloc",
+]
+std = ["alloc", "vecanim/std"]
+c-allocator = ["alloc"]
+c-panic = []
+
+[dependencies]
+vecanim = { workspace = true }
+vecanim-mesh = { workspace = true, optional = true }
+vecanim-rig = { workspace = true, optional = true }

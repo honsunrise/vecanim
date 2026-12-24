@@ -1,8 +1,8 @@
 //! End-to-end Lottie JSON -> VA01 -> vecanim (alloc + zero-alloc Flash streaming) integration tests.
 
 use vecanim::{
-    AssetRef, CellNode, CompiledAsset, NodeOverride, RenderOptions, Rgba8888Surface,
-    rasterize_rgba, render_stream,
+    AssetRef, CellNode, CompiledAsset, NodeOverride, RenderOptions, Rgba8888Surface, rasterize_rgba,
+    render_stream,
 };
 use vecanim_compiler::{LottieOptions, compile_lottie_to_bytes};
 
@@ -59,12 +59,30 @@ fn lottie_transform_cubic_bezier_and_zero_alloc_streaming() {
     assert!(asset.is_animated());
 
     // At t = 0.0: square centred at (20, 50)
-    let f0 = rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f0, 100, 20, 50), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f0, 100, 80, 50)[3], 0);
 
     // At t = 0.5: square centred at (50, 50) — verify both alloc and zero-alloc stream!
-    let f_mid = rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
+    let f_mid = rasterize_rgba(
+        &asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f_mid, 100, 50, 50), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f_mid, 100, 20, 50)[3], 0);
 
@@ -75,7 +93,10 @@ fn lottie_transform_cubic_bezier_and_zero_alloc_streaming() {
         let mut s = Rgba8888Surface::new(100, 100, &mut fb).unwrap();
         render_stream(
             &stream_ref,
-            RenderOptions { time_secs: Some(0.5), ..Default::default() },
+            RenderOptions {
+                time_secs: Some(0.5),
+                ..Default::default()
+            },
             &mut s,
             &mut cells,
             &mut overrides,
@@ -87,7 +108,16 @@ fn lottie_transform_cubic_bezier_and_zero_alloc_streaming() {
     assert_eq!(f_mid, fb, "zero-alloc Lottie stream must match alloc output identically");
 
     // At t = 0.99: square near (80, 50)
-    let f_end = rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(0.99), ..Default::default() }).unwrap();
+    let f_end = rasterize_rgba(
+        &asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.99),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f_end, 100, 80, 50), [255, 0, 0, 255]);
 }
 
@@ -127,15 +157,58 @@ fn lottie_trim_path_stroke_draw_in_and_bezier_morph() {
         }]
     }"#;
 
-    let bytes = compile_lottie_to_bytes(json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let bytes = compile_lottie_to_bytes(
+        json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let asset = CompiledAsset::decode(&bytes).unwrap();
 
-    let c0 = count_opaque_pixels(&rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap());
-    let c5 = count_opaque_pixels(&rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap());
-    let c10 = count_opaque_pixels(&rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap());
+    let c0 = count_opaque_pixels(
+        &rasterize_rgba(
+            &asset,
+            100,
+            100,
+            RenderOptions {
+                time_secs: Some(0.0),
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    );
+    let c5 = count_opaque_pixels(
+        &rasterize_rgba(
+            &asset,
+            100,
+            100,
+            RenderOptions {
+                time_secs: Some(0.5),
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    );
+    let c10 = count_opaque_pixels(
+        &rasterize_rgba(
+            &asset,
+            100,
+            100,
+            RenderOptions {
+                time_secs: Some(1.0),
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    );
 
     assert_eq!(c0, 0, "trim=0% should draw nothing");
-    assert!(c5 > 150 && c5 < c10, "trim=50% ({c5}) should be strictly between 0 and trim=100% ({c10})");
+    assert!(
+        c5 > 150 && c5 < c10,
+        "trim=50% ({c5}) should be strictly between 0 and trim=100% ({c10})"
+    );
     assert!(c10 > 350, "trim=100% ({c10}) should draw full 80x6 stroke");
 }
 
@@ -258,7 +331,10 @@ fn lottie_overshoot_parity_compound_evenodd_animated_ellipse_and_gradient_alpha(
     let bytes = compile_lottie_to_bytes(json, LottieOptions::default()).unwrap();
     let asset = CompiledAsset::decode(&bytes).unwrap();
     let stream_ref = AssetRef::parse(&bytes).unwrap();
-    let opts = RenderOptions { time_secs: Some(0.5), ..Default::default() };
+    let opts = RenderOptions {
+        time_secs: Some(0.5),
+        ..Default::default()
+    };
 
     let alloc_img = rasterize_rgba(&asset, 100, 100, opts).unwrap();
     let mut stream_fb = [0u8; 100 * 100 * 4];
@@ -274,7 +350,11 @@ fn lottie_overshoot_parity_compound_evenodd_animated_ellipse_and_gradient_alpha(
     assert_eq!(pixel_at(&alloc_img, 100, 60, 10), [255, 0, 0, 255]);
 
     // P1-3: Even-odd hole at (50, 60) must be transparent while ring at (25, 60) is blue.
-    assert_eq!(pixel_at(&alloc_img, 100, 50, 60)[3], 0, "compound even-odd centre must be a hole");
+    assert_eq!(
+        pixel_at(&alloc_img, 100, 50, 60)[3],
+        0,
+        "compound even-odd centre must be a hole"
+    );
     assert_eq!(pixel_at(&alloc_img, 100, 25, 60), [0, 0, 255, 255]);
 
     // P2-10: Gradient independent alpha stop at x=50 (offset=0.5) must be transparent; x=5 opaque green.
@@ -312,17 +392,58 @@ fn lottie_scoped_paints_and_animated_compound_evenodd_hole() {
         ]
     }"#;
 
-    let bytes = compile_lottie_to_bytes(json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let bytes = compile_lottie_to_bytes(
+        json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let asset = CompiledAsset::decode(&bytes).unwrap();
 
-    let f0 = rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f0, 100, 25, 25), [255, 0, 0, 255], "Rect A must be red");
-    assert_eq!(pixel_at(&f0, 100, 75, 25), [0, 0, 255, 255], "Rect B must be blue (unpainted by Fill Red)");
-    assert_eq!(pixel_at(&f0, 100, 50, 72), [0, 255, 0, 255], "t=0 inner hole has radius 0 so centre is green");
+    assert_eq!(
+        pixel_at(&f0, 100, 75, 25),
+        [0, 0, 255, 255],
+        "Rect B must be blue (unpainted by Fill Red)"
+    );
+    assert_eq!(
+        pixel_at(&f0, 100, 50, 72),
+        [0, 255, 0, 255],
+        "t=0 inner hole has radius 0 so centre is green"
+    );
 
-    let f1 = rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&f1, 100, 50, 72)[3], 0, "t=1 animated compound even-odd hole must punch out centre");
-    assert_eq!(pixel_at(&f1, 100, 28, 72), [0, 255, 0, 255], "t=1 outer green ring remains filled");
+    let f1 = rasterize_rgba(
+        &asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&f1, 100, 50, 72)[3],
+        0,
+        "t=1 animated compound even-odd hole must punch out centre"
+    );
+    assert_eq!(
+        pixel_at(&f1, 100, 28, 72),
+        [0, 255, 0, 255],
+        "t=1 outer green ring remains filled"
+    );
 }
 
 #[test]
@@ -343,17 +464,51 @@ fn lottie_out_of_window_keyframes_and_precomp_visibility() {
             ]
         }]
     }"#;
-    let bytes = compile_lottie_to_bytes(window_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let bytes = compile_lottie_to_bytes(
+        window_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let asset = CompiledAsset::decode(&bytes).unwrap();
 
-    let f0 = rasterize_rgba(&asset, 120, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        120,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f0, 120, 30, 20), [255, 0, 0, 255], "frame 30 must be at x=30");
     assert_eq!(pixel_at(&f0, 120, 4, 20)[3], 0, "frame 30 must NOT be clamped to x=0");
 
-    let f_mid = rasterize_rgba(&asset, 120, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
+    let f_mid = rasterize_rgba(
+        &asset,
+        120,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f_mid, 120, 60, 20), [255, 0, 0, 255], "frame 60 must be at x=60");
 
-    let f1 = rasterize_rgba(&asset, 120, 40, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
+    let f1 = rasterize_rgba(
+        &asset,
+        120,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f1, 120, 90, 20), [255, 0, 0, 255], "frame 90 must be at x=90");
     assert_eq!(pixel_at(&f1, 120, 115, 20)[3], 0, "frame 90 must NOT be clamped to x=120");
 
@@ -372,14 +527,56 @@ fn lottie_out_of_window_keyframes_and_precomp_visibility() {
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let pc_bytes = compile_lottie_to_bytes(precomp_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let pc_bytes = compile_lottie_to_bytes(
+        precomp_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let pc_asset = CompiledAsset::decode(&pc_bytes).unwrap();
-    let before = rasterize_rgba(&pc_asset, 40, 40, RenderOptions { time_secs: Some(0.1), ..Default::default() }).unwrap();
-    let during = rasterize_rgba(&pc_asset, 40, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    let after = rasterize_rgba(&pc_asset, 40, 40, RenderOptions { time_secs: Some(0.8), ..Default::default() }).unwrap();
+    let before = rasterize_rgba(
+        &pc_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.1),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let during = rasterize_rgba(
+        &pc_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let after = rasterize_rgba(
+        &pc_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.8),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&before, 40, 20, 20)[3], 0, "precomp child must be hidden before st=20");
-    assert_eq!(pixel_at(&during, 40, 20, 20), [0x22, 0xc5, 0x5e, 255], "precomp child must be visible during [20, 40)");
-    assert_eq!(pixel_at(&after, 40, 20, 20)[3], 0, "precomp child must be hidden after frame 40");
+    assert_eq!(
+        pixel_at(&during, 40, 20, 20),
+        [0x22, 0xc5, 0x5e, 255],
+        "precomp child must be visible during [20, 40)"
+    );
+    assert_eq!(
+        pixel_at(&after, 40, 20, 20)[3],
+        0,
+        "precomp child must be hidden after frame 40"
+    );
 }
 
 #[test]
@@ -423,25 +620,70 @@ fn lottie_discrete_geom_hold_animated_trim_static_anim_and_hidden_matte() {
             }
         ]
     }"#;
-    let bytes = compile_lottie_to_bytes(json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let bytes = compile_lottie_to_bytes(
+        json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let asset = CompiledAsset::decode(&bytes).unwrap();
 
-    let f_mid = rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    let f_end = rasterize_rgba(&asset, 100, 100, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
+    let f_mid = rasterize_rgba(
+        &asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f_end = rasterize_rgba(
+        &asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
 
     // A9: discrete hold stays radius 5 at t=0.5 (x=65 transparent) and snaps to radius 20 at t=1.0 (x=65 red).
     assert_eq!(pixel_at(&f_mid, 100, 65, 25)[3], 0, "discrete hold must not ramp at t=0.5");
-    assert_eq!(pixel_at(&f_end, 100, 65, 25), [255, 0, 0, 255], "discrete hold must snap at t=1.0");
+    assert_eq!(
+        pixel_at(&f_end, 100, 65, 25),
+        [255, 0, 0, 255],
+        "discrete hold must snap at t=1.0"
+    );
 
     // A10: at t=1.0, rect is 60x40 centered at (50, 75) => x in [20, 80], y in [55, 95].
     // Lottie CW 50% trim starts at top-right (80,55) -> right edge (40) + bottom edge (60) = 100 = 50% of 200 perimeter.
     // So right edge (80, 75) and bottom edge (50, 95) must be drawn blue, while top edge (50, 55) is trimmed off.
-    assert_eq!(pixel_at(&f_end, 100, 80, 75), [0, 0, 255, 255], "50% trim right edge must be stroked");
-    assert_eq!(pixel_at(&f_end, 100, 50, 95), [0, 0, 255, 255], "50% trim bottom edge must reach full width using animated perimeter");
-    assert_eq!(pixel_at(&f_end, 100, 50, 55)[3], 0, "50% trim top edge must remain trimmed/empty");
+    assert_eq!(
+        pixel_at(&f_end, 100, 80, 75),
+        [0, 0, 255, 255],
+        "50% trim right edge must be stroked"
+    );
+    assert_eq!(
+        pixel_at(&f_end, 100, 50, 95),
+        [0, 0, 255, 255],
+        "50% trim bottom edge must reach full width using animated perimeter"
+    );
+    assert_eq!(
+        pixel_at(&f_end, 100, 50, 55)[3],
+        0,
+        "50% trim top edge must remain trimmed/empty"
+    );
 
     // Self-3: hidden layer with tt=1 must NOT consume visible green square at (10, 10)!
-    assert_eq!(pixel_at(&f_mid, 100, 10, 10), [0, 255, 0, 255], "hidden matte consumer must not suppress preceding layer");
+    assert_eq!(
+        pixel_at(&f_mid, 100, 10, 10),
+        [0, 255, 0, 255],
+        "hidden matte consumer must not suppress preceding layer"
+    );
 
     // Regression Self-2: static Lottie (ip == op) with `a: 1` transform keyframes retains initial transform.
     let static_anim_json = r#"{
@@ -461,7 +703,11 @@ fn lottie_discrete_geom_hold_animated_trim_static_anim_and_hidden_matte() {
     let static_bytes = compile_lottie_to_bytes(static_anim_json, LottieOptions::default()).unwrap();
     let static_asset = CompiledAsset::decode(&static_bytes).unwrap();
     let static_img = rasterize_rgba(&static_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&static_img, 100, 70, 50), [255, 0, 0, 255], "static Lottie with a:1 transform must preserve initial position");
+    assert_eq!(
+        pixel_at(&static_img, 100, 70, 50),
+        [255, 0, 0, 255],
+        "static Lottie with a:1 transform must preserve initial position"
+    );
 }
 
 #[test]
@@ -488,12 +734,45 @@ fn lottie_round3_reversed_precomp_exact_hold_empty_matte_gp_guard_rect_radius_an
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let rev_bytes = compile_lottie_to_bytes(rev_precomp_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let rev_bytes = compile_lottie_to_bytes(
+        rev_precomp_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let rev_asset = CompiledAsset::decode(&rev_bytes).unwrap();
-    let r0 = rasterize_rgba(&rev_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let r1 = rasterize_rgba(&rev_asset, 100, 40, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&r0, 100, 80, 20), [255, 0, 0, 255], "sr=-1 precomp at t=0 must start at frame 60 (x=80)");
-    assert_eq!(pixel_at(&r1, 100, 20, 20), [255, 0, 0, 255], "sr=-1 precomp at t=1 must end at frame 0 (x=20)");
+    let r0 = rasterize_rgba(
+        &rev_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let r1 = rasterize_rgba(
+        &rev_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&r0, 100, 80, 20),
+        [255, 0, 0, 255],
+        "sr=-1 precomp at t=0 must start at frame 60 (x=80)"
+    );
+    assert_eq!(
+        pixel_at(&r1, 100, 20, 20),
+        [255, 0, 0, 255],
+        "sr=-1 precomp at t=1 must end at frame 0 (x=20)"
+    );
 
     // Regression P1 #5: Discrete hold at frame 63 on op=120 must NOT drift below 63 via f32 round-trip.
     let hold63_json = r#"{
@@ -508,12 +787,41 @@ fn lottie_round3_reversed_precomp_exact_hold_empty_matte_gp_guard_rect_radius_an
             ]
         }]
     }"#;
-    let h63_bytes = compile_lottie_to_bytes(hold63_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let h63_bytes = compile_lottie_to_bytes(
+        hold63_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let h63_asset = CompiledAsset::decode(&h63_bytes).unwrap();
-    let before63 = rasterize_rgba(&h63_asset, 100, 40, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
-    let at90 = rasterize_rgba(&h63_asset, 100, 40, RenderOptions { time_secs: Some(1.5), ..Default::default() }).unwrap();
+    let before63 = rasterize_rgba(
+        &h63_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let at90 = rasterize_rgba(
+        &h63_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(count_opaque_pixels(&before63), 0, "before frame 63 hold must remain 0%");
-    assert_eq!(pixel_at(&at90, 100, 85, 20), [0, 0, 255, 255], "after frame 63 hold must be 100% complete (not ramped)");
+    assert_eq!(
+        pixel_at(&at90, 100, 85, 20),
+        [0, 0, 255, 255],
+        "after frame 63 hold must be 100% complete (not ramped)"
+    );
 
     // Regression P1 #6: Empty matte source hides normal matte (tt=1), passes inverted matte (tt=2).
     let empty_matte_json = r##"{
@@ -534,8 +842,16 @@ fn lottie_round3_reversed_precomp_exact_hold_empty_matte_gp_guard_rect_radius_an
     let em_bytes = compile_lottie_to_bytes(empty_matte_json, LottieOptions::default()).unwrap();
     let em_asset = CompiledAsset::decode(&em_bytes).unwrap();
     let em_img = rasterize_rgba(&em_asset, 60, 40, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&em_img, 60, 15, 20)[3], 0, "normal matte with empty source must hide layer");
-    assert_eq!(pixel_at(&em_img, 60, 45, 20), [0, 255, 0, 255], "inverted matte with empty source must pass layer");
+    assert_eq!(
+        pixel_at(&em_img, 60, 15, 20)[3],
+        0,
+        "normal matte with empty source must hide layer"
+    );
+    assert_eq!(
+        pixel_at(&em_img, 60, 45, 20),
+        [0, 255, 0, 255],
+        "inverted matte with empty source must pass layer"
+    );
 
     // Regression P1 #7: Huge gradient stop count `g.p` must not overflow or panic.
     let huge_gp_json = r#"{
@@ -577,16 +893,44 @@ fn lottie_round3_reversed_precomp_exact_hold_empty_matte_gp_guard_rect_radius_an
             }
         ]
     }"#;
-    let rt_bytes = compile_lottie_to_bytes(rad_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let rt_bytes = compile_lottie_to_bytes(
+        rad_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let rt_asset = CompiledAsset::decode(&rt_bytes).unwrap();
-    let rt_mid = rasterize_rgba(&rt_asset, 100, 100, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
+    let rt_mid = rasterize_rgba(
+        &rt_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At t=0.5, raw radius is 20 (clamped to min(100,40)/2 = 20). Corner arc touches (5.86, 5.86),
     // so pixel (4,4) is completely outside (alpha 0); if pre-clamped to 10 (arc at 2.93), (4,4) would be 255!
-    assert_eq!(pixel_at(&rt_mid, 100, 4, 4)[3], 0, "midpoint radius must be 20 (not pre-clamped 10)");
+    assert_eq!(
+        pixel_at(&rt_mid, 100, 4, 4)[3],
+        0,
+        "midpoint radius must be 20 (not pre-clamped 10)"
+    );
     // Scoped trim: top line (Path A) trimmed to 50% (x=70 empty); bottom line (Path B) untrimmed (x=70 blue)!
-    assert_eq!(pixel_at(&rt_mid, 100, 30, 60), [0, 0, 255, 255], "Path A first half must be stroked");
+    assert_eq!(
+        pixel_at(&rt_mid, 100, 30, 60),
+        [0, 0, 255, 255],
+        "Path A first half must be stroked"
+    );
     assert_eq!(pixel_at(&rt_mid, 100, 70, 60)[3], 0, "Path A second half must be trimmed");
-    assert_eq!(pixel_at(&rt_mid, 100, 70, 80), [0, 0, 255, 255], "Path B after Trim must NOT be trimmed");
+    assert_eq!(
+        pixel_at(&rt_mid, 100, 70, 80),
+        [0, 0, 255, 255],
+        "Path B after Trim must NOT be trimmed"
+    );
 
     // Regression P2 #10: single-property out-of-window CubicBezier trim preserves non-linear curvature.
     let oow_trim_json = r#"{
@@ -605,11 +949,31 @@ fn lottie_round3_reversed_precomp_exact_hold_empty_matte_gp_guard_rect_radius_an
             ]
         }]
     }"#;
-    let oow_bytes = compile_lottie_to_bytes(oow_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let oow_bytes = compile_lottie_to_bytes(
+        oow_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let oow_asset = CompiledAsset::decode(&oow_bytes).unwrap();
-    let oow_mid = rasterize_rgba(&oow_asset, 100, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
+    let oow_mid = rasterize_rgba(
+        &oow_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // With strong ease-out cubic bezier on [0..120], at frame 60 (t=0.5s) trim is > 90%, well past linear 50%!
-    assert_eq!(pixel_at(&oow_mid, 100, 88, 20), [0, 0, 255, 255], "out-of-window cubic trim must preserve curve");
+    assert_eq!(
+        pixel_at(&oow_mid, 100, 88, 20),
+        [0, 0, 255, 255],
+        "out-of-window cubic trim must preserve curve"
+    );
 }
 
 #[test]
@@ -639,15 +1003,61 @@ fn lottie_round4_reversed_hold_compound_ip_op_knot_sync_and_crossing_trim() {
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let rh_bytes = compile_lottie_to_bytes(rev_hold_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let rh_bytes = compile_lottie_to_bytes(
+        rev_hold_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let rh_asset = CompiledAsset::decode(&rh_bytes).unwrap();
-    let rh_0 = rasterize_rgba(&rh_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let rh_mid = rasterize_rgba(&rh_asset, 100, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    let rh_end = rasterize_rgba(&rh_asset, 100, 40, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&rh_0, 100, 80, 20), [255, 0, 0, 255], "at t=0 (local frame 60) must be at x=80");
-    assert_eq!(pixel_at(&rh_mid, 100, 20, 20), [255, 0, 0, 255], "at t=0.5 (local frame 30) must hold x=20");
+    let rh_0 = rasterize_rgba(
+        &rh_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let rh_mid = rasterize_rgba(
+        &rh_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let rh_end = rasterize_rgba(
+        &rh_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&rh_0, 100, 80, 20),
+        [255, 0, 0, 255],
+        "at t=0 (local frame 60) must be at x=80"
+    );
+    assert_eq!(
+        pixel_at(&rh_mid, 100, 20, 20),
+        [255, 0, 0, 255],
+        "at t=0.5 (local frame 30) must hold x=20"
+    );
     assert_eq!(pixel_at(&rh_mid, 100, 80, 20)[3], 0, "at t=0.5 must NOT hold x=80");
-    assert_eq!(pixel_at(&rh_end, 100, 20, 20), [255, 0, 0, 255], "at t=1.0 (local frame 0) must be at x=20");
+    assert_eq!(
+        pixel_at(&rh_end, 100, 20, 20),
+        [255, 0, 0, 255],
+        "at t=1.0 (local frame 0) must be at x=20"
+    );
 
     // Regression P1 #4: reversed precomp with compound fill + Hold keyframe must not double-reverse Discrete.
     let rev_compound_json = r#"{
@@ -673,14 +1083,43 @@ fn lottie_round4_reversed_hold_compound_ip_op_knot_sync_and_crossing_trim() {
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let rc_bytes = compile_lottie_to_bytes(rev_compound_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let rc_bytes = compile_lottie_to_bytes(
+        rev_compound_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let rc_asset = CompiledAsset::decode(&rc_bytes).unwrap();
     // At t=0.25s (local frame 45, in [30..60] linear ramp): hole size is 50x50 (x in [25..75]), so (28,50) is inside hole (alpha 0).
-    let rc_q1 = rasterize_rgba(&rc_asset, 100, 100, RenderOptions { time_secs: Some(0.25), ..Default::default() }).unwrap();
+    let rc_q1 = rasterize_rgba(
+        &rc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.25),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&rc_q1, 100, 28, 50)[3], 0, "at t=0.25s (lf=45) hole must be 50x50");
     // At t=0.75s (local frame 15, in [0..30) hold): hole size is 10x10 (x in [45..55]), so (35,50) is solid blue.
-    let rc_q3 = rasterize_rgba(&rc_asset, 100, 100, RenderOptions { time_secs: Some(0.75), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&rc_q3, 100, 35, 50), [0, 0, 255, 255], "at t=0.75s (lf=15) hole must hold 10x10");
+    let rc_q3 = rasterize_rgba(
+        &rc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.75),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&rc_q3, 100, 35, 50),
+        [0, 0, 255, 255],
+        "at t=0.75s (lf=15) hole must hold 10x10"
+    );
 
     // Regression P1 #6: Hold pre-jump knot uses synchronized local frame for coupled properties (`RectX` from `p` + `s`).
     let sync_json = r#"{
@@ -697,12 +1136,36 @@ fn lottie_round4_reversed_hold_compound_ip_op_knot_sync_and_crossing_trim() {
             ]
         }]
     }"#;
-    let sy_bytes = compile_lottie_to_bytes(sync_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let sy_bytes = compile_lottie_to_bytes(
+        sync_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let sy_asset = CompiledAsset::decode(&sy_bytes).unwrap();
     // At frame 1999: center=80, width=60 -> rect covers x in [50..110], so x=55 is green (would be empty if left edge drifted to 70!).
-    let sy_1999 = rasterize_rgba(&sy_asset, 160, 60, RenderOptions { time_secs: Some(1999.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sy_1999, 160, 55, 30), [0, 255, 0, 255], "frame 1999 left edge must be 50 (not 70)");
-    assert_eq!(pixel_at(&sy_1999, 160, 105, 30), [0, 255, 0, 255], "frame 1999 right edge must be 110");
+    let sy_1999 = rasterize_rgba(
+        &sy_asset,
+        160,
+        60,
+        RenderOptions {
+            time_secs: Some(1999.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&sy_1999, 160, 55, 30),
+        [0, 255, 0, 255],
+        "frame 1999 left edge must be 50 (not 70)"
+    );
+    assert_eq!(
+        pixel_at(&sy_1999, 160, 105, 30),
+        [0, 255, 0, 255],
+        "frame 1999 right edge must be 110"
+    );
 
     // Regression P2 #8: reversed precomp `ip`/`op` half-open boundary `[10, 40)` maps to `(20/60, 50/60]`.
     let rev_ipop_json = r#"{
@@ -723,13 +1186,47 @@ fn lottie_round4_reversed_hold_compound_ip_op_knot_sync_and_crossing_trim() {
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let io_bytes = compile_lottie_to_bytes(rev_ipop_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let io_bytes = compile_lottie_to_bytes(
+        rev_ipop_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let io_asset = CompiledAsset::decode(&io_bytes).unwrap();
-    let at_f = |f: f32| rasterize_rgba(&io_asset, 40, 40, RenderOptions { time_secs: Some(f / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&at_f(20.0), 40, 20, 20)[3], 0, "root frame 20 -> local op=40 must be hidden");
-    assert_eq!(pixel_at(&at_f(21.0), 40, 20, 20), [255, 0, 0, 255], "root frame 21 -> local 39 must be visible");
-    assert_eq!(pixel_at(&at_f(50.0), 40, 20, 20), [255, 0, 0, 255], "root frame 50 -> local ip=10 must be visible");
-    assert_eq!(pixel_at(&at_f(51.0), 40, 20, 20)[3], 0, "root frame 51 -> local 9 must be hidden");
+    let at_f = |f: f32| {
+        rasterize_rgba(
+            &io_asset,
+            40,
+            40,
+            RenderOptions {
+                time_secs: Some(f / 60.0),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        pixel_at(&at_f(20.0), 40, 20, 20)[3],
+        0,
+        "root frame 20 -> local op=40 must be hidden"
+    );
+    assert_eq!(
+        pixel_at(&at_f(21.0), 40, 20, 20),
+        [255, 0, 0, 255],
+        "root frame 21 -> local 39 must be visible"
+    );
+    assert_eq!(
+        pixel_at(&at_f(50.0), 40, 20, 20),
+        [255, 0, 0, 255],
+        "root frame 50 -> local ip=10 must be visible"
+    );
+    assert_eq!(
+        pixel_at(&at_f(51.0), 40, 20, 20)[3],
+        0,
+        "root frame 51 -> local 9 must be hidden"
+    );
 
     // Regression P2 #10: single-property Trim Path where `start` crosses static `end` shrinks to zero at midpoint.
     let cross_trim_json = r#"{
@@ -747,15 +1244,60 @@ fn lottie_round4_reversed_hold_compound_ip_op_knot_sync_and_crossing_trim() {
             ]
         }]
     }"#;
-    let ct_bytes = compile_lottie_to_bytes(cross_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ct_bytes = compile_lottie_to_bytes(
+        cross_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ct_asset = CompiledAsset::decode(&ct_bytes).unwrap();
-    let ct_q1 = rasterize_rgba(&ct_asset, 100, 40, RenderOptions { time_secs: Some(0.25), ..Default::default() }).unwrap();
-    let ct_mid = rasterize_rgba(&ct_asset, 100, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    let ct_q3 = rasterize_rgba(&ct_asset, 100, 40, RenderOptions { time_secs: Some(0.75), ..Default::default() }).unwrap();
+    let ct_q1 = rasterize_rgba(
+        &ct_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.25),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ct_mid = rasterize_rgba(
+        &ct_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ct_q3 = rasterize_rgba(
+        &ct_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.75),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&ct_q1, 100, 10, 20)[3], 0, "at t=0.25 [25..50] x=10 must be empty");
-    assert_eq!(pixel_at(&ct_q1, 100, 38, 20), [0, 0, 255, 255], "at t=0.25 [25..50] x=38 must be blue");
-    assert!(ct_mid.as_chunks::<4>().0.iter().all(|p| p[3] == 0), "at t=0.5 (start=end=50%) entire stroke must vanish");
-    assert_eq!(pixel_at(&ct_q3, 100, 62, 20), [0, 0, 255, 255], "at t=0.75 [50..75] x=62 must be blue");
+    assert_eq!(
+        pixel_at(&ct_q1, 100, 38, 20),
+        [0, 0, 255, 255],
+        "at t=0.25 [25..50] x=38 must be blue"
+    );
+    assert!(
+        ct_mid.as_chunks::<4>().0.iter().all(|p| p[3] == 0),
+        "at t=0.5 (start=end=50%) entire stroke must vanish"
+    );
+    assert_eq!(
+        pixel_at(&ct_q3, 100, 62, 20),
+        [0, 0, 255, 255],
+        "at t=0.75 [50..75] x=62 must be blue"
+    );
     assert_eq!(pixel_at(&ct_q3, 100, 90, 20)[3], 0, "at t=0.75 [50..75] x=90 must be empty");
 }
 
@@ -781,15 +1323,51 @@ fn lottie_round5_trim_easing_zero_span_end_long_reversed_and_ccw_nonzero_hole() 
             ]
         }]
     }"#;
-    let te_bytes = compile_lottie_to_bytes(trim_ease_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let te_bytes = compile_lottie_to_bytes(
+        trim_ease_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let te_asset = CompiledAsset::decode(&te_bytes).unwrap();
     // At frame 15 (t=0.25s), cubic ease-out pushes start to ~35%, so x=25 is empty while x=42 is blue.
-    let te_15 = rasterize_rgba(&te_asset, 100, 40, RenderOptions { time_secs: Some(15.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&te_15, 100, 25, 20)[3], 0, "frame 15 must preserve CubicBezier easing (start ~35%)");
-    assert_eq!(pixel_at(&te_15, 100, 42, 20), [0, 0, 255, 255], "frame 15 [35..50] must be stroked");
+    let te_15 = rasterize_rgba(
+        &te_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(15.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&te_15, 100, 25, 20)[3],
+        0,
+        "frame 15 must preserve CubicBezier easing (start ~35%)"
+    );
+    assert_eq!(
+        pixel_at(&te_15, 100, 42, 20),
+        [0, 0, 255, 255],
+        "frame 15 [35..50] must be stroked"
+    );
     // At frame 37.5 (crossing point start=end=50%), stroke vanishes completely.
-    let te_cross = rasterize_rgba(&te_asset, 100, 40, RenderOptions { time_secs: Some(37.5 / 60.0), ..Default::default() }).unwrap();
-    assert!(te_cross.as_chunks::<4>().0.iter().all(|p| p[3] == 0), "frame 37.5 crossing must vanish");
+    let te_cross = rasterize_rgba(
+        &te_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(37.5 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        te_cross.as_chunks::<4>().0.iter().all(|p| p[3] == 0),
+        "frame 37.5 crossing must vanish"
+    );
 
     // Regression R5 #5: animated `end` leaving zero-span (`start=50, end: 50 -> 100`) strokes [50..75] at midpoint.
     let end_zero_json = r#"{
@@ -807,13 +1385,45 @@ fn lottie_round5_trim_easing_zero_span_end_long_reversed_and_ccw_nonzero_hole() 
             ]
         }]
     }"#;
-    let ez_bytes = compile_lottie_to_bytes(end_zero_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ez_bytes = compile_lottie_to_bytes(
+        end_zero_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ez_asset = CompiledAsset::decode(&ez_bytes).unwrap();
-    let ez_0 = rasterize_rgba(&ez_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let ez_mid = rasterize_rgba(&ez_asset, 100, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    assert!(ez_0.as_chunks::<4>().0.iter().all(|p| p[3] == 0), "at t=0 (s=e=50%) stroke must be empty");
+    let ez_0 = rasterize_rgba(
+        &ez_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ez_mid = rasterize_rgba(
+        &ez_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        ez_0.as_chunks::<4>().0.iter().all(|p| p[3] == 0),
+        "at t=0 (s=e=50%) stroke must be empty"
+    );
     assert_eq!(pixel_at(&ez_mid, 100, 35, 20)[3], 0, "at t=0.5 [50..75] x=35 must be empty");
-    assert_eq!(pixel_at(&ez_mid, 100, 62, 20), [0, 0, 255, 255], "at t=0.5 [50..75] x=62 must be blue");
+    assert_eq!(
+        pixel_at(&ez_mid, 100, 62, 20),
+        [0, 0, 255, 255],
+        "at t=0.5 [50..75] x=62 must be blue"
+    );
 
     // Regression R5 #6: long 60,000-frame reversed precomp switches visibility on exact frame 30,001 without 1-frame lag.
     let long_rev_json = r#"{
@@ -834,12 +1444,45 @@ fn lottie_round5_trim_easing_zero_span_end_long_reversed_and_ccw_nonzero_hole() 
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let lr_bytes = compile_lottie_to_bytes(long_rev_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let lr_bytes = compile_lottie_to_bytes(
+        long_rev_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let lr_asset = CompiledAsset::decode(&lr_bytes).unwrap();
-    let lr_30000 = rasterize_rgba(&lr_asset, 40, 40, RenderOptions { time_secs: Some(30000.0 / 60.0), ..Default::default() }).unwrap();
-    let lr_30001 = rasterize_rgba(&lr_asset, 40, 40, RenderOptions { time_secs: Some(30001.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&lr_30000, 40, 20, 20)[3], 0, "root frame 30000 -> local op=30000 must be hidden");
-    assert_eq!(pixel_at(&lr_30001, 40, 20, 20), [255, 0, 0, 255], "root frame 30001 -> local 29999 must be visible");
+    let lr_30000 = rasterize_rgba(
+        &lr_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(30000.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let lr_30001 = rasterize_rgba(
+        &lr_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(30001.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&lr_30000, 40, 20, 20)[3],
+        0,
+        "root frame 30000 -> local op=30000 must be hidden"
+    );
+    assert_eq!(
+        pixel_at(&lr_30001, 40, 20, 20),
+        [255, 0, 0, 255],
+        "root frame 30001 -> local 29999 must be visible"
+    );
 
     // Regression R5 #9: CCW (`d: 3`) inner rectangle punches a NonZero (`r: 1`) winding hole in compound fill.
     let ccw_hole_json = r#"{
@@ -858,7 +1501,11 @@ fn lottie_round5_trim_easing_zero_span_end_long_reversed_and_ccw_nonzero_hole() 
     let cw_asset = CompiledAsset::decode(&cw_bytes).unwrap();
     let cw_rgba = rasterize_rgba(&cw_asset, 100, 100, RenderOptions::default()).unwrap();
     assert_eq!(pixel_at(&cw_rgba, 100, 20, 50), [255, 0, 0, 255], "outer ring must be red");
-    assert_eq!(pixel_at(&cw_rgba, 100, 50, 50)[3], 0, "CCW inner rect must punch NonZero hole at center");
+    assert_eq!(
+        pixel_at(&cw_rgba, 100, 50, 50)[3],
+        0,
+        "CCW inner rect must punch NonZero hole at center"
+    );
 }
 
 #[test]
@@ -880,17 +1527,70 @@ fn lottie_round6_fullspan_trim_rev_hold_op0_compound_long_and_ccw_ellipse_trim()
             ]
         }]
     }"#;
-    let fs_bytes = compile_lottie_to_bytes(fullspan_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let fs_bytes = compile_lottie_to_bytes(
+        fullspan_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let fs_asset = CompiledAsset::decode(&fs_bytes).unwrap();
-    let fs_0 = rasterize_rgba(&fs_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let fs_mid = rasterize_rgba(&fs_asset, 100, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    let fs_end = rasterize_rgba(&fs_asset, 100, 40, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
-    assert!(fs_0.as_chunks::<4>().0.iter().all(|p| p[3] == 0), "at t=0 (s=e=100%) stroke must vanish");
+    let fs_0 = rasterize_rgba(
+        &fs_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let fs_mid = rasterize_rgba(
+        &fs_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let fs_end = rasterize_rgba(
+        &fs_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        fs_0.as_chunks::<4>().0.iter().all(|p| p[3] == 0),
+        "at t=0 (s=e=100%) stroke must vanish"
+    );
     // At t=0.5 (s=50%, e=100%, o=180 deg): shift = (0.5 + 0.5)*100 = 100 -> wrapped to [0..50].
-    assert_eq!(pixel_at(&fs_mid, 100, 25, 20), [0, 0, 255, 255], "at t=0.5 with o=180 [0..50] must be painted");
-    assert_eq!(pixel_at(&fs_mid, 100, 75, 20)[3], 0, "at t=0.5 with o=180 [50..100] must be empty");
-    assert_eq!(pixel_at(&fs_end, 100, 25, 20), [0, 0, 255, 255], "at t=1.0 full-span must cover left half");
-    assert_eq!(pixel_at(&fs_end, 100, 75, 20), [0, 0, 255, 255], "at t=1.0 full-span must cover right half");
+    assert_eq!(
+        pixel_at(&fs_mid, 100, 25, 20),
+        [0, 0, 255, 255],
+        "at t=0.5 with o=180 [0..50] must be painted"
+    );
+    assert_eq!(
+        pixel_at(&fs_mid, 100, 75, 20)[3],
+        0,
+        "at t=0.5 with o=180 [50..100] must be empty"
+    );
+    assert_eq!(
+        pixel_at(&fs_end, 100, 25, 20),
+        [0, 0, 255, 255],
+        "at t=1.0 full-span must cover left half"
+    );
+    assert_eq!(
+        pixel_at(&fs_end, 100, 75, 20),
+        [0, 0, 255, 255],
+        "at t=1.0 full-span must cover right half"
+    );
 
     // Regression R6 #7: reversed hold ending 1 full frame before comp window on a 120k-frame comp
     // must already hold the earlier keyframe value at root frame 0.
@@ -918,10 +1618,30 @@ fn lottie_round6_fullspan_trim_rev_hold_op0_compound_long_and_ccw_ellipse_trim()
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let lrh_bytes = compile_lottie_to_bytes(long_rev_hold_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let lrh_bytes = compile_lottie_to_bytes(
+        long_rev_hold_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let lrh_asset = CompiledAsset::decode(&lrh_bytes).unwrap();
-    let lrh_0 = rasterize_rgba(&lrh_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&lrh_0, 100, 20, 20), [255, 0, 0, 255], "root frame 0 -> local 120000 (< 120001) must already hold x=20");
+    let lrh_0 = rasterize_rgba(
+        &lrh_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&lrh_0, 100, 20, 20),
+        [255, 0, 0, 255],
+        "root frame 0 -> local 120000 (< 120001) must already hold x=20"
+    );
     assert_eq!(pixel_at(&lrh_0, 100, 80, 20)[3], 0, "root frame 0 must NOT flash x=80");
 
     // Regression R6 #8: reversed precomp whose child `op` maps exactly to root frame 0 (`t_in == 0.0`)
@@ -944,12 +1664,45 @@ fn lottie_round6_fullspan_trim_rev_hold_op0_compound_long_and_ccw_ellipse_trim()
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let op0_bytes = compile_lottie_to_bytes(rev_op0_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let op0_bytes = compile_lottie_to_bytes(
+        rev_op0_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let op0_asset = CompiledAsset::decode(&op0_bytes).unwrap();
-    let op0_f0 = rasterize_rgba(&op0_asset, 40, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let op0_f1 = rasterize_rgba(&op0_asset, 40, 40, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&op0_f0, 40, 20, 20)[3], 0, "root frame 0 -> local op=60 must be hidden");
-    assert_eq!(pixel_at(&op0_f1, 40, 20, 20), [255, 0, 0, 255], "root frame 1 -> local 59 must be visible");
+    let op0_f0 = rasterize_rgba(
+        &op0_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let op0_f1 = rasterize_rgba(
+        &op0_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&op0_f0, 40, 20, 20)[3],
+        0,
+        "root frame 0 -> local op=60 must be hidden"
+    );
+    assert_eq!(
+        pixel_at(&op0_f1, 40, 20, 20),
+        [255, 0, 0, 255],
+        "root frame 1 -> local 59 must be visible"
+    );
 
     // Regression R6 #9: long 60,000-frame reversed precomp compound fill Hold jump switches cleanly on next frame.
     let long_rev_cmp_json = r#"{
@@ -974,14 +1727,47 @@ fn lottie_round6_fullspan_trim_rev_hold_op0_compound_long_and_ccw_ellipse_trim()
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let lrc_bytes = compile_lottie_to_bytes(long_rev_cmp_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let lrc_bytes = compile_lottie_to_bytes(
+        long_rev_cmp_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let lrc_asset = CompiledAsset::decode(&lrc_bytes).unwrap();
     // Root frame 30000 -> local 30000 (hole 60x60 => x in [20..80] empty).
-    let lrc_30000 = rasterize_rgba(&lrc_asset, 100, 100, RenderOptions { time_secs: Some(30000.0 / 60.0), ..Default::default() }).unwrap();
+    let lrc_30000 = rasterize_rgba(
+        &lrc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(30000.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Root frame 30001 -> local 29999 (hole 10x10 => x=30 solid blue).
-    let lrc_30001 = rasterize_rgba(&lrc_asset, 100, 100, RenderOptions { time_secs: Some(30001.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&lrc_30000, 100, 30, 50)[3], 0, "root frame 30000 must still have 60x60 hole");
-    assert_eq!(pixel_at(&lrc_30001, 100, 30, 50), [0, 0, 255, 255], "root frame 30001 must immediately snap to 10x10 hole");
+    let lrc_30001 = rasterize_rgba(
+        &lrc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(30001.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&lrc_30000, 100, 30, 50)[3],
+        0,
+        "root frame 30000 must still have 60x60 hole"
+    );
+    assert_eq!(
+        pixel_at(&lrc_30001, 100, 30, 50),
+        [0, 0, 255, 255],
+        "root frame 30001 must immediately snap to 10x10 hole"
+    );
 
     // Regression R6 #10: stroked ellipse with Trim Path starts at 12 o'clock (CW for d=1, CCW for d=3).
     let ellipse_trim_json = |d: i32| {
@@ -1004,16 +1790,36 @@ fn lottie_round6_fullspan_trim_rev_hold_op0_compound_long_and_ccw_ellipse_trim()
     let cw_el_asset = CompiledAsset::decode(&cw_el_bytes).unwrap();
     let cw_el = rasterize_rgba(&cw_el_asset, 100, 100, RenderOptions::default()).unwrap();
     // CW 0..25% from 12 o'clock covers top-right quadrant (50 + 21, 50 - 21) = (71, 29), NOT top-left (29, 29) or bottom-right (71, 71).
-    assert_eq!(pixel_at(&cw_el, 100, 71, 29), [255, 0, 0, 255], "CW ellipse 0..25% must paint top-right quadrant");
-    assert_eq!(pixel_at(&cw_el, 100, 29, 29)[3], 0, "CW ellipse 0..25% must NOT paint top-left quadrant");
-    assert_eq!(pixel_at(&cw_el, 100, 71, 71)[3], 0, "CW ellipse 0..25% must NOT paint bottom-right quadrant");
+    assert_eq!(
+        pixel_at(&cw_el, 100, 71, 29),
+        [255, 0, 0, 255],
+        "CW ellipse 0..25% must paint top-right quadrant"
+    );
+    assert_eq!(
+        pixel_at(&cw_el, 100, 29, 29)[3],
+        0,
+        "CW ellipse 0..25% must NOT paint top-left quadrant"
+    );
+    assert_eq!(
+        pixel_at(&cw_el, 100, 71, 71)[3],
+        0,
+        "CW ellipse 0..25% must NOT paint bottom-right quadrant"
+    );
 
     let ccw_el_bytes = compile_lottie_to_bytes(&ellipse_trim_json(3), LottieOptions::default()).unwrap();
     let ccw_el_asset = CompiledAsset::decode(&ccw_el_bytes).unwrap();
     let ccw_el = rasterize_rgba(&ccw_el_asset, 100, 100, RenderOptions::default()).unwrap();
     // CCW 0..25% from 12 o'clock covers top-left quadrant (29, 29), NOT top-right (71, 29).
-    assert_eq!(pixel_at(&ccw_el, 100, 29, 29), [255, 0, 0, 255], "CCW ellipse 0..25% must paint top-left quadrant");
-    assert_eq!(pixel_at(&ccw_el, 100, 71, 29)[3], 0, "CCW ellipse 0..25% must NOT paint top-right quadrant");
+    assert_eq!(
+        pixel_at(&ccw_el, 100, 29, 29),
+        [255, 0, 0, 255],
+        "CCW ellipse 0..25% must paint top-left quadrant"
+    );
+    assert_eq!(
+        pixel_at(&ccw_el, 100, 71, 29)[3],
+        0,
+        "CCW ellipse 0..25% must NOT paint top-right quadrant"
+    );
 }
 
 #[test]
@@ -1036,12 +1842,36 @@ fn lottie_round7_eased_trimmed_ellipse_short_dual_trim_rect_start_and_frac_op0()
             ]
         }]
     }"#;
-    let ee_bytes = compile_lottie_to_bytes(eased_el_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ee_bytes = compile_lottie_to_bytes(
+        eased_el_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ee_asset = CompiledAsset::decode(&ee_bytes).unwrap();
     // At frame 5, cubic bezier value is 0.125 -> center x = 30 (stroke at x=20 and x=40), NOT linear x=60 (stroke at x=50/70).
-    let ee_f5 = rasterize_rgba(&ee_asset, 120, 80, RenderOptions { time_secs: Some(5.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ee_f5, 120, 30, 30), [255, 0, 0, 255], "eased trimmed ellipse top at frame 5 must be at x=30");
-    assert_eq!(pixel_at(&ee_f5, 120, 60, 30)[3], 0, "eased trimmed ellipse must NOT drift to linear x=60");
+    let ee_f5 = rasterize_rgba(
+        &ee_asset,
+        120,
+        80,
+        RenderOptions {
+            time_secs: Some(5.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ee_f5, 120, 30, 30),
+        [255, 0, 0, 255],
+        "eased trimmed ellipse top at frame 5 must be at x=30"
+    );
+    assert_eq!(
+        pixel_at(&ee_f5, 120, 60, 30)[3],
+        0,
+        "eased trimmed ellipse must NOT drift to linear x=60"
+    );
 
     // Regression R7 #3: simultaneous animated `s` (50->0) and `e` (50->100) over 4 frames of a 600-frame comp
     // expands smoothly at frame 2 instead of snapping discretely.
@@ -1060,10 +1890,30 @@ fn lottie_round7_eased_trimmed_ellipse_short_dual_trim_rect_start_and_frac_op0()
             ]
         }]
     }"#;
-    let sd_bytes = compile_lottie_to_bytes(short_dual_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let sd_bytes = compile_lottie_to_bytes(
+        short_dual_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let sd_asset = CompiledAsset::decode(&sd_bytes).unwrap();
-    let sd_f2 = rasterize_rgba(&sd_asset, 100, 40, RenderOptions { time_secs: Some(2.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sd_f2, 100, 50, 20), [0, 0, 255, 255], "frame 2 center [25..75] must be painted");
+    let sd_f2 = rasterize_rgba(
+        &sd_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(2.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&sd_f2, 100, 50, 20),
+        [0, 0, 255, 255],
+        "frame 2 center [25..75] must be painted"
+    );
     assert_eq!(pixel_at(&sd_f2, 100, 10, 20)[3], 0, "frame 2 outside [25..75] must be empty");
 
     // Regression R7 #4: Lottie rect Trim Path starts at top-right (CW paints right edge first, CCW paints top edge first).
@@ -1083,11 +1933,37 @@ fn lottie_round7_eased_trimmed_ellipse_short_dual_trim_rect_start_and_frac_op0()
             }}"#
         )
     };
-    let ccw_rc = rasterize_rgba(&CompiledAsset::decode(&compile_lottie_to_bytes(&rect_trim_json(3), LottieOptions::default()).unwrap()).unwrap(), 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&ccw_rc, 100, 50, 20), [255, 0, 0, 255], "CCW rect 0..25% must paint top edge");
+    let ccw_rc = rasterize_rgba(
+        &CompiledAsset::decode(
+            &compile_lottie_to_bytes(&rect_trim_json(3), LottieOptions::default()).unwrap(),
+        )
+        .unwrap(),
+        100,
+        100,
+        RenderOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ccw_rc, 100, 50, 20),
+        [255, 0, 0, 255],
+        "CCW rect 0..25% must paint top edge"
+    );
     assert_eq!(pixel_at(&ccw_rc, 100, 20, 50)[3], 0, "CCW rect 0..25% must NOT paint left edge");
-    let cw_rc = rasterize_rgba(&CompiledAsset::decode(&compile_lottie_to_bytes(&rect_trim_json(1), LottieOptions::default()).unwrap()).unwrap(), 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&cw_rc, 100, 80, 50), [255, 0, 0, 255], "CW rect 0..25% must paint right edge");
+    let cw_rc = rasterize_rgba(
+        &CompiledAsset::decode(
+            &compile_lottie_to_bytes(&rect_trim_json(1), LottieOptions::default()).unwrap(),
+        )
+        .unwrap(),
+        100,
+        100,
+        RenderOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&cw_rc, 100, 80, 50),
+        [255, 0, 0, 255],
+        "CW rect 0..25% must paint right edge"
+    );
     assert_eq!(pixel_at(&cw_rc, 100, 50, 20)[3], 0, "CW rect 0..25% must NOT paint top edge");
 
     // Regression R7 #7: reversed precomp child with fractional `op = 60.00390625` is strictly visible at root frame 0.
@@ -1109,10 +1985,30 @@ fn lottie_round7_eased_trimmed_ellipse_short_dual_trim_rect_start_and_frac_op0()
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"#;
-    let fo_bytes = compile_lottie_to_bytes(frac_op_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let fo_bytes = compile_lottie_to_bytes(
+        frac_op_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let fo_asset = CompiledAsset::decode(&fo_bytes).unwrap();
-    let fo_f0 = rasterize_rgba(&fo_asset, 40, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&fo_f0, 40, 20, 20), [255, 0, 0, 255], "root frame 0 (local 60 < 60.00390625) must be visible");
+    let fo_f0 = rasterize_rgba(
+        &fo_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&fo_f0, 40, 20, 20),
+        [255, 0, 0, 255],
+        "root frame 0 (local 60 < 60.00390625) must be visible"
+    );
 }
 
 #[test]
@@ -1126,12 +2022,45 @@ fn lottie_round8_tiny_vis_interval_clamped_trim_rect_and_bezier_radius_overshoot
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let tv_bytes = compile_lottie_to_bytes(tiny_vis_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let tv_bytes = compile_lottie_to_bytes(
+        tiny_vis_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let tv_asset = CompiledAsset::decode(&tv_bytes).unwrap();
-    let tv_0 = rasterize_rgba(&tv_asset, 40, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let tv_1 = rasterize_rgba(&tv_asset, 40, 40, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tv_0, 40, 20, 20), [255, 0, 0, 255], "frame 0 inside [0, 0.00390625) must be visible");
-    assert_eq!(pixel_at(&tv_1, 40, 20, 20)[3], 0, "t=1s after tiny visibility interval must be hidden");
+    let tv_0 = rasterize_rgba(
+        &tv_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let tv_1 = rasterize_rgba(
+        &tv_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tv_0, 40, 20, 20),
+        [255, 0, 0, 255],
+        "frame 0 inside [0, 0.00390625) must be visible"
+    );
+    assert_eq!(
+        pixel_at(&tv_1, 40, 20, 20)[3],
+        0,
+        "t=1s after tiny visibility interval must be hidden"
+    );
 
     // Regression R8 #2: CW trimmed rect with `r: 0 -> 80` on 80x80 over frames 0..10 of 600-frame comp
     // hits the exact radius clamp knee `r=40` (full circle) at frame 5, leaving corner (90, 30) empty.
@@ -1148,13 +2077,36 @@ fn lottie_round8_tiny_vis_interval_clamped_trim_rect_and_bezier_radius_overshoot
             ]
         }]
     }"#;
-    let ck_bytes = compile_lottie_to_bytes(clamp_knee_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ck_bytes = compile_lottie_to_bytes(
+        clamp_knee_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ck_asset = CompiledAsset::decode(&ck_bytes).unwrap();
-    let ck_f5 = rasterize_rgba(&ck_asset, 100, 100, RenderOptions { time_secs: Some(5.0 / 60.0), ..Default::default() }).unwrap();
+    let ck_f5 = rasterize_rgba(
+        &ck_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(5.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Circle of radius 40 centered at (50, 50) passes through (90, 50) and NOT (90, 30) (which lies on r=20's straight right edge).
     let ck_px = pixel_at(&ck_f5, 100, 90, 50);
-    assert!(ck_px[0] == 255 && ck_px[1] == 0 && ck_px[2] == 0 && ck_px[3] > 200, "frame 5 circle must pass through (90, 50), got {ck_px:?}");
-    assert_eq!(pixel_at(&ck_f5, 100, 90, 30)[3], 0, "frame 5 must clamp to full r=40 circle, NOT r=20 straight edge at (90, 30)");
+    assert!(
+        ck_px[0] == 255 && ck_px[1] == 0 && ck_px[2] == 0 && ck_px[3] > 200,
+        "frame 5 circle must pass through (90, 50), got {ck_px:?}"
+    );
+    assert_eq!(
+        pixel_at(&ck_f5, 100, 90, 30)[3],
+        0,
+        "frame 5 must clamp to full r=40 circle, NOT r=20 straight edge at (90, 30)"
+    );
 
     // Regression R8 #3: CubicBezier overshoot (`y=2`) on trimmed rect radius `0 -> 40` must clamp at `40`
     // rather than inverting right edge segments `(90, 75) -> (90, 25)`.
@@ -1174,14 +2126,41 @@ fn lottie_round8_tiny_vis_interval_clamped_trim_rect_and_bezier_radius_overshoot
             ]
         }]
     }"#;
-    let ov_bytes = compile_lottie_to_bytes(overshoot_r_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ov_bytes = compile_lottie_to_bytes(
+        overshoot_r_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ov_asset = CompiledAsset::decode(&ov_bytes).unwrap();
-    let ov_f30 = rasterize_rgba(&ov_asset, 100, 100, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
+    let ov_f30 = rasterize_rgba(
+        &ov_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Clamped r=40 circle passes through (90, 50), and MUST NOT draw an inverted vertical edge through (90, 30) or (90, 70).
     let ov_px = pixel_at(&ov_f30, 100, 90, 50);
-    assert!(ov_px[0] == 255 && ov_px[1] == 0 && ov_px[2] == 0 && ov_px[3] > 200, "frame 30 clamped circle must pass through (90, 50), got {ov_px:?}");
-    assert_eq!(pixel_at(&ov_f30, 100, 90, 30)[3], 0, "frame 30 must NOT draw inverted overshoot edge at (90, 30)");
-    assert_eq!(pixel_at(&ov_f30, 100, 90, 70)[3], 0, "frame 30 must NOT draw inverted overshoot edge at (90, 70)");
+    assert!(
+        ov_px[0] == 255 && ov_px[1] == 0 && ov_px[2] == 0 && ov_px[3] > 200,
+        "frame 30 clamped circle must pass through (90, 50), got {ov_px:?}"
+    );
+    assert_eq!(
+        pixel_at(&ov_f30, 100, 90, 30)[3],
+        0,
+        "frame 30 must NOT draw inverted overshoot edge at (90, 30)"
+    );
+    assert_eq!(
+        pixel_at(&ov_f30, 100, 90, 70)[3],
+        0,
+        "frame 30 must NOT draw inverted overshoot edge at (90, 70)"
+    );
 }
 
 #[test]
@@ -1204,11 +2183,35 @@ fn lottie_round9_overshoot_ellipse_exact_vis_boundary_and_eased_zero_trim() {
             ]
         }]
     }"#;
-    let oe_bytes = compile_lottie_to_bytes(ov_el_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let oe_bytes = compile_lottie_to_bytes(
+        ov_el_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let oe_asset = CompiledAsset::decode(&oe_bytes).unwrap();
-    let oe_f1 = rasterize_rgba(&oe_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&oe_f1, 100, 82, 50), [255, 0, 0, 255], "frame 1 overshooting ellipse must reach x=82");
-    assert_eq!(pixel_at(&oe_f1, 100, 64, 50)[3], 0, "frame 1 ellipse must NOT degrade to linear x=64");
+    let oe_f1 = rasterize_rgba(
+        &oe_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&oe_f1, 100, 82, 50),
+        [255, 0, 0, 255],
+        "frame 1 overshooting ellipse must reach x=82"
+    );
+    assert_eq!(
+        pixel_at(&oe_f1, 100, 64, 50)[3],
+        0,
+        "frame 1 ellipse must NOT degrade to linear x=64"
+    );
 
     // Regression R9 #2: 1ms-wide visibility intervals `[59.94, 60)` (`[999ms, 1000ms)`) and
     // comp-end `[6000, 6000.06)` (`[100_000ms, 100_001ms)`) on `op=6000.12` (`100_002ms`).
@@ -1219,10 +2222,35 @@ fn lottie_round9_overshoot_ellipse_exact_vis_boundary_and_eased_zero_trim() {
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let ev_bytes = compile_lottie_to_bytes(exact_end_vis_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ev_bytes = compile_lottie_to_bytes(
+        exact_end_vis_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ev_asset = CompiledAsset::decode(&ev_bytes).unwrap();
-    let ev_in = rasterize_rgba(&ev_asset, 40, 40, RenderOptions { time_ms: Some(999), ..Default::default() }).unwrap();
-    let ev_out = rasterize_rgba(&ev_asset, 40, 40, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let ev_in = rasterize_rgba(
+        &ev_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(999),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ev_out = rasterize_rgba(
+        &ev_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&ev_in, 40, 20, 20), [255, 0, 0, 255], "999ms must be visible");
     assert_eq!(pixel_at(&ev_out, 40, 20, 20)[3], 0, "exclusive end 1000ms must be hidden");
 
@@ -1233,12 +2261,45 @@ fn lottie_round9_overshoot_ellipse_exact_vis_boundary_and_eased_zero_trim() {
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let tail_bytes = compile_lottie_to_bytes(tail_vis_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let tail_bytes = compile_lottie_to_bytes(
+        tail_vis_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let tail_asset = CompiledAsset::decode(&tail_bytes).unwrap();
-    let tail_on = rasterize_rgba(&tail_asset, 40, 40, RenderOptions { time_ms: Some(100_000), ..Default::default() }).unwrap();
-    let tail_off = rasterize_rgba(&tail_asset, 40, 40, RenderOptions { time_ms: Some(100_001), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tail_on, 40, 20, 20), [255, 0, 0, 255], "tail frame 6000 (100000ms) must be visible");
-    assert_eq!(pixel_at(&tail_off, 40, 20, 20)[3], 0, "past tail window (100001ms) must be hidden");
+    let tail_on = rasterize_rgba(
+        &tail_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(100_000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let tail_off = rasterize_rgba(
+        &tail_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(100_001),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tail_on, 40, 20, 20),
+        [255, 0, 0, 255],
+        "tail frame 6000 (100000ms) must be visible"
+    );
+    assert_eq!(
+        pixel_at(&tail_off, 40, 20, 20)[3],
+        0,
+        "past tail window (100001ms) must be hidden"
+    );
 
     // Regression R9 #3: nonlinear ease-in trim leaving zero-span with o=180 must keep dashoffset
     // at -50 (starting at x=50) on frame 1 instead of interpolating sentinel +1.0 to x=25.
@@ -1260,11 +2321,35 @@ fn lottie_round9_overshoot_ellipse_exact_vis_boundary_and_eased_zero_trim() {
             ]
         }]
     }"#;
-    let ez_bytes = compile_lottie_to_bytes(ease_zero_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ez_bytes = compile_lottie_to_bytes(
+        ease_zero_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ez_asset = CompiledAsset::decode(&ez_bytes).unwrap();
-    let ez_f1 = rasterize_rgba(&ez_asset, 100, 40, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ez_f1, 100, 50, 20), [0, 0, 255, 255], "frame 1 eased zero-span trim with o=180 must paint x=50");
-    assert_eq!(pixel_at(&ez_f1, 100, 25, 20)[3], 0, "frame 1 must NOT interpolate sentinel offset to x=25");
+    let ez_f1 = rasterize_rgba(
+        &ez_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ez_f1, 100, 50, 20),
+        [0, 0, 255, 255],
+        "frame 1 eased zero-span trim with o=180 must paint x=50"
+    );
+    assert_eq!(
+        pixel_at(&ez_f1, 100, 25, 20)[3],
+        0,
+        "frame 1 must NOT interpolate sentinel offset to x=25"
+    );
 }
 
 #[test]
@@ -1285,15 +2370,66 @@ fn lottie_round10_frac_rev_vis_synced_partial_ellipse_trim_and_stable_bezier_ext
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let frv_bytes = compile_lottie_to_bytes(frac_rev_vis_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let frv_bytes = compile_lottie_to_bytes(
+        frac_rev_vis_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let frv_asset = CompiledAsset::decode(&frv_bytes).unwrap();
-    let frv_32 = rasterize_rgba(&frv_asset, 40, 40, RenderOptions { time_secs: Some(32.0 / 60.0), ..Default::default() }).unwrap();
-    let frv_33 = rasterize_rgba(&frv_asset, 40, 40, RenderOptions { time_secs: Some(33.0 / 60.0), ..Default::default() }).unwrap();
-    let frv_53 = rasterize_rgba(&frv_asset, 40, 40, RenderOptions { time_secs: Some(53.0 / 60.0), ..Default::default() }).unwrap();
-    let frv_54 = rasterize_rgba(&frv_asset, 40, 40, RenderOptions { time_secs: Some(54.0 / 60.0), ..Default::default() }).unwrap();
+    let frv_32 = rasterize_rgba(
+        &frv_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(32.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let frv_33 = rasterize_rgba(
+        &frv_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(33.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let frv_53 = rasterize_rgba(
+        &frv_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(53.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let frv_54 = rasterize_rgba(
+        &frv_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(54.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&frv_32, 40, 20, 20)[3], 0, "frame 32 (< 32.875) must be hidden");
-    assert_eq!(pixel_at(&frv_33, 40, 20, 20), [255, 0, 0, 255], "frame 33 (> 32.875) must be visible");
-    assert_eq!(pixel_at(&frv_53, 40, 20, 20), [255, 0, 0, 255], "frame 53 (<= 53.875) must be visible");
+    assert_eq!(
+        pixel_at(&frv_33, 40, 20, 20),
+        [255, 0, 0, 255],
+        "frame 33 (> 32.875) must be visible"
+    );
+    assert_eq!(
+        pixel_at(&frv_53, 40, 20, 20),
+        [255, 0, 0, 255],
+        "frame 53 (<= 53.875) must be visible"
+    );
     assert_eq!(pixel_at(&frv_54, 40, 20, 20)[3], 0, "frame 54 (> 53.875) must be hidden");
 
     // Regression R10 #2: partial 0..50% trimmed overshooting ellipse keeps dash length synchronized
@@ -1314,11 +2450,35 @@ fn lottie_round10_frac_rev_vis_synced_partial_ellipse_trim_and_stable_bezier_ext
             ]
         }]
     }"#;
-    let po_bytes = compile_lottie_to_bytes(partial_ov_el_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let po_bytes = compile_lottie_to_bytes(
+        partial_ov_el_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let po_asset = CompiledAsset::decode(&po_bytes).unwrap();
-    let po_f1 = rasterize_rgba(&po_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&po_f1, 100, 82, 50), [255, 0, 0, 255], "frame 1 50% trimmed ellipse right edge (82, 50) must be painted");
-    assert_eq!(pixel_at(&po_f1, 100, 18, 50)[3], 0, "frame 1 50% trimmed ellipse left edge (18, 50) must be empty");
+    let po_f1 = rasterize_rgba(
+        &po_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&po_f1, 100, 82, 50),
+        [255, 0, 0, 255],
+        "frame 1 50% trimmed ellipse right edge (82, 50) must be painted"
+    );
+    assert_eq!(
+        pixel_at(&po_f1, 100, 18, 50)[3],
+        0,
+        "frame 1 50% trimmed ellipse left edge (18, 50) must be empty"
+    );
 
     // Regression R10 #3: near-quadratic CubicBezier overshoot (`a ~ 5e-7`) detects exact peak > 300
     // using f64 Citardauq root formula and clamps rect radius cleanly without inverted right edge.
@@ -1338,11 +2498,37 @@ fn lottie_round10_frac_rev_vis_synced_partial_ellipse_trim_and_stable_bezier_ext
             ]
         }]
     }"#;
-    let co_bytes = compile_lottie_to_bytes(cancel_ov_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let co_bytes = compile_lottie_to_bytes(
+        cancel_ov_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let co_asset = CompiledAsset::decode(&co_bytes).unwrap();
-    let co_f40 = rasterize_rgba(&co_asset, 640, 640, RenderOptions { time_secs: Some(0.625), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&co_f40, 640, 620, 320), [255, 0, 0, 255], "frame 40 clamped circle must pass through (620, 320)");
-    let co_svg = vecanim::emit_svg(&co_asset, RenderOptions { time_secs: Some(0.625), ..Default::default() });
+    let co_f40 = rasterize_rgba(
+        &co_asset,
+        640,
+        640,
+        RenderOptions {
+            time_secs: Some(0.625),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&co_f40, 640, 620, 320),
+        [255, 0, 0, 255],
+        "frame 40 clamped circle must pass through (620, 320)"
+    );
+    let co_svg = vecanim::emit_svg(
+        &co_asset,
+        RenderOptions {
+            time_secs: Some(0.625),
+            ..Default::default()
+        },
+    );
     assert!(
         co_svg.contains("M620 320 L620 320") || co_svg.contains("M620 320L620 320"),
         "frame 40 right edge must clamp to zero length at (620, 320), got svg: {co_svg}"
@@ -1367,13 +2553,48 @@ fn lottie_round11_looped_rev_vis_pos_anim_trim_small_span_zero_dash_and_aspect_r
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let lrv_bytes = compile_lottie_to_bytes(loop_rev_vis_json, LottieOptions { loops: true, static_pose_secs: None }).unwrap();
+    let lrv_bytes = compile_lottie_to_bytes(
+        loop_rev_vis_json,
+        LottieOptions {
+            loops: true,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let lrv_asset = CompiledAsset::decode(&lrv_bytes).unwrap();
     for base in [0.0f32, 4.0f32] {
-        let at_in = rasterize_rgba(&lrv_asset, 40, 40, RenderOptions { time_secs: Some(base + 0.5), ..Default::default() }).unwrap();
-        let at_out = rasterize_rgba(&lrv_asset, 40, 40, RenderOptions { time_secs: Some(base + 0.75), ..Default::default() }).unwrap();
-        assert_eq!(pixel_at(&at_in, 40, 20, 20)[3], 0, "at t={} (local op=30) must be hidden", base + 0.5);
-        assert_eq!(pixel_at(&at_out, 40, 20, 20), [255, 0, 0, 255], "at t={} (local ip=15) must be visible", base + 0.75);
+        let at_in = rasterize_rgba(
+            &lrv_asset,
+            40,
+            40,
+            RenderOptions {
+                time_secs: Some(base + 0.5),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let at_out = rasterize_rgba(
+            &lrv_asset,
+            40,
+            40,
+            RenderOptions {
+                time_secs: Some(base + 0.75),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            pixel_at(&at_in, 40, 20, 20)[3],
+            0,
+            "at t={} (local op=30) must be hidden",
+            base + 0.5
+        );
+        assert_eq!(
+            pixel_at(&at_out, 40, 20, 20),
+            [255, 0, 0, 255],
+            "at t={} (local ip=15) must be visible",
+            base + 0.75
+        );
     }
 
     // Regression R11 #2: position-only eased ellipse keeps exact CubicBezier easing even with animated Trim Path.
@@ -1393,11 +2614,35 @@ fn lottie_round11_looped_rev_vis_pos_anim_trim_small_span_zero_dash_and_aspect_r
             ]
         }]
     }"#;
-    let pt_bytes = compile_lottie_to_bytes(pos_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let pt_bytes = compile_lottie_to_bytes(
+        pos_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let pt_asset = CompiledAsset::decode(&pt_bytes).unwrap();
-    let pt_f1 = rasterize_rgba(&pt_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&pt_f1, 100, 53, 50), [255, 0, 0, 255], "frame 1 eased position ellipse right edge must be at x=53");
-    assert_eq!(pixel_at(&pt_f1, 100, 34, 50)[3], 0, "frame 1 ellipse must NOT drift to linear x=34");
+    let pt_f1 = rasterize_rgba(
+        &pt_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&pt_f1, 100, 53, 50),
+        [255, 0, 0, 255],
+        "frame 1 eased position ellipse right edge must be at x=53"
+    );
+    assert_eq!(
+        pixel_at(&pt_f1, 100, 34, 50)[3],
+        0,
+        "frame 1 ellipse must NOT drift to linear x=34"
+    );
 
     // Regression R11 #3: static 1% trim on rect growing from tiny `[0.001, 0.001]` to `[10, 10]`
     // must NOT interpolate zero-span sentinel offset=+1.0 into frame 30.
@@ -1414,10 +2659,29 @@ fn lottie_round11_looped_rev_vis_pos_anim_trim_small_span_zero_dash_and_aspect_r
             ]
         }]
     }"#;
-    let tp_bytes = compile_lottie_to_bytes(tiny_pct_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let tp_bytes = compile_lottie_to_bytes(
+        tiny_pct_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let tp_asset = CompiledAsset::decode(&tp_bytes).unwrap();
-    let tp_f30 = rasterize_rgba(&tp_asset, 200, 200, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    assert!(tp_f30.as_chunks::<4>().0.iter().any(|p| p[0] > 0 && p[3] > 0), "frame 30 1% trim must remain visible");
+    let tp_f30 = rasterize_rgba(
+        &tp_asset,
+        200,
+        200,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        tp_f30.as_chunks::<4>().0.iter().any(|p| p[0] > 0 && p[3] > 0),
+        "frame 30 1% trim must remain visible"
+    );
 
     // Regression R11 #4: static zero-span trim on round-capped stroke with animated stroke dashoffset
     // must NOT leak a stray round dot when dashoffset crosses 0.
@@ -1439,10 +2703,29 @@ fn lottie_round11_looped_rev_vis_pos_anim_trim_small_span_zero_dash_and_aspect_r
             ]
         }]
     }"#;
-    let zd_bytes = compile_lottie_to_bytes(zero_dash_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let zd_bytes = compile_lottie_to_bytes(
+        zero_dash_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let zd_asset = CompiledAsset::decode(&zd_bytes).unwrap();
-    let zd_f30 = rasterize_rgba(&zd_asset, 100, 100, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
-    assert!(zd_f30.as_chunks::<4>().0.iter().all(|p| p[3] == 0), "zero-span trim must stay completely invisible even with animated stroke dashoffset");
+    let zd_f30 = rasterize_rgba(
+        &zd_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        zd_f30.as_chunks::<4>().0.iter().all(|p| p[3] == 0),
+        "zero-span trim must stay completely invisible even with animated stroke dashoffset"
+    );
 
     // Regression R11 #5: non-uniform ellipse scaling preceded by huge first keyframe `[1e6, 1e6]`
     // must NOT be misclassified as uniform ratio (frame 45 is circle r=27.5, 50% trim covers right semicircle only).
@@ -1463,12 +2746,36 @@ fn lottie_round11_looped_rev_vis_pos_anim_trim_small_span_zero_dash_and_aspect_r
             ]
         }]
     }"#;
-    let hn_bytes = compile_lottie_to_bytes(huge_nonuniform_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let hn_bytes = compile_lottie_to_bytes(
+        huge_nonuniform_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let hn_asset = CompiledAsset::decode(&hn_bytes).unwrap();
-    let hn_f45 = rasterize_rgba(&hn_asset, 100, 100, RenderOptions { time_secs: Some(0.75), ..Default::default() }).unwrap();
+    let hn_f45 = rasterize_rgba(
+        &hn_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.75),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Circle r=27.5 centered at (50, 50): right side (77, 50) painted, bottom-left (38, 75) MUST be empty!
-    assert_eq!(pixel_at(&hn_f45, 100, 77, 50), [255, 0, 0, 255], "frame 45 right semicircle must be painted");
-    assert_eq!(pixel_at(&hn_f45, 100, 38, 75)[3], 0, "frame 45 50% trim must NOT spill into bottom-left arc");
+    assert_eq!(
+        pixel_at(&hn_f45, 100, 77, 50),
+        [255, 0, 0, 255],
+        "frame 45 right semicircle must be painted"
+    );
+    assert_eq!(
+        pixel_at(&hn_f45, 100, 38, 75)[3],
+        0,
+        "frame 45 50% trim must NOT spill into bottom-left arc"
+    );
 }
 
 #[test]
@@ -1489,12 +2796,41 @@ fn lottie_round12_exact_rev_vis_overshoot_trim_small_partial_len_large_zero_and_
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let lre_bytes = compile_lottie_to_bytes(long_rev_exact_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let lre_bytes = compile_lottie_to_bytes(
+        long_rev_exact_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let lre_asset = CompiledAsset::decode(&lre_bytes).unwrap();
-    let lre_499 = rasterize_rgba(&lre_asset, 40, 40, RenderOptions { time_ms: Some(499), ..Default::default() }).unwrap();
-    let lre_05 = rasterize_rgba(&lre_asset, 40, 40, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let lre_499 = rasterize_rgba(
+        &lre_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(499),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let lre_05 = rasterize_rgba(
+        &lre_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&lre_499, 40, 20, 20)[3], 0, "499ms (open start) must be hidden");
-    assert_eq!(pixel_at(&lre_05, 40, 20, 20), [255, 0, 0, 255], "500ms (frame 30) must be visible");
+    assert_eq!(
+        pixel_at(&lre_05, 40, 20, 20),
+        [255, 0, 0, 255],
+        "500ms (frame 30) must be visible"
+    );
 
     // Regression R12 #2: position-only ellipse + overshooting Trim Path (`s: 20->40, y=2`, `e=50`)
     // must NOT produce negative dash (which painted the entire ellipse solid); at t=0.5s only [50..52.5%] paints.
@@ -1517,12 +2853,36 @@ fn lottie_round12_exact_rev_vis_overshoot_trim_small_partial_len_large_zero_and_
             ]
         }]
     }"#;
-    let otp_bytes = compile_lottie_to_bytes(ov_trim_pos_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let otp_bytes = compile_lottie_to_bytes(
+        ov_trim_pos_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let otp_asset = CompiledAsset::decode(&otp_bytes).unwrap();
-    let otp_mid = rasterize_rgba(&otp_asset, 100, 100, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
+    let otp_mid = rasterize_rgba(
+        &otp_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Center is (50, 50), radius 20; 50%..52.5% is just past 6 o'clock (50, 70), so top (50, 30) and right (70, 50) MUST be empty!
-    assert_eq!(pixel_at(&otp_mid, 100, 50, 30)[3], 0, "top of ellipse must NOT be painted solid");
-    assert_eq!(pixel_at(&otp_mid, 100, 70, 50)[3], 0, "right of ellipse must NOT be painted solid");
+    assert_eq!(
+        pixel_at(&otp_mid, 100, 50, 30)[3],
+        0,
+        "top of ellipse must NOT be painted solid"
+    );
+    assert_eq!(
+        pixel_at(&otp_mid, 100, 70, 50)[3],
+        0,
+        "right of ellipse must NOT be painted solid"
+    );
 
     // Regression R12 #3: static 5% trim on eased ellipse starting at `[0.001, 0.001]` (span = 0.000157 > 1e-4)
     // keeps exact analytical CubicBezier PathMorph at frame 1 (top Y ≈ 45.3, NOT linear 73.4).
@@ -1542,11 +2902,35 @@ fn lottie_round12_exact_rev_vis_overshoot_trim_small_partial_len_large_zero_and_
             ]
         }]
     }"#;
-    let sse_bytes = compile_lottie_to_bytes(small_start_el_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let sse_bytes = compile_lottie_to_bytes(
+        small_start_el_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let sse_asset = CompiledAsset::decode(&sse_bytes).unwrap();
-    let sse_f1 = rasterize_rgba(&sse_asset, 160, 160, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sse_f1, 160, 82, 45), [255, 0, 0, 255], "frame 1 eased ellipse top arc must be at y=45");
-    assert_eq!(pixel_at(&sse_f1, 160, 80, 73)[3], 0, "frame 1 ellipse must NOT degrade to linear y=73");
+    let sse_f1 = rasterize_rgba(
+        &sse_asset,
+        160,
+        160,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&sse_f1, 160, 82, 45),
+        [255, 0, 0, 255],
+        "frame 1 eased ellipse top arc must be at y=45"
+    );
+    assert_eq!(
+        pixel_at(&sse_f1, 160, 80, 73)[3],
+        0,
+        "frame 1 ellipse must NOT degrade to linear y=73"
+    );
 
     // Regression R12 #4: large `800x800` position-animated ellipse with static zero-span trim and round caps
     // must stay completely transparent with no stray end dot.
@@ -1563,10 +2947,29 @@ fn lottie_round12_exact_rev_vis_overshoot_trim_small_partial_len_large_zero_and_
             ]
         }]
     }"#;
-    let lz_bytes = compile_lottie_to_bytes(large_zero_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let lz_bytes = compile_lottie_to_bytes(
+        large_zero_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let lz_asset = CompiledAsset::decode(&lz_bytes).unwrap();
-    let lz_0 = rasterize_rgba(&lz_asset, 200, 200, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert!(lz_0.as_chunks::<4>().0.iter().all(|p| p[3] == 0), "large zero-span trimmed ellipse must be completely transparent");
+    let lz_0 = rasterize_rgba(
+        &lz_asset,
+        200,
+        200,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        lz_0.as_chunks::<4>().0.iter().all(|p| p[3] == 0),
+        "large zero-span trimmed ellipse must be completely transparent"
+    );
 
     // Regression R12 #5: 1ms reversed visibility interval `[30, 30.06)` (`(499ms, 500ms]`) on looped
     // comp stays hidden at `499ms`/`501ms` and visible at inclusive end `500ms` AND `1500ms` (2nd loop).
@@ -1584,16 +2987,67 @@ fn lottie_round12_exact_rev_vis_overshoot_trim_small_partial_len_large_zero_and_
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let tlr_bytes = compile_lottie_to_bytes(tiny_loop_rev_json, LottieOptions { loops: true, static_pose_secs: None }).unwrap();
+    let tlr_bytes = compile_lottie_to_bytes(
+        tiny_loop_rev_json,
+        LottieOptions {
+            loops: true,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let tlr_asset = CompiledAsset::decode(&tlr_bytes).unwrap();
-    let tlr_499 = rasterize_rgba(&tlr_asset, 40, 40, RenderOptions { time_ms: Some(499), ..Default::default() }).unwrap();
-    let tlr_05 = rasterize_rgba(&tlr_asset, 40, 40, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    let tlr_501 = rasterize_rgba(&tlr_asset, 40, 40, RenderOptions { time_ms: Some(501), ..Default::default() }).unwrap();
-    let tlr_15 = rasterize_rgba(&tlr_asset, 40, 40, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
+    let tlr_499 = rasterize_rgba(
+        &tlr_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(499),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let tlr_05 = rasterize_rgba(
+        &tlr_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let tlr_501 = rasterize_rgba(
+        &tlr_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(501),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let tlr_15 = rasterize_rgba(
+        &tlr_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&tlr_499, 40, 20, 20)[3], 0, "499ms open start must be hidden");
-    assert_eq!(pixel_at(&tlr_05, 40, 20, 20), [255, 0, 0, 255], "500ms inclusive end must be visible");
+    assert_eq!(
+        pixel_at(&tlr_05, 40, 20, 20),
+        [255, 0, 0, 255],
+        "500ms inclusive end must be visible"
+    );
     assert_eq!(pixel_at(&tlr_501, 40, 20, 20)[3], 0, "501ms past end must be hidden");
-    assert_eq!(pixel_at(&tlr_15, 40, 20, 20), [255, 0, 0, 255], "1500ms (2nd loop) inclusive end must be visible");
+    assert_eq!(
+        pixel_at(&tlr_15, 40, 20, 20),
+        [255, 0, 0, 255],
+        "1500ms (2nd loop) inclusive end must be visible"
+    );
 }
 
 #[test]
@@ -1615,19 +3069,70 @@ fn lottie_round13_rev_frame_boundary_tiny_op_per_seg_trim_and_long_static_trim()
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let r80_bytes = compile_lottie_to_bytes(rev_80_json, LottieOptions { loops: true, static_pose_secs: None }).unwrap();
+    let r80_bytes = compile_lottie_to_bytes(
+        rev_80_json,
+        LottieOptions {
+            loops: true,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let r80_asset = CompiledAsset::decode(&r80_bytes).unwrap();
     let t_f8 = 8.0_f32 / 60.0;
     let t_f16 = 16.0_f32 / 60.0;
     let t_f17 = 17.0_f32 / 60.0;
-    let r80_f8 = rasterize_rgba(&r80_asset, 40, 40, RenderOptions { time_secs: Some(t_f8), ..Default::default() }).unwrap();
-    let r80_f16 = rasterize_rgba(&r80_asset, 40, 40, RenderOptions { time_secs: Some(t_f16), ..Default::default() }).unwrap();
-    let r80_f17 = rasterize_rgba(&r80_asset, 40, 40, RenderOptions { time_secs: Some(t_f17), ..Default::default() }).unwrap();
-    let r80_loop1_f16 = rasterize_rgba(&r80_asset, 40, 40, RenderOptions { time_secs: Some(96.0_f32 / 60.0), ..Default::default() }).unwrap();
+    let r80_f8 = rasterize_rgba(
+        &r80_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(t_f8),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let r80_f16 = rasterize_rgba(
+        &r80_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(t_f16),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let r80_f17 = rasterize_rgba(
+        &r80_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(t_f17),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let r80_loop1_f16 = rasterize_rgba(
+        &r80_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(96.0_f32 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&r80_f8, 40, 20, 20)[3], 0, "frame 8 (exclusive op=72) must be hidden");
-    assert_eq!(pixel_at(&r80_f16, 40, 20, 20), [255, 0, 0, 255], "frame 16 (inclusive ip=64) must be visible");
+    assert_eq!(
+        pixel_at(&r80_f16, 40, 20, 20),
+        [255, 0, 0, 255],
+        "frame 16 (inclusive ip=64) must be visible"
+    );
     assert_eq!(pixel_at(&r80_f17, 40, 20, 20)[3], 0, "frame 17 must be hidden");
-    assert_eq!(pixel_at(&r80_loop1_f16, 40, 20, 20), [255, 0, 0, 255], "loop 1 frame 16 must be visible");
+    assert_eq!(
+        pixel_at(&r80_loop1_f16, 40, 20, 20),
+        [255, 0, 0, 255],
+        "loop 1 frame 16 must be visible"
+    );
     let mut r80_stream = [0u8; 40 * 40 * 4];
     let mut r80_cells = [CellNode::default(); 256];
     let mut r80_ov = [NodeOverride::default(); 8];
@@ -1635,7 +3140,10 @@ fn lottie_round13_rev_frame_boundary_tiny_op_per_seg_trim_and_long_static_trim()
         let mut s = Rgba8888Surface::new(40, 40, &mut r80_stream).unwrap();
         render_stream(
             &AssetRef::parse(&r80_bytes).unwrap(),
-            RenderOptions { time_secs: Some(t_f16), ..Default::default() },
+            RenderOptions {
+                time_secs: Some(t_f16),
+                ..Default::default()
+            },
             &mut s,
             &mut r80_cells,
             &mut r80_ov,
@@ -1662,9 +3170,25 @@ fn lottie_round13_rev_frame_boundary_tiny_op_per_seg_trim_and_long_static_trim()
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let rto_bytes = compile_lottie_to_bytes(rev_tiny_op_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let rto_bytes = compile_lottie_to_bytes(
+        rev_tiny_op_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let rto_asset = CompiledAsset::decode(&rto_bytes).unwrap();
-    let rto_05 = rasterize_rgba(&rto_asset, 40, 40, RenderOptions { time_secs: Some(0.5), ..Default::default() }).unwrap();
+    let rto_05 = rasterize_rgba(
+        &rto_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.5),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&rto_05, 40, 20, 20)[3], 0, "t=0.5 (exclusive op=30) must be hidden");
 
     // Regression R13 #3: overshoot on segment 1 (`t=64..128`) must NOT degrade segment 0 (`t=0..64`,
@@ -1689,11 +3213,35 @@ fn lottie_round13_rev_frame_boundary_tiny_op_per_seg_trim_and_long_static_trim()
             ]
         }]
     }"#;
-    let pst_bytes = compile_lottie_to_bytes(per_seg_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let pst_bytes = compile_lottie_to_bytes(
+        per_seg_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let pst_asset = CompiledAsset::decode(&pst_bytes).unwrap();
-    let pst_f1 = rasterize_rgba(&pst_asset, 100, 40, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&pst_f1, 100, 15, 20)[3], 0, "seg 0 cubic(0,1,0,1) at frame 1 must start at x≈23.1, not x≈4.4");
-    assert_eq!(pixel_at(&pst_f1, 100, 30, 20), [255, 0, 0, 255], "seg 0 at frame 1 must paint x=30");
+    let pst_f1 = rasterize_rgba(
+        &pst_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&pst_f1, 100, 15, 20)[3],
+        0,
+        "seg 0 cubic(0,1,0,1) at frame 1 must start at x≈23.1, not x≈4.4"
+    );
+    assert_eq!(
+        pixel_at(&pst_f1, 100, 30, 20),
+        [255, 0, 0, 255],
+        "seg 0 at frame 1 must paint x=30"
+    );
 
     // Regression R13 #5: static Trim Path `s=0.0045, e=0.0054` on a 999,999-unit line has span ≈ 9.0
     // user units across x=[45..54] and must NOT be deleted as zero-span.
@@ -1709,11 +3257,35 @@ fn lottie_round13_rev_frame_boundary_tiny_op_per_seg_trim_and_long_static_trim()
             ]
         }]
     }"#;
-    let lst_bytes = compile_lottie_to_bytes(long_static_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let lst_bytes = compile_lottie_to_bytes(
+        long_static_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let lst_asset = CompiledAsset::decode(&lst_bytes).unwrap();
-    let lst_0 = rasterize_rgba(&lst_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&lst_0, 100, 50, 20), [255, 0, 0, 255], "9-unit trimmed stroke on long line must render at x=50");
-    assert_eq!(pixel_at(&lst_0, 100, 20, 20)[3], 0, "x=20 outside [45..54] must remain transparent");
+    let lst_0 = rasterize_rgba(
+        &lst_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&lst_0, 100, 50, 20),
+        [255, 0, 0, 255],
+        "9-unit trimmed stroke on long line must render at x=50"
+    );
+    assert_eq!(
+        pixel_at(&lst_0, 100, 20, 20)[3],
+        0,
+        "x=20 outside [45..54] must remain transparent"
+    );
 }
 
 #[test]
@@ -1739,11 +3311,35 @@ fn lottie_round14_overshoot_zero_root_budget_rev_frame0_fill_trim_and_m2_individ
             ]
         }]
     }"#;
-    let ozr_bytes = compile_lottie_to_bytes(ov_zero_root_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ozr_bytes = compile_lottie_to_bytes(
+        ov_zero_root_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ozr_asset = CompiledAsset::decode(&ozr_bytes).unwrap();
-    let ozr_f20 = rasterize_rgba(&ozr_asset, 100, 40, RenderOptions { time_ms: Some(625), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ozr_f20, 100, 49, 20)[3], 0, "overshoot zero-span root at frame 20 must be transparent");
-    assert_eq!(pixel_at(&ozr_f20, 100, 50, 20)[3], 0, "overshoot zero-span root at frame 20 must be transparent");
+    let ozr_f20 = rasterize_rgba(
+        &ozr_asset,
+        100,
+        40,
+        RenderOptions {
+            time_ms: Some(625),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ozr_f20, 100, 49, 20)[3],
+        0,
+        "overshoot zero-span root at frame 20 must be transparent"
+    );
+    assert_eq!(
+        pixel_at(&ozr_f20, 100, 50, 20)[3],
+        0,
+        "overshoot zero-span root at frame 20 must be transparent"
+    );
 
     // Regression R14 #3: 8 nonlinear split segments must not exhaust subdivision budget and linearize
     // the 8th overshooting segment (`t=448..512`, midpoint `frame 480` has `s=53` -> paints `[50..53]`).
@@ -1772,11 +3368,35 @@ fn lottie_round14_overshoot_zero_root_budget_rev_frame0_fill_trim_and_m2_individ
             ]
         }]
     }"#;
-    let es_bytes = compile_lottie_to_bytes(eight_seg_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let es_bytes = compile_lottie_to_bytes(
+        eight_seg_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let es_asset = CompiledAsset::decode(&es_bytes).unwrap();
-    let es_f480 = rasterize_rgba(&es_asset, 100, 40, RenderOptions { time_secs: Some(480.0 / 64.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&es_f480, 100, 51, 20), [255, 0, 0, 255], "8th segment overshoot at frame 480 must paint x=51");
-    assert_eq!(pixel_at(&es_f480, 100, 46, 20)[3], 0, "8th segment overshoot must NOT linearize to x=46");
+    let es_f480 = rasterize_rgba(
+        &es_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(480.0 / 64.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&es_f480, 100, 51, 20),
+        [255, 0, 0, 255],
+        "8th segment overshoot at frame 480 must paint x=51"
+    );
+    assert_eq!(
+        pixel_at(&es_f480, 100, 46, 20)[3],
+        0,
+        "8th segment overshoot must NOT linearize to x=46"
+    );
 
     // Regression R14 #5: reversed precomp (`st=30, sr=-1`, child `[30, 40)`) ends exactly at root
     // frame 0 (`(-10/60, 0]`) and must be visible at `t=0` and hidden at `t=1/60`.
@@ -1794,12 +3414,45 @@ fn lottie_round14_overshoot_zero_root_budget_rev_frame0_fill_trim_and_m2_individ
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let re0_bytes = compile_lottie_to_bytes(rev_end0_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let re0_bytes = compile_lottie_to_bytes(
+        rev_end0_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let re0_asset = CompiledAsset::decode(&re0_bytes).unwrap();
-    let re0_t0 = rasterize_rgba(&re0_asset, 20, 20, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let re0_f1 = rasterize_rgba(&re0_asset, 20, 20, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&re0_t0, 20, 10, 10), [255, 0, 0, 255], "reversed layer ending at t=0 must be visible at frame 0");
-    assert_eq!(pixel_at(&re0_f1, 20, 10, 10)[3], 0, "reversed layer ending at t=0 must hide at frame 1");
+    let re0_t0 = rasterize_rgba(
+        &re0_asset,
+        20,
+        20,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let re0_f1 = rasterize_rgba(
+        &re0_asset,
+        20,
+        20,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&re0_t0, 20, 10, 10),
+        [255, 0, 0, 255],
+        "reversed layer ending at t=0 must be visible at frame 0"
+    );
+    assert_eq!(
+        pixel_at(&re0_f1, 20, 10, 10)[3],
+        0,
+        "reversed layer ending at t=0 must hide at frame 1"
+    );
 
     // Regression R14 #6: zero-length Trim Path on a filled rectangle must produce no fill pixels.
     let zero_fill_trim_json = r#"{
@@ -1814,10 +3467,30 @@ fn lottie_round14_overshoot_zero_root_budget_rev_frame0_fill_trim_and_m2_individ
             ]
         }]
     }"#;
-    let zft_bytes = compile_lottie_to_bytes(zero_fill_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let zft_bytes = compile_lottie_to_bytes(
+        zero_fill_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let zft_asset = CompiledAsset::decode(&zft_bytes).unwrap();
-    let zft_0 = rasterize_rgba(&zft_asset, 40, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&zft_0, 40, 20, 20)[3], 0, "zero-length trim path on fill must render transparent");
+    let zft_0 = rasterize_rgba(
+        &zft_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&zft_0, 40, 20, 20)[3],
+        0,
+        "zero-length trim path on fill must render transparent"
+    );
 
     // Regression R14 #7: Trim Path `m=2` (Individually) allocates 50% across cumulative length of
     // two 100-unit lines -> first line is 100% painted (x=75,y=10 red), second line is 0% (empty).
@@ -1834,10 +3507,30 @@ fn lottie_round14_overshoot_zero_root_budget_rev_frame0_fill_trim_and_m2_individ
             ]
         }]
     }"#;
-    let m2_bytes = compile_lottie_to_bytes(m2_trim_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let m2_bytes = compile_lottie_to_bytes(
+        m2_trim_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let m2_asset = CompiledAsset::decode(&m2_bytes).unwrap();
-    let m2_0 = rasterize_rgba(&m2_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&m2_0, 100, 75, 10), [255, 0, 0, 255], "m=2 50% trim must paint entire first line including x=75");
+    let m2_0 = rasterize_rgba(
+        &m2_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&m2_0, 100, 75, 10),
+        [255, 0, 0, 255],
+        "m=2 50% trim must paint entire first line including x=75"
+    );
     assert_eq!(pixel_at(&m2_0, 100, 25, 30)[3], 0, "m=2 50% trim must leave second line empty");
     assert_eq!(pixel_at(&m2_0, 100, 75, 30)[3], 0, "m=2 50% trim must leave second line empty");
 }
@@ -1864,10 +3557,30 @@ fn lottie_round15_reparam_trim_m2_scope_crossings_and_fill_wrap_rotation() {
             ]
         }]
     }"#;
-    let dp_bytes = compile_lottie_to_bytes(double_peak_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let dp_bytes = compile_lottie_to_bytes(
+        double_peak_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let dp_asset = CompiledAsset::decode(&dp_bytes).unwrap();
-    let dp_f1 = rasterize_rgba(&dp_asset, 100, 40, RenderOptions { time_secs: Some(1.0 / 64.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&dp_f1, 100, 60, 20), [255, 0, 0, 255], "frame 1 overshoot peak s=62.5 must paint (60,20)");
+    let dp_f1 = rasterize_rgba(
+        &dp_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 64.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&dp_f1, 100, 60, 20),
+        [255, 0, 0, 255],
+        "frame 1 overshoot peak s=62.5 must paint (60,20)"
+    );
 
     // Regression R15 #4: 206 crossing keyframes must not degrade segment 0 easing via budget exhaustion;
     // at frame 1, `s ≈ 42.12` so `(43, 20)` must be red.
@@ -1901,10 +3614,30 @@ fn lottie_round15_reparam_trim_m2_scope_crossings_and_fill_wrap_rotation() {
             }}]
         }}"#
     );
-    let mc_bytes = compile_lottie_to_bytes(&many_cross_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let mc_bytes = compile_lottie_to_bytes(
+        &many_cross_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let mc_asset = CompiledAsset::decode(&mc_bytes).unwrap();
-    let mc_f1 = rasterize_rgba(&mc_asset, 100, 40, RenderOptions { time_secs: Some(1.0 / 64.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&mc_f1, 100, 43, 20), [255, 0, 0, 255], "206-keyframe crossing trim must keep exact seg 0 easing at (43,20)");
+    let mc_f1 = rasterize_rgba(
+        &mc_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 64.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&mc_f1, 100, 43, 20),
+        [255, 0, 0, 255],
+        "206-keyframe crossing trim must keep exact seg 0 easing at (43,20)"
+    );
 
     // Regression R15 #5: `m=2` Trim Path crossing `s=e=20` at frame 1 must render completely transparent.
     let m2_cross_json = r#"{
@@ -1920,10 +3653,30 @@ fn lottie_round15_reparam_trim_m2_scope_crossings_and_fill_wrap_rotation() {
             ]
         }]
     }"#;
-    let m2c_bytes = compile_lottie_to_bytes(m2_cross_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let m2c_bytes = compile_lottie_to_bytes(
+        m2_cross_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let m2c_asset = CompiledAsset::decode(&m2c_bytes).unwrap();
-    let m2c_f1 = rasterize_rgba(&m2c_asset, 100, 40, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&m2c_f1, 100, 40, 10)[3], 0, "m=2 zero-span crossing at frame 1 must be transparent");
+    let m2c_f1 = rasterize_rgba(
+        &m2c_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&m2c_f1, 100, 40, 10)[3],
+        0,
+        "m=2 zero-span crossing at frame 1 must be transparent"
+    );
 
     // Regression R15 #6: `m=2` cumulative length uses Trim Path's geom_count (both A and B = 200),
     // NOT Red Stroke's geom_count (= 1), so Line A is 100% painted red including `(75, 10)`.
@@ -1941,10 +3694,30 @@ fn lottie_round15_reparam_trim_m2_scope_crossings_and_fill_wrap_rotation() {
             ]
         }]
     }"#;
-    let m2s_bytes = compile_lottie_to_bytes(m2_scope_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let m2s_bytes = compile_lottie_to_bytes(
+        m2_scope_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let m2s_asset = CompiledAsset::decode(&m2s_bytes).unwrap();
-    let m2s_0 = rasterize_rgba(&m2s_asset, 100, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&m2s_0, 100, 75, 10), [255, 0, 0, 255], "Red stroke on Line A must cover full 100 units under m=2 total=200");
+    let m2s_0 = rasterize_rgba(
+        &m2s_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&m2s_0, 100, 75, 10),
+        [255, 0, 0, 255],
+        "Red stroke on Line A must cover full 100 units under m=2 total=200"
+    );
 
     // Regression R15 #7: static filled closed rect wrapping across start vertex (`o=270, s=0, e=50`)
     // must keep one continuous contour `(10,10)->(30,10)->(30,30)` filling `(25,15)` red.
@@ -1960,10 +3733,30 @@ fn lottie_round15_reparam_trim_m2_scope_crossings_and_fill_wrap_rotation() {
             ]
         }]
     }"#;
-    let swf_bytes = compile_lottie_to_bytes(static_wrap_fill_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let swf_bytes = compile_lottie_to_bytes(
+        static_wrap_fill_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let swf_asset = CompiledAsset::decode(&swf_bytes).unwrap();
-    let swf_0 = rasterize_rgba(&swf_asset, 40, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&swf_0, 40, 25, 15), [255, 0, 0, 255], "wrapped closed rect fill must paint upper-right triangle (25,15)");
+    let swf_0 = rasterize_rgba(
+        &swf_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&swf_0, 40, 25, 15),
+        [255, 0, 0, 255],
+        "wrapped closed rect fill must paint upper-right triangle (25,15)"
+    );
 
     // Regression R15 #8: animated fill on open path with wrapped trim (`o: 270->280`) must keep
     // two disconnected horizontal line pieces with zero fill area at frame 0 (`(15,20)` transparent).
@@ -1980,10 +3773,30 @@ fn lottie_round15_reparam_trim_m2_scope_crossings_and_fill_wrap_rotation() {
             ]
         }]
     }"#;
-    let owf_bytes = compile_lottie_to_bytes(open_wrap_fill_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let owf_bytes = compile_lottie_to_bytes(
+        open_wrap_fill_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let owf_asset = CompiledAsset::decode(&owf_bytes).unwrap();
-    let owf_0 = rasterize_rgba(&owf_asset, 40, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&owf_0, 40, 15, 20)[3], 0, "open-path animated wrap fill must not bridge disconnected subpaths");
+    let owf_0 = rasterize_rgba(
+        &owf_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&owf_0, 40, 15, 20)[3],
+        0,
+        "open-path animated wrap fill must not bridge disconnected subpaths"
+    );
 
     // Regression R15 #9: fast 2-frame `offset: 0 -> 360` rotation on filled rect must subdivide
     // before modulo normalization so frame 1 (`o=180`) fills the upper-left triangle `(15,15)`.
@@ -2000,10 +3813,30 @@ fn lottie_round15_reparam_trim_m2_scope_crossings_and_fill_wrap_rotation() {
             ]
         }]
     }"#;
-    let frf_bytes = compile_lottie_to_bytes(fast_rot_fill_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let frf_bytes = compile_lottie_to_bytes(
+        fast_rot_fill_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let frf_asset = CompiledAsset::decode(&frf_bytes).unwrap();
-    let frf_f1 = rasterize_rgba(&frf_asset, 40, 40, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&frf_f1, 40, 15, 15), [255, 0, 0, 255], "frame 1 (offset=180) must fill upper-left triangle (15,15)");
+    let frf_f1 = rasterize_rgba(
+        &frf_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&frf_f1, 40, 15, 15),
+        [255, 0, 0, 255],
+        "frame 1 (offset=180) must fill upper-left triangle (15,15)"
+    );
 }
 
 #[test]
@@ -2028,10 +3861,30 @@ fn lottie_round16_unclamped_reparam_loop_period0_dual_trim_open_coincident_and_s
             ]
         }]
     }"#;
-    let ur_bytes = compile_lottie_to_bytes(unclamped_reparam_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let ur_bytes = compile_lottie_to_bytes(
+        unclamped_reparam_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let ur_asset = CompiledAsset::decode(&ur_bytes).unwrap();
-    let ur_f49 = rasterize_rgba(&ur_asset, 100, 40, RenderOptions { time_secs: Some(49.0 / 60.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ur_f49, 100, 40, 20), [255, 0, 0, 255], "unclamped reparam cubic at frame 49 must paint (40,20)");
+    let ur_f49 = rasterize_rgba(
+        &ur_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(49.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ur_f49, 100, 40, 20),
+        [255, 0, 0, 255],
+        "unclamped reparam cubic at frame 49 must paint (40,20)"
+    );
 
     // Regression R16 #2: looping reversed precomp (`fr=60, op=6`, period `0.1s`, child `[30, 40)`,
     // `st=30, sr=-1`) visible only at cycle start must stay visible at BOTH `t=0.0` AND `t=0.1_f32`.
@@ -2049,13 +3902,51 @@ fn lottie_round16_unclamped_reparam_loop_period0_dual_trim_open_coincident_and_s
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let l01_bytes = compile_lottie_to_bytes(loop_01_rev_json, LottieOptions { loops: true, static_pose_secs: None }).unwrap();
+    let l01_bytes = compile_lottie_to_bytes(
+        loop_01_rev_json,
+        LottieOptions {
+            loops: true,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let l01_asset = CompiledAsset::decode(&l01_bytes).unwrap();
-    let l01_0 = rasterize_rgba(&l01_asset, 20, 20, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    let l01_01 = rasterize_rgba(&l01_asset, 20, 20, RenderOptions { time_secs: Some(0.1_f32), ..Default::default() }).unwrap();
-    let l01_mid = rasterize_rgba(&l01_asset, 20, 20, RenderOptions { time_secs: Some(1.0 / 60.0), ..Default::default() }).unwrap();
+    let l01_0 = rasterize_rgba(
+        &l01_asset,
+        20,
+        20,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let l01_01 = rasterize_rgba(
+        &l01_asset,
+        20,
+        20,
+        RenderOptions {
+            time_secs: Some(0.1_f32),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let l01_mid = rasterize_rgba(
+        &l01_asset,
+        20,
+        20,
+        RenderOptions {
+            time_secs: Some(1.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&l01_0, 20, 10, 10), [255, 0, 0, 255], "t=0.0 must be visible");
-    assert_eq!(pixel_at(&l01_01, 20, 10, 10), [255, 0, 0, 255], "t=0.1_f32 (cycle 1 start) must be visible");
+    assert_eq!(
+        pixel_at(&l01_01, 20, 10, 10),
+        [255, 0, 0, 255],
+        "t=0.1_f32 (cycle 1 start) must be visible"
+    );
     assert_eq!(pixel_at(&l01_mid, 20, 10, 10)[3], 0, "t=1/60 must be hidden");
 
     // Regression R16 #3: simultaneously animated `s: 0->40` and `e: 40->0` over frames 0..2 (`m=2`)
@@ -2076,10 +3967,30 @@ fn lottie_round16_unclamped_reparam_loop_period0_dual_trim_open_coincident_and_s
             ]
         }]
     }"#;
-    let dcm_bytes = compile_lottie_to_bytes(dual_cross_m2_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let dcm_bytes = compile_lottie_to_bytes(
+        dual_cross_m2_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let dcm_asset = CompiledAsset::decode(&dcm_bytes).unwrap();
-    let dcm_f1 = rasterize_rgba(&dcm_asset, 100, 40, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&dcm_f1, 100, 40, 10)[3], 0, "simultaneous start/end crossing at frame 1 must be transparent");
+    let dcm_f1 = rasterize_rgba(
+        &dcm_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&dcm_f1, 100, 40, 10)[3],
+        0,
+        "simultaneous start/end crossing at frame 1 must be transparent"
+    );
 
     // Regression R16 #4: open path (`c=false`) whose start and end vertices coincide at `(10,10)`
     // must NOT merge wrapped segments into a filled triangle (`(15,15)` stays transparent).
@@ -2095,10 +4006,30 @@ fn lottie_round16_unclamped_reparam_loop_period0_dual_trim_open_coincident_and_s
             ]
         }]
     }"#;
-    let oc_bytes = compile_lottie_to_bytes(open_coincident_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let oc_bytes = compile_lottie_to_bytes(
+        open_coincident_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let oc_asset = CompiledAsset::decode(&oc_bytes).unwrap();
-    let oc_0 = rasterize_rgba(&oc_asset, 40, 40, RenderOptions { time_secs: Some(0.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&oc_0, 40, 15, 15)[3], 0, "open path with coincident endpoints must stay disconnected under wrap trim");
+    let oc_0 = rasterize_rgba(
+        &oc_asset,
+        40,
+        40,
+        RenderOptions {
+            time_secs: Some(0.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&oc_0, 40, 15, 15)[3],
+        0,
+        "open path with coincident endpoints must stay disconnected under wrap trim"
+    );
 
     // Regression R16 #5: open path animated fill crossing `o: 350 -> 360` over frames 0..2 must keep
     // head/tail slot correspondence so frame 1 (`o=355`) fills upper-right triangle covering `(90,15)`.
@@ -2115,10 +4046,30 @@ fn lottie_round16_unclamped_reparam_loop_period0_dual_trim_open_coincident_and_s
             ]
         }]
     }"#;
-    let osw_bytes = compile_lottie_to_bytes(open_slot_wrap_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let osw_bytes = compile_lottie_to_bytes(
+        open_slot_wrap_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let osw_asset = CompiledAsset::decode(&osw_bytes).unwrap();
-    let osw_f1 = rasterize_rgba(&osw_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&osw_f1, 100, 90, 15), [255, 0, 0, 255], "open path crossing 360 deg at frame 1 must paint (90,15)");
+    let osw_f1 = rasterize_rgba(
+        &osw_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&osw_f1, 100, 90, 15),
+        [255, 0, 0, 255],
+        "open path crossing 360 deg at frame 1 must paint (90,15)"
+    );
 }
 
 #[test]
@@ -2139,10 +4090,30 @@ fn lottie_round17_open_single_slot_double_dual_cross_fill_cross_m2_rot_and_exact
             ]
         }]
     }"#;
-    let oes_bytes = compile_lottie_to_bytes(open_end_slot_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let oes_bytes = compile_lottie_to_bytes(
+        open_end_slot_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let oes_asset = CompiledAsset::decode(&oes_bytes).unwrap();
-    let oes_f1 = rasterize_rgba(&oes_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&oes_f1, 100, 90, 80), [255, 0, 0, 255], "open path single trim reaching 100% must stay in slot 0 and paint (90,80)");
+    let oes_f1 = rasterize_rgba(
+        &oes_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&oes_f1, 100, 90, 80),
+        [255, 0, 0, 255],
+        "open path single trim reaching 100% must stay in slot 0 and paint (90,80)"
+    );
 
     // Regression R17 #2: dual-animated Trim Path with narrow double crossing (`s=1+80u^2, e=21u`
     // crossing at frames 1.0 and 3.2 inside quarter [0, 4]) must be transparent at frame 1.
@@ -2164,10 +4135,30 @@ fn lottie_round17_open_single_slot_double_dual_cross_fill_cross_m2_rot_and_exact
             ]
         }]
     }"#;
-    let dd_bytes = compile_lottie_to_bytes(double_dual_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let dd_bytes = compile_lottie_to_bytes(
+        double_dual_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let dd_asset = CompiledAsset::decode(&dd_bytes).unwrap();
-    let dd_f1 = rasterize_rgba(&dd_asset, 800, 40, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&dd_f1, 800, 11, 20)[3], 0, "narrow double-crossing dual trim at frame 1 must be transparent");
+    let dd_f1 = rasterize_rgba(
+        &dd_asset,
+        800,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&dd_f1, 800, 11, 20)[3],
+        0,
+        "narrow double-crossing dual trim at frame 1 must be transparent"
+    );
 
     // Regression R17 #3: dual-animated Trim Path on Fill (`s: 45->55, e: 55->45` over frames 0..2)
     // must detect zero-span crossing at frame 1 and leave `(97, 2)` transparent.
@@ -2186,10 +4177,30 @@ fn lottie_round17_open_single_slot_double_dual_cross_fill_cross_m2_rot_and_exact
             ]
         }]
     }"#;
-    let fdc_bytes = compile_lottie_to_bytes(fill_dual_cross_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let fdc_bytes = compile_lottie_to_bytes(
+        fill_dual_cross_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let fdc_asset = CompiledAsset::decode(&fdc_bytes).unwrap();
-    let fdc_f1 = rasterize_rgba(&fdc_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&fdc_f1, 100, 97, 2)[3], 0, "fill dual-trim zero crossing at frame 1 must be transparent");
+    let fdc_f1 = rasterize_rgba(
+        &fdc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&fdc_f1, 100, 97, 2)[3],
+        0,
+        "fill dual-trim zero crossing at frame 1 must be transparent"
+    );
 
     // Regression R17 #4: `m=2` stroke with fast 2-frame `offset: 0 -> 360` rotation must paint ONLY
     // the second line at frame 1 (`o = 180`: `(50, 10)` transparent, `(50, 30)` red).
@@ -2207,11 +4218,35 @@ fn lottie_round17_open_single_slot_double_dual_cross_fill_cross_m2_rot_and_exact
             ]
         }]
     }"#;
-    let m2r_bytes = compile_lottie_to_bytes(m2_fast_rot_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let m2r_bytes = compile_lottie_to_bytes(
+        m2_fast_rot_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let m2r_asset = CompiledAsset::decode(&m2r_bytes).unwrap();
-    let m2r_f1 = rasterize_rgba(&m2r_asset, 100, 40, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&m2r_f1, 100, 50, 10)[3], 0, "m=2 offset=180 at frame 1 must hide line 0");
-    assert_eq!(pixel_at(&m2r_f1, 100, 50, 30), [255, 0, 0, 255], "m=2 offset=180 at frame 1 must paint line 1");
+    let m2r_f1 = rasterize_rgba(
+        &m2r_asset,
+        100,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&m2r_f1, 100, 50, 10)[3],
+        0,
+        "m=2 offset=180 at frame 1 must hide line 0"
+    );
+    assert_eq!(
+        pixel_at(&m2r_f1, 100, 50, 30),
+        [255, 0, 0, 255],
+        "m=2 offset=180 at frame 1 must paint line 1"
+    );
 
     // Regression R17 #6: discrete hold keyframe ending at `t = 32.00006103515625` (`offset = 0.25 + 4.77e-7`)
     // must stay at 0% opacity at exact frame 32 (`t = 1.0`, `progress = 0.25`) in both alloc and stream.
@@ -2228,10 +4263,30 @@ fn lottie_round17_open_single_slot_double_dual_cross_fill_cross_m2_rot_and_exact
             }
         }]
     }"##;
-    let eh_bytes = compile_lottie_to_bytes(exact_hold_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let eh_bytes = compile_lottie_to_bytes(
+        exact_hold_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let eh_asset = CompiledAsset::decode(&eh_bytes).unwrap();
-    let eh_10 = rasterize_rgba(&eh_asset, 20, 20, RenderOptions { time_secs: Some(1.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&eh_10, 20, 10, 10)[3], 0, "hold keyframe must not trigger early before t=32.00006103515625");
+    let eh_10 = rasterize_rgba(
+        &eh_asset,
+        20,
+        20,
+        RenderOptions {
+            time_secs: Some(1.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&eh_10, 20, 10, 10)[3],
+        0,
+        "hold keyframe must not trigger early before t=32.00006103515625"
+    );
     let mut eh_stream = [0u8; 20 * 20 * 4];
     let mut eh_cells = [CellNode::default(); 256];
     let mut eh_ov = [NodeOverride::default(); 8];
@@ -2239,7 +4294,10 @@ fn lottie_round17_open_single_slot_double_dual_cross_fill_cross_m2_rot_and_exact
         let mut s = Rgba8888Surface::new(20, 20, &mut eh_stream).unwrap();
         render_stream(
             &AssetRef::parse(&eh_bytes).unwrap(),
-            RenderOptions { time_secs: Some(1.0), ..Default::default() },
+            RenderOptions {
+                time_secs: Some(1.0),
+                ..Default::default()
+            },
             &mut s,
             &mut eh_cells,
             &mut eh_ov,
@@ -2279,10 +4337,29 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let sw_bytes = compile_lottie_to_bytes(single_to_wrap_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let sw_bytes = compile_lottie_to_bytes(
+        single_to_wrap_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let sw_asset = CompiledAsset::decode(&sw_bytes).unwrap();
-    let sw_f1 = rasterize_rgba(&sw_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert!(pixel_at(&sw_f1, 100, 90, 80)[0] > 200, "open-path Single->Wrap must keep main contour at (90,80)");
+    let sw_f1 = rasterize_rgba(
+        &sw_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        pixel_at(&sw_f1, 100, 90, 80)[0] > 200,
+        "open-path Single->Wrap must keep main contour at (90,80)"
+    );
 
     // 2. Regression R18 #2: open-path Trim Fill shrinking to zero at a source keyframe `(100, 0)`
     // must collapse toward the actual meeting point `(100, 0)`, not path start `(0, 0)`.
@@ -2307,10 +4384,29 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let zm_bytes = compile_lottie_to_bytes(zero_meet_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let zm_bytes = compile_lottie_to_bytes(
+        zero_meet_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let zm_asset = CompiledAsset::decode(&zm_bytes).unwrap();
-    let zm_f1 = rasterize_rgba(&zm_asset, 100, 100, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert!(pixel_at(&zm_f1, 100, 97, 2)[0] > 200, "Trim Fill shrinking to zero at (100,0) must cover (97,2) at f=1");
+    let zm_f1 = rasterize_rgba(
+        &zm_asset,
+        100,
+        100,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        pixel_at(&zm_f1, 100, 97, 2)[0] > 200,
+        "Trim Fill shrinking to zero at (100,0) must cover (97,2) at f=1"
+    );
 
     // 3. Regression R18 #3: dual-animated Trim Path with 3 crossings inside one opposite-sign
     // probe interval `[0, 4]` (`f = 1.0, 1.5, 3.25`) must isolate all 3 roots so `f = 1` is empty.
@@ -2341,10 +4437,30 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let tc_bytes = compile_lottie_to_bytes(triple_cross_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let tc_bytes = compile_lottie_to_bytes(
+        triple_cross_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let tc_asset = CompiledAsset::decode(&tc_bytes).unwrap();
-    let tc_f1 = rasterize_rgba(&tc_asset, 80, 40, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tc_f1, 80, 46, 20)[3], 0, "triple-crossing dual trim must vanish at f=1");
+    let tc_f1 = rasterize_rgba(
+        &tc_asset,
+        80,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tc_f1, 80, 46, 20)[3],
+        0,
+        "triple-crossing dual trim must vanish at f=1"
+    );
 
     // 4. Regression R18 #4: `m=2` (Individually) offset sweep passing completely across a short
     // middle subpath (`[490, 510]`) between two Zero endpoints must sample its visible window at f=1.
@@ -2366,10 +4482,29 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let m2s_bytes = compile_lottie_to_bytes(m2_short_mid_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let m2s_bytes = compile_lottie_to_bytes(
+        m2_short_mid_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let m2s_asset = CompiledAsset::decode(&m2s_bytes).unwrap();
-    let m2s_f1 = rasterize_rgba(&m2s_asset, 60, 60, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert!(pixel_at(&m2s_f1, 60, 10, 30)[0] > 200, "m=2 offset sweep must render short middle subpath at f=1");
+    let m2s_f1 = rasterize_rgba(
+        &m2s_asset,
+        60,
+        60,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        pixel_at(&m2s_f1, 60, 10, 30)[0] > 200,
+        "m=2 offset sweep must render short middle subpath at f=1"
+    );
 
     // 5. `Discrete` hold from frame 11 to frame 120 (`2000ms`) stays transparent at `1999ms`
     // and flips to opaque at `2000ms` identically in both alloc and zero-alloc streaming.
@@ -2386,12 +4521,45 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             }
         }]
     }"##;
-    let uh_bytes = compile_lottie_to_bytes(ulp_hold_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let uh_bytes = compile_lottie_to_bytes(
+        ulp_hold_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     let uh_asset = CompiledAsset::decode(&uh_bytes).unwrap();
-    let uh_rgba = rasterize_rgba(&uh_asset, 20, 20, RenderOptions { time_ms: Some(1999), ..Default::default() }).unwrap();
-    let uh_at = rasterize_rgba(&uh_asset, 20, 20, RenderOptions { time_ms: Some(2000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&uh_rgba, 20, 10, 10)[3], 0, "Discrete hold must stay transparent at 1999ms");
-    assert_eq!(pixel_at(&uh_at, 20, 10, 10), [255, 0, 0, 255], "Discrete hold must become opaque at 2000ms");
+    let uh_rgba = rasterize_rgba(
+        &uh_asset,
+        20,
+        20,
+        RenderOptions {
+            time_ms: Some(1999),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let uh_at = rasterize_rgba(
+        &uh_asset,
+        20,
+        20,
+        RenderOptions {
+            time_ms: Some(2000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&uh_rgba, 20, 10, 10)[3],
+        0,
+        "Discrete hold must stay transparent at 1999ms"
+    );
+    assert_eq!(
+        pixel_at(&uh_at, 20, 10, 10),
+        [255, 0, 0, 255],
+        "Discrete hold must become opaque at 2000ms"
+    );
     let mut uh_stream = [0u8; 20 * 20 * 4];
     let mut uh_cells = [CellNode::default(); 256];
     let mut uh_ov = [NodeOverride::default(); 8];
@@ -2399,7 +4567,10 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
         let mut s = Rgba8888Surface::new(20, 20, &mut uh_stream).unwrap();
         render_stream(
             &AssetRef::parse(&uh_bytes).unwrap(),
-            RenderOptions { time_ms: Some(1999), ..Default::default() },
+            RenderOptions {
+                time_ms: Some(1999),
+                ..Default::default()
+            },
             &mut s,
             &mut uh_cells,
             &mut uh_ov,
@@ -2431,9 +4602,31 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let m2q_asset = CompiledAsset::decode(&compile_lottie_to_bytes(m2_q_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let m2q_f1 = rasterize_rgba(&m2q_asset, 60, 60, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert!(pixel_at(&m2q_f1, 60, 8, 30)[0] > 200, "m=2 quarter-point crossing must draw middle subpath at f=1");
+    let m2q_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            m2_q_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let m2q_f1 = rasterize_rgba(
+        &m2q_asset,
+        60,
+        60,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        pixel_at(&m2q_f1, 60, 8, 30)[0] > 200,
+        "m=2 quarter-point crossing must draw middle subpath at f=1"
+    );
 
     let meet100_json = r##"{
         "v": "5.7.4", "fr": 32, "ip": 0, "op": 96, "w": 480, "h": 32,
@@ -2451,10 +4644,36 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let m100_asset = CompiledAsset::decode(&compile_lottie_to_bytes(meet100_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let m100_f1 = rasterize_rgba(&m100_asset, 480, 32, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert!(pixel_at(&m100_f1, 480, 466, 2)[0] > 200, "open-path 100% meet must fill right end at (466,2)");
-    assert_eq!(pixel_at(&m100_f1, 480, 232, 2)[3], 0, "open-path 100% meet must not drift toward start at (232,2)");
+    let m100_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            meet100_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let m100_f1 = rasterize_rgba(
+        &m100_asset,
+        480,
+        32,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        pixel_at(&m100_f1, 480, 466, 2)[0] > 200,
+        "open-path 100% meet must fill right end at (466,2)"
+    );
+    assert_eq!(
+        pixel_at(&m100_f1, 480, 232, 2)[3],
+        0,
+        "open-path 100% meet must not drift toward start at (232,2)"
+    );
 
     let wrap_jump_json = r##"{
         "v": "5.7.4", "fr": 32, "ip": 0, "op": 96, "w": 560, "h": 32,
@@ -2472,9 +4691,32 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let wj_asset = CompiledAsset::decode(&compile_lottie_to_bytes(wrap_jump_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let wj_f1 = rasterize_rgba(&wj_asset, 560, 32, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&wj_f1, 560, 276, 20)[3], 0, "open-path Single->Wrap->Single must not sweep fill across canvas center");
+    let wj_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            wrap_jump_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let wj_f1 = rasterize_rgba(
+        &wj_asset,
+        560,
+        32,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&wj_f1, 560, 276, 20)[3],
+        0,
+        "open-path Single->Wrap->Single must not sweep fill across canvas center"
+    );
 
     let ep_root_json = r##"{
         "v": "5.7.4", "fr": 32, "ip": 0, "op": 96, "w": 80, "h": 40,
@@ -2495,9 +4737,32 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let epr_asset = CompiledAsset::decode(&compile_lottie_to_bytes(ep_root_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let epr_f1 = rasterize_rgba(&epr_asset, 80, 40, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&epr_f1, 80, 8, 20)[3], 0, "endpoint-zero dual trim must still find second root at f=1");
+    let epr_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            ep_root_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let epr_f1 = rasterize_rgba(
+        &epr_asset,
+        80,
+        40,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&epr_f1, 80, 8, 20)[3],
+        0,
+        "endpoint-zero dual trim must still find second root at f=1"
+    );
 
     // 7. Regression R20: seam zero expanding from 0% (`s=50, e: 50->55, o=180`), open-path Wrap
     // midpoint sampling (`s=95.3125, e=98.4375, o: 0->22.5`), and unique-time budget for repeated m=2 sweeps.
@@ -2517,9 +4782,32 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let se_asset = CompiledAsset::decode(&compile_lottie_to_bytes(seam_expand_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let se_f1 = rasterize_rgba(&se_asset, 480, 24, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&se_f1, 480, 200, 10)[3], 0, "seam zero expanding from start must not fill canvas center");
+    let se_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            seam_expand_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let se_f1 = rasterize_rgba(
+        &se_asset,
+        480,
+        24,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&se_f1, 480, 200, 10)[3],
+        0,
+        "seam zero expanding from start must not fill canvas center"
+    );
 
     let wrap_mid_json = r##"{
         "v": "5.7.4", "fr": 32, "ip": 0, "op": 96, "w": 750, "h": 24,
@@ -2537,9 +4825,32 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let wm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(wrap_mid_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let wm_f1 = rasterize_rgba(&wm_asset, 750, 24, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&wm_f1, 750, 372, 10)[3], 0, "open-path Wrap midpoint must be sampled so center stays transparent");
+    let wm_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            wrap_mid_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let wm_f1 = rasterize_rgba(
+        &wm_asset,
+        750,
+        24,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&wm_f1, 750, 372, 10)[3],
+        0,
+        "open-path Wrap midpoint must be sampled so center stays transparent"
+    );
 
     let mut o_kfs = Vec::new();
     for idx in 0..=14 {
@@ -2568,9 +4879,31 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
         }}"##,
         o_kfs.join(",")
     );
-    let m2b_asset = CompiledAsset::decode(&compile_lottie_to_bytes(&m2_budget_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let m2b_f30 = rasterize_rgba(&m2b_asset, 60, 60, RenderOptions { time_secs: Some(30.0 / 32.0), ..Default::default() }).unwrap();
-    assert!(pixel_at(&m2b_f30, 60, 8, 30)[0] > 200, "unique-time budget must still sample final m=2 sweep at f=30");
+    let m2b_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            &m2_budget_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let m2b_f30 = rasterize_rgba(
+        &m2b_asset,
+        60,
+        60,
+        RenderOptions {
+            time_secs: Some(30.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        pixel_at(&m2b_f30, 60, 8, 30)[0] > 200,
+        "unique-time budget must still sample final m=2 sweep at f=30"
+    );
 
     // 8. Regression R21: two-sided seam zero at f=2 (`(46.875,50) -> (50,50) -> (50,53.125)`, o=180)
     // must shrink to end_pt on [0..2] and expand from start_pt on [2..4] without crossing center.
@@ -2590,11 +4923,47 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             ]
         }]
     }"##;
-    let tss_asset = CompiledAsset::decode(&compile_lottie_to_bytes(two_sided_seam_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap()).unwrap();
-    let tss_f1 = rasterize_rgba(&tss_asset, 480, 24, RenderOptions { time_secs: Some(1.0 / 32.0), ..Default::default() }).unwrap();
-    let tss_f3 = rasterize_rgba(&tss_asset, 480, 24, RenderOptions { time_secs: Some(3.0 / 32.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tss_f1, 480, 200, 10)[3], 0, "two-sided seam zero must shrink to end_pt on [0..2]");
-    assert_eq!(pixel_at(&tss_f3, 480, 200, 10)[3], 0, "two-sided seam zero must expand from start_pt on [2..4]");
+    let tss_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(
+            two_sided_seam_json,
+            LottieOptions {
+                loops: false,
+                static_pose_secs: None,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let tss_f1 = rasterize_rgba(
+        &tss_asset,
+        480,
+        24,
+        RenderOptions {
+            time_secs: Some(1.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let tss_f3 = rasterize_rgba(
+        &tss_asset,
+        480,
+        24,
+        RenderOptions {
+            time_secs: Some(3.0 / 32.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tss_f1, 480, 200, 10)[3],
+        0,
+        "two-sided seam zero must shrink to end_pt on [0..2]"
+    );
+    assert_eq!(
+        pixel_at(&tss_f3, 480, 200, 10)[3],
+        0,
+        "two-sided seam zero must expand from start_pt on [2..4]"
+    );
 
     // 9. Reversed precomp hold at non-integer-ms frame (`fr=60, op=80, st=80, sr=-1`, hold at f=64 ->
     // comp frame 16 = 266.67ms -> rounds to 267ms): querying `16.0/60.0` (`267ms`) must see the
@@ -2620,7 +4989,14 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             "ks": {"o": {"a": 0, "k": 100}, "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}}
         }]
     }"##;
-    let rhf_asset = vecanim_compiler::compile_lottie(rev_hold_frac_json, LottieOptions { loops: false, static_pose_secs: None }).unwrap();
+    let rhf_asset = vecanim_compiler::compile_lottie(
+        rev_hold_frac_json,
+        LottieOptions {
+            loops: false,
+            static_pose_secs: None,
+        },
+    )
+    .unwrap();
     if let vecanim_ir::IrPayload::Vector(ref sc) = rhf_asset.payload {
         for tr in &sc.tracks {
             for w in tr.keyframes.windows(2) {
@@ -2628,10 +5004,36 @@ fn lottie_round18_single_wrap_slot_zero_meet_triple_cross_m2_window_and_exact_di
             }
         }
     }
-    let rhf_f16 = rasterize_rgba(&rhf_asset, 20, 20, RenderOptions { time_secs: Some(16.0 / 60.0), ..Default::default() }).unwrap();
-    let rhf_268 = rasterize_rgba(&rhf_asset, 20, 20, RenderOptions { time_ms: Some(268), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&rhf_f16, 20, 10, 10), [255, 0, 0, 255], "rev_hold at exact frame 16 (267ms) must remain opaque");
-    assert_eq!(pixel_at(&rhf_268, 20, 10, 10)[3], 0, "rev_hold at 268ms (after 267ms) must switch to transparent");
+    let rhf_f16 = rasterize_rgba(
+        &rhf_asset,
+        20,
+        20,
+        RenderOptions {
+            time_secs: Some(16.0 / 60.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let rhf_268 = rasterize_rgba(
+        &rhf_asset,
+        20,
+        20,
+        RenderOptions {
+            time_ms: Some(268),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&rhf_f16, 20, 10, 10),
+        [255, 0, 0, 255],
+        "rev_hold at exact frame 16 (267ms) must remain opaque"
+    );
+    assert_eq!(
+        pixel_at(&rhf_268, 20, 10, 10)[3],
+        0,
+        "rev_hold at 268ms (after 267ms) must switch to transparent"
+    );
 }
 
 #[test]
@@ -2655,13 +5057,42 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let ftd_asset = CompiledAsset::decode(&compile_lottie_to_bytes(full_trim_dash_json, LottieOptions::default()).unwrap()).unwrap();
-    let ftd_0 = rasterize_rgba(&ftd_asset, 100, 20, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let ftd_500 = rasterize_rgba(&ftd_asset, 100, 20, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let ftd_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(full_trim_dash_json, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
+    let ftd_0 = rasterize_rgba(
+        &ftd_asset,
+        100,
+        20,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ftd_500 = rasterize_rgba(
+        &ftd_asset,
+        100,
+        20,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&ftd_0, 100, 5, 10), [255, 0, 0, 255], "dash [0..10] drawn at t=0");
-    assert_eq!(pixel_at(&ftd_0, 100, 15, 10)[3], 0, "gap [10..20] must stay open under full-span trim");
+    assert_eq!(
+        pixel_at(&ftd_0, 100, 15, 10)[3],
+        0,
+        "gap [10..20] must stay open under full-span trim"
+    );
     assert_eq!(pixel_at(&ftd_500, 100, 5, 10)[3], 0, "dashoffset=10 shifts gap to [0..10]");
-    assert_eq!(pixel_at(&ftd_500, 100, 15, 10), [255, 0, 0, 255], "dashoffset=10 shifts dash to [10..20]");
+    assert_eq!(
+        pixel_at(&ftd_500, 100, 15, 10),
+        [255, 0, 0, 255],
+        "dashoffset=10 shifts dash to [10..20]"
+    );
 
     // 2. Animated skew `sk` (`0 -> 45` hold at frame 15) visibly skews the shape at frame 15+.
     let anim_skew_json = r##"{
@@ -2681,12 +5112,40 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             }]
         }]
     }"##;
-    let sk_asset = CompiledAsset::decode(&compile_lottie_to_bytes(anim_skew_json, LottieOptions::default()).unwrap()).unwrap();
-    let sk_0 = rasterize_rgba(&sk_asset, 200, 200, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let sk_500 = rasterize_rgba(&sk_asset, 200, 200, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let sk_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(anim_skew_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sk_0 = rasterize_rgba(
+        &sk_asset,
+        200,
+        200,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let sk_500 = rasterize_rgba(
+        &sk_asset,
+        200,
+        200,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At skew=45°, y=-15 (screen y=85) shifts x by +15 -> rect spans x in [95, 135] so (130, 85) is red; at skew=0° it is empty.
-    assert_eq!(pixel_at(&sk_0, 200, 130, 85)[3], 0, "unskewed rect at t=0 must not cover (130, 85)");
-    assert_eq!(pixel_at(&sk_500, 200, 130, 85), [255, 0, 0, 255], "45-deg skewed rect at t=500ms must cover (130, 85)");
+    assert_eq!(
+        pixel_at(&sk_0, 200, 130, 85)[3],
+        0,
+        "unskewed rect at t=0 must not cover (130, 85)"
+    );
+    assert_eq!(
+        pixel_at(&sk_500, 200, 130, 85),
+        [255, 0, 0, 255],
+        "45-deg skewed rect at t=500ms must cover (130, 85)"
+    );
 
     // 3. Discrete (`h: 1`) PathMorph switching from 2 vertices to 3 vertices.
     let disc_morph_json = r##"{
@@ -2703,11 +5162,35 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let dm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(disc_morph_json, LottieOptions::default()).unwrap()).unwrap();
-    let dm_0 = rasterize_rgba(&dm_asset, 120, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let dm_1000 = rasterize_rgba(&dm_asset, 120, 120, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let dm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(disc_morph_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let dm_0 = rasterize_rgba(
+        &dm_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let dm_1000 = rasterize_rgba(
+        &dm_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&dm_0, 120, 100, 60)[3], 0, "2-vertex path at t=0 has no vertical leg");
-    assert_eq!(pixel_at(&dm_1000, 120, 100, 60), [0, 0, 255, 255], "3-vertex discrete hold at t=1000ms must draw vertical leg");
+    assert_eq!(
+        pixel_at(&dm_1000, 120, 100, 60),
+        [0, 0, 255, 255],
+        "3-vertex discrete hold at t=1000ms must draw vertical leg"
+    );
 
     // 4. Outer fill (`fl`) applies to preceding subgroup (`gr`) geometry with subgroup transform.
     let outer_fill_gr_json = r##"{
@@ -2724,10 +5207,21 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let ofg_asset = CompiledAsset::decode(&compile_lottie_to_bytes(outer_fill_gr_json, LottieOptions::default()).unwrap()).unwrap();
+    let ofg_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(outer_fill_gr_json, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
     let ofg_px = rasterize_rgba(&ofg_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&ofg_px, 100, 60, 50), [255, 0, 0, 255], "outer fill must paint subgroup geometry at subgroup transform (60, 50)");
-    assert_eq!(pixel_at(&ofg_px, 100, 10, 10)[3], 0, "outer fill must respect subgroup transform");
+    assert_eq!(
+        pixel_at(&ofg_px, 100, 60, 50),
+        [255, 0, 0, 255],
+        "outer fill must paint subgroup geometry at subgroup transform (60, 50)"
+    );
+    assert_eq!(
+        pixel_at(&ofg_px, 100, 10, 10)[3],
+        0,
+        "outer fill must respect subgroup transform"
+    );
 
     // 5. Spatial Bezier tangents `to`/`ti` on `ks.p` follow curved arch through (50, 75) at frame 30.
     let spatial_pos_json = r##"{
@@ -2747,11 +5241,30 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let sp_asset = CompiledAsset::decode(&compile_lottie_to_bytes(spatial_pos_json, LottieOptions::default()).unwrap()).unwrap();
-    let sp_mid = rasterize_rgba(&sp_asset, 120, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let sp_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(spatial_pos_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sp_mid = rasterize_rgba(
+        &sp_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // P0=(10,10), P1=(10,110), P2=(110,110), P3=(110,10) -> midpoint at s=0.5 is (60, 85).
-    assert_eq!(pixel_at(&sp_mid, 120, 60, 85), [0, 255, 0, 255], "spatial Bezier midpoint must pass through (60, 85)");
-    assert_eq!(pixel_at(&sp_mid, 120, 60, 10)[3], 0, "spatial Bezier must curve away from straight chord (60, 10)");
+    assert_eq!(
+        pixel_at(&sp_mid, 120, 60, 85),
+        [0, 255, 0, 255],
+        "spatial Bezier midpoint must pass through (60, 85)"
+    );
+    assert_eq!(
+        pixel_at(&sp_mid, 120, 60, 10)[3],
+        0,
+        "spatial Bezier must curve away from straight chord (60, 10)"
+    );
 
     // 6. Per-axis Vec2 easing (`o`/`i` arrays with distinct X linear and Y cubic t^3 curves).
     let split_ease_json = r##"{
@@ -2770,11 +5283,30 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let se_asset = CompiledAsset::decode(&compile_lottie_to_bytes(split_ease_json, LottieOptions::default()).unwrap()).unwrap();
-    let se_mid = rasterize_rgba(&se_asset, 120, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let se_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(split_ease_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let se_mid = rasterize_rgba(
+        &se_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At frame 30 (t=0.5): X = 10 + 50 = 60, Y = 10 + 12.5 = 22.5 (NOT 60!).
-    assert_eq!(pixel_at(&se_mid, 120, 60, 22), [255, 0, 0, 255], "split Vec2 easing must place ellipse at (60, 22.5)");
-    assert_eq!(pixel_at(&se_mid, 120, 60, 60)[3], 0, "split Vec2 easing must NOT apply X linear easing to Y axis");
+    assert_eq!(
+        pixel_at(&se_mid, 120, 60, 22),
+        [255, 0, 0, 255],
+        "split Vec2 easing must place ellipse at (60, 22.5)"
+    );
+    assert_eq!(
+        pixel_at(&se_mid, 120, 60, 60)[3],
+        0,
+        "split Vec2 easing must NOT apply X linear easing to Y axis"
+    );
 
     // 7. Outer even-odd fill across multiple subgroups preserves the inner cutout hole.
     let outer_evenodd_gr_json = r##"{
@@ -2794,10 +5326,17 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let oeg_asset = CompiledAsset::decode(&compile_lottie_to_bytes(outer_evenodd_gr_json, LottieOptions::default()).unwrap()).unwrap();
+    let oeg_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(outer_evenodd_gr_json, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
     let oeg_px = rasterize_rgba(&oeg_asset, 100, 100, RenderOptions::default()).unwrap();
     assert_eq!(pixel_at(&oeg_px, 100, 20, 50), [255, 0, 0, 255], "outer ring must be red");
-    assert_eq!(pixel_at(&oeg_px, 100, 50, 50)[3], 0, "inner even-odd hole across subgroups must stay transparent");
+    assert_eq!(
+        pixel_at(&oeg_px, 100, 50, 50)[3],
+        0,
+        "inner even-odd hole across subgroups must stay transparent"
+    );
 
     // 8. Outer `tm` (`m: 2` Individually, 0%..50%) across two subgroups draws one full line and hides the other.
     let outer_m2_gr_json = r##"{
@@ -2818,7 +5357,9 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let om2_asset = CompiledAsset::decode(&compile_lottie_to_bytes(outer_m2_gr_json, LottieOptions::default()).unwrap()).unwrap();
+    let om2_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(outer_m2_gr_json, LottieOptions::default()).unwrap())
+            .unwrap();
     let om2_px = rasterize_rgba(&om2_asset, 120, 60, RenderOptions::default()).unwrap();
     let line1_a = pixel_at(&om2_px, 120, 90, 15)[3];
     let line2_a = pixel_at(&om2_px, 120, 30, 45)[3];
@@ -2844,9 +5385,15 @@ fn lottie_round19_full_trim_dash_skew_discrete_morph_outer_fill_spatial_and_spli
             ]
         }]
     }"##;
-    let lpo_asset = CompiledAsset::decode(&compile_lottie_to_bytes(local_plus_outer_tm_json, LottieOptions::default()).unwrap()).unwrap();
+    let lpo_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(local_plus_outer_tm_json, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
     let lpo_px = rasterize_rgba(&lpo_asset, 120, 60, RenderOptions::default()).unwrap();
-    assert!(lpo_px.iter().all(|&b| b == 0), "outer zero-span trim must hide all shapes inside subgroup even with local trim");
+    assert!(
+        lpo_px.iter().all(|&b| b == 0),
+        "outer zero-span trim must hide all shapes inside subgroup even with local trim"
+    );
 }
 
 #[test]
@@ -2871,9 +5418,15 @@ fn lottie_round20_full_review_regressions() {
             }
         ]
     }"##;
-    let mtp_asset = CompiledAsset::decode(&compile_lottie_to_bytes(missing_tp_json, LottieOptions::default()).unwrap()).unwrap();
+    let mtp_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(missing_tp_json, LottieOptions::default()).unwrap())
+            .unwrap();
     let mtp_px = rasterize_rgba(&mtp_asset, 60, 60, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&mtp_px, 60, 15, 30), [0, 255, 0, 255], "layer 1 must NOT be consumed as matte when layer 2 has missing explicit tp=999");
+    assert_eq!(
+        pixel_at(&mtp_px, 60, 15, 30),
+        [0, 255, 0, 255],
+        "layer 1 must NOT be consumed as matte when layer 2 has missing explicit tp=999"
+    );
 
     // 2. Static full-span Trim Path on morph-animated path preserves authored stroke dashes.
     let full_trim_morph_json = r##"{
@@ -2891,10 +5444,26 @@ fn lottie_round20_full_review_regressions() {
             ]
         }]
     }"##;
-    let ftm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(full_trim_morph_json, LottieOptions::default()).unwrap()).unwrap();
-    let ftm_px = rasterize_rgba(&ftm_asset, 100, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let ftm_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(full_trim_morph_json, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
+    let ftm_px = rasterize_rgba(
+        &ftm_asset,
+        100,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&ftm_px, 100, 15, 20), [255, 0, 0, 255], "first dash must be visible");
-    assert_eq!(pixel_at(&ftm_px, 100, 25, 20)[3], 0, "gap of authored dash must be preserved under static full-span trim on morph");
+    assert_eq!(
+        pixel_at(&ftm_px, 100, 25, 20)[3],
+        0,
+        "gap of authored dash must be preserved under static full-span trim on morph"
+    );
 
     // 3. Hard-stop gradient preserves discontinuity at offset 0.5.
     let hard_stop_grad_json = r##"{
@@ -2913,10 +5482,21 @@ fn lottie_round20_full_review_regressions() {
             ]
         }]
     }"##;
-    let hsg_asset = CompiledAsset::decode(&compile_lottie_to_bytes(hard_stop_grad_json, LottieOptions::default()).unwrap()).unwrap();
+    let hsg_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(hard_stop_grad_json, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
     let hsg_px = rasterize_rgba(&hsg_asset, 100, 40, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&hsg_px, 100, 45, 20), [255, 0, 0, 255], "left of hard stop must be pure red");
-    assert_eq!(pixel_at(&hsg_px, 100, 55, 20), [0, 0, 255, 255], "right of hard stop must be pure blue");
+    assert_eq!(
+        pixel_at(&hsg_px, 100, 45, 20),
+        [255, 0, 0, 255],
+        "left of hard stop must be pure red"
+    );
+    assert_eq!(
+        pixel_at(&hsg_px, 100, 55, 20),
+        [0, 0, 255, 255],
+        "right of hard stop must be pure blue"
+    );
 
     // 4. Radial gradient highlight `h` and `a` shift focal point toward +x.
     let radial_hl_json = r##"{
@@ -2932,12 +5512,17 @@ fn lottie_round20_full_review_regressions() {
             ]
         }]
     }"##;
-    let rhl_asset = CompiledAsset::decode(&compile_lottie_to_bytes(radial_hl_json, LottieOptions::default()).unwrap()).unwrap();
+    let rhl_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(radial_hl_json, LottieOptions::default()).unwrap())
+            .unwrap();
     let rhl_px = rasterize_rgba(&rhl_asset, 100, 100, RenderOptions::default()).unwrap();
     // Focal point is at (50 + 0.75 * 40, 50) = (80, 50), so (80, 50) must be much brighter than (20, 50).
     let bright_r = pixel_at(&rhl_px, 100, 80, 50)[0];
     let dark_r = pixel_at(&rhl_px, 100, 20, 50)[0];
-    assert!(bright_r > 230 && dark_r < 120, "radial highlight h=75 must brighten (80,50)={bright_r} over (20,50)={dark_r}");
+    assert!(
+        bright_r > 230 && dark_r < 120,
+        "radial highlight h=75 must brighten (80,50)={bright_r} over (20,50)={dark_r}"
+    );
 
     // 5. Spatial Bezier `ks.p` with 10 curved segments (>7) still curves on the 10th segment.
     let mut kfs_json = Vec::new();
@@ -2962,11 +5547,30 @@ fn lottie_round20_full_review_regressions() {
         }}"##,
         kfs_json.join(",")
     );
-    let sp10_asset = CompiledAsset::decode(&compile_lottie_to_bytes(&spatial10_json, LottieOptions::default()).unwrap()).unwrap();
+    let sp10_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(&spatial10_json, LottieOptions::default()).unwrap())
+            .unwrap();
     // At t=950ms (midpoint of 10th segment, frame 95), spatial cubic arcs upward around y ≈ 24 (not y=50 chord).
-    let sp10_px = rasterize_rgba(&sp10_asset, 130, 100, RenderOptions { time_ms: Some(950), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sp10_px, 130, 105, 24), [255, 0, 0, 255], "10th spatial arc must curve upward through y=24");
-    assert_eq!(pixel_at(&sp10_px, 130, 105, 50)[3], 0, "10th spatial arc must not collapse to chord y=50");
+    let sp10_px = rasterize_rgba(
+        &sp10_asset,
+        130,
+        100,
+        RenderOptions {
+            time_ms: Some(950),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&sp10_px, 130, 105, 24),
+        [255, 0, 0, 255],
+        "10th spatial arc must curve upward through y=24"
+    );
+    assert_eq!(
+        pixel_at(&sp10_px, 130, 105, 50)[3],
+        0,
+        "10th spatial arc must not collapse to chord y=50"
+    );
 
     // 6. Mixed discrete + continuous `sh` PathMorph (3-vert -> hold -> 4-vert -> linear morph).
     let mixed_morph_json = r##"{
@@ -2983,13 +5587,41 @@ fn lottie_round20_full_review_regressions() {
             ]
         }]
     }"##;
-    let mm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(mixed_morph_json, LottieOptions::default()).unwrap()).unwrap();
-    let mm_t0 = rasterize_rgba(&mm_asset, 100, 100, RenderOptions { time_ms: Some(200), ..Default::default() }).unwrap();
-    let mm_t750 = rasterize_rgba(&mm_asset, 100, 100, RenderOptions { time_ms: Some(750), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&mm_t0, 100, 20, 15), [255, 0, 0, 255], "discrete hold keeps triangle at t=200ms");
+    let mm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(mixed_morph_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let mm_t0 = rasterize_rgba(
+        &mm_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(200),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mm_t750 = rasterize_rgba(
+        &mm_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(750),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&mm_t0, 100, 20, 15),
+        [255, 0, 0, 255],
+        "discrete hold keeps triangle at t=200ms"
+    );
     assert_eq!(pixel_at(&mm_t0, 100, 60, 60)[3], 0);
     // At t=750ms (halfway between 15 and 30), quad has expanded to [50..80, 50..80].
-    assert_eq!(pixel_at(&mm_t750, 100, 75, 75), [255, 0, 0, 255], "linear morph expands 4-vert quad to x=75 at t=750ms");
+    assert_eq!(
+        pixel_at(&mm_t750, 100, 75, 75),
+        [255, 0, 0, 255],
+        "linear morph expands 4-vert quad to x=75 at t=750ms"
+    );
     assert_eq!(pixel_at(&mm_t750, 100, 85, 85)[3], 0, "quad must not reach x=85 yet at t=750ms");
 
     // 7. Animated `sr` polystar (outer radius grows from 10 to 40 and points change 3 -> 6).
@@ -3007,12 +5639,40 @@ fn lottie_round20_full_review_regressions() {
             ]
         }]
     }"##;
-    let sr_asset = CompiledAsset::decode(&compile_lottie_to_bytes(anim_sr_json, LottieOptions::default()).unwrap()).unwrap();
-    let sr_t0 = rasterize_rgba(&sr_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let sr_t900 = rasterize_rgba(&sr_asset, 100, 100, RenderOptions { time_ms: Some(900), ..Default::default() }).unwrap();
+    let sr_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(anim_sr_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sr_t0 = rasterize_rgba(
+        &sr_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let sr_t900 = rasterize_rgba(
+        &sr_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(900),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&sr_t0, 100, 50, 50), [0, 0, 255, 255], "polystar center filled at t=0");
-    assert_eq!(pixel_at(&sr_t0, 100, 50, 20)[3], 0, "polystar radius=10 does not reach y=20 at t=0");
-    assert_eq!(pixel_at(&sr_t900, 100, 50, 20), [0, 0, 255, 255], "animated polystar radius~37 reaches y=20 at t=900ms");
+    assert_eq!(
+        pixel_at(&sr_t0, 100, 50, 20)[3],
+        0,
+        "polystar radius=10 does not reach y=20 at t=0"
+    );
+    assert_eq!(
+        pixel_at(&sr_t900, 100, 50, 20),
+        [0, 0, 255, 255],
+        "animated polystar radius~37 reaches y=20 at t=900ms"
+    );
 
     // 8. Rapid linear 0..180 deg polystar rotation inside a short 2% window must not collapse at midpoint.
     let fast_rot_sr_json = r##"{
@@ -3029,10 +5689,25 @@ fn lottie_round20_full_review_regressions() {
             ]
         }]
     }"##;
-    let fr_asset = CompiledAsset::decode(&compile_lottie_to_bytes(fast_rot_sr_json, LottieOptions::default()).unwrap()).unwrap();
+    let fr_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(fast_rot_sr_json, LottieOptions::default()).unwrap())
+            .unwrap();
     // At t=10ms (frame 1 = 90 deg midpoint), square must still span radius 30 without collapsing to center.
-    let fr_mid = rasterize_rgba(&fr_asset, 100, 100, RenderOptions { time_ms: Some(10), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&fr_mid, 100, 50, 25), [255, 0, 0, 255], "rapid 0..180 deg polystar rotation must not shrink at 90 deg midpoint");
+    let fr_mid = rasterize_rgba(
+        &fr_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(10),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&fr_mid, 100, 50, 25),
+        [255, 0, 0, 255],
+        "rapid 0..180 deg polystar rotation must not shrink at 90 deg midpoint"
+    );
 }
 
 #[test]
@@ -3065,14 +5740,39 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         .unwrap(),
     )
     .unwrap();
-    let gs_t0 = rasterize_rgba(&gs_asset, 120, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let gs_t1 = rasterize_rgba(&gs_asset, 120, 40, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let gs_t0 = rasterize_rgba(
+        &gs_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let gs_t1 = rasterize_rgba(
+        &gs_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At t=0: dash=10, gap=20 => x=15 is painted, x=25 is gap (transparent).
     assert!(pixel_at(&gs_t0, 120, 15, 20)[3] == 255, "gs dash at t=0 must paint x=15");
     assert_eq!(pixel_at(&gs_t0, 120, 25, 20)[3], 0, "gs gap at t=0 must leave x=25 transparent");
     // At t=1000ms: dash=30, gap=20 => x=10..40 is painted, so x=35 is now opaque!
-    assert!(pixel_at(&gs_t1, 120, 35, 20)[3] == 255, "animated gs dash=30 at t=1s must paint x=35");
-    assert_eq!(pixel_at(&gs_t1, 120, 48, 20)[3], 0, "animated gs gap at t=1s must leave x=48 transparent");
+    assert!(
+        pixel_at(&gs_t1, 120, 35, 20)[3] == 255,
+        "animated gs dash=30 at t=1s must paint x=35"
+    );
+    assert_eq!(
+        pixel_at(&gs_t1, 120, 48, 20)[3],
+        0,
+        "animated gs gap at t=1s must leave x=48 transparent"
+    );
 
     // 2. Ellipse width crossing zero (-100 -> 100) must have radius == 0 at midpoint (not 25).
     let zero_cross_el_json = r##"{
@@ -3097,10 +5797,36 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         .unwrap(),
     )
     .unwrap();
-    let zce_mid = rasterize_rgba(&zce_asset, 120, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&zce_mid, 120, 60, 60)[3], 0, "ellipse crossing -100 -> 100 must have zero width at midpoint");
-    let zce_end = rasterize_rgba(&zce_asset, 120, 120, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&zce_end, 120, 95, 60), [255, 0, 0, 255], "ellipse reaches rx=50 at t=1s");
+    let zce_mid = rasterize_rgba(
+        &zce_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&zce_mid, 120, 60, 60)[3],
+        0,
+        "ellipse crossing -100 -> 100 must have zero width at midpoint"
+    );
+    let zce_end = rasterize_rgba(
+        &zce_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&zce_end, 120, 95, 60),
+        [255, 0, 0, 255],
+        "ellipse reaches rx=50 at t=1s"
+    );
 
     // 3. Nested Track Matte (layer 1 mattes layer 2; layer 2 mattes layer 3).
     let nested_matte_json = r##"{
@@ -3129,12 +5855,26 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
             }
         ]
     }"##;
-    let nm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(nested_matte_json, LottieOptions::default()).unwrap()).unwrap();
+    let nm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(nested_matte_json, LottieOptions::default()).unwrap())
+            .unwrap();
     let nm_px = rasterize_rgba(&nm_asset, 100, 100, RenderOptions::default()).unwrap();
     // Layer 1 covers x=[0..60], Layer 2 covers x=[20..80]; intersection is x=[20..60].
-    assert_eq!(pixel_at(&nm_px, 100, 10, 50)[3], 0, "x=10 outside layer 2 matte must be transparent");
-    assert_eq!(pixel_at(&nm_px, 100, 40, 50), [255, 0, 0, 255], "x=40 inside both mattes must be red");
-    assert_eq!(pixel_at(&nm_px, 100, 70, 50)[3], 0, "x=70 outside layer 1 matte must be transparent");
+    assert_eq!(
+        pixel_at(&nm_px, 100, 10, 50)[3],
+        0,
+        "x=10 outside layer 2 matte must be transparent"
+    );
+    assert_eq!(
+        pixel_at(&nm_px, 100, 40, 50),
+        [255, 0, 0, 255],
+        "x=40 inside both mattes must be red"
+    );
+    assert_eq!(
+        pixel_at(&nm_px, 100, 70, 50)[3],
+        0,
+        "x=70 outside layer 1 matte must be transparent"
+    );
 
     // 4. Gradient with >MAX_STOPS (1024) merged RGB+alpha stops preserves the 1.0 endpoint stop color (blue).
     let mut grad_k = Vec::new();
@@ -3163,10 +5903,15 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         }]
     })
     .to_string();
-    let ms_asset = CompiledAsset::decode(&compile_lottie_to_bytes(&many_stops_json, LottieOptions::default()).unwrap()).unwrap();
+    let ms_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(&many_stops_json, LottieOptions::default()).unwrap())
+            .unwrap();
     let ms_px = rasterize_rgba(&ms_asset, 100, 20, RenderOptions::default()).unwrap();
     assert_eq!(pixel_at(&ms_px, 100, 0, 10), [255, 0, 0, 255], "start stop must stay red");
-    assert!(pixel_at(&ms_px, 100, 99, 10)[2] > 200, "final endpoint stop (1.0) must preserve blue even when >MAX_STOPS");
+    assert!(
+        pixel_at(&ms_px, 100, 99, 10)[2] > 200,
+        "final endpoint stop (1.0) must preserve blue even when >MAX_STOPS"
+    );
 
     // 5. AOT Lottie JS Expressions:
     // 5a. `time * 360` rotation expression (`r.x`) rotates an off-center rect from right (+x) at t=0 to bottom (+y) at t=250ms.
@@ -3184,11 +5929,39 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
             ]
         }]
     }"##;
-    let er_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_rot_json, LottieOptions::default()).unwrap()).unwrap();
-    let er_t0 = rasterize_rgba(&er_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let er_t250 = rasterize_rgba(&er_asset, 100, 100, RenderOptions { time_ms: Some(250), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&er_t0, 100, 80, 50), [255, 0, 0, 255], "t=0 at 0 deg must be at (80,50)");
-    assert_eq!(pixel_at(&er_t250, 100, 50, 80), [255, 0, 0, 255], "t=250ms at 90 deg must rotate to (50,80)");
+    let er_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_rot_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let er_t0 = rasterize_rgba(
+        &er_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let er_t250 = rasterize_rgba(
+        &er_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(250),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&er_t0, 100, 80, 50),
+        [255, 0, 0, 255],
+        "t=0 at 0 deg must be at (80,50)"
+    );
+    assert_eq!(
+        pixel_at(&er_t250, 100, 50, 80),
+        [255, 0, 0, 255],
+        "t=250ms at 90 deg must rotate to (50,80)"
+    );
 
     // 5b. `loopOut("pingpong")` bounces position 20 -> 80 -> 20 across 0..2s.
     let expr_loop_json = r##"{
@@ -3222,12 +5995,51 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         .unwrap(),
     )
     .unwrap();
-    let el_t1000 = rasterize_rgba(&el_asset, 100, 40, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    let el_t1500 = rasterize_rgba(&el_asset, 100, 40, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
-    let el_t2000 = rasterize_rgba(&el_asset, 100, 40, RenderOptions { time_ms: Some(2000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&el_t1000, 100, 80, 20), [0, 255, 0, 255], "pingpong reaches x=80 at t=1s");
-    assert_eq!(pixel_at(&el_t1500, 100, 50, 20), [0, 255, 0, 255], "pingpong bounces back through x=50 at t=1.5s");
-    assert_eq!(pixel_at(&el_t2000, 100, 20, 20), [0, 255, 0, 255], "pingpong returns to x=20 at t=2s");
+    let el_t1000 = rasterize_rgba(
+        &el_asset,
+        100,
+        40,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let el_t1500 = rasterize_rgba(
+        &el_asset,
+        100,
+        40,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let el_t2000 = rasterize_rgba(
+        &el_asset,
+        100,
+        40,
+        RenderOptions {
+            time_ms: Some(2000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&el_t1000, 100, 80, 20),
+        [0, 255, 0, 255],
+        "pingpong reaches x=80 at t=1s"
+    );
+    assert_eq!(
+        pixel_at(&el_t1500, 100, 50, 20),
+        [0, 255, 0, 255],
+        "pingpong bounces back through x=50 at t=1.5s"
+    );
+    assert_eq!(
+        pixel_at(&el_t2000, 100, 20, 20),
+        [0, 255, 0, 255],
+        "pingpong returns to x=20 at t=2s"
+    );
 
     // 5c. `wiggle(2, 20)` produces deterministic motion away from rest position [50, 50].
     let expr_wiggle_json = r##"{
@@ -3245,10 +6057,31 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
     }"##;
     let wig_b1 = compile_lottie_to_bytes(expr_wiggle_json, LottieOptions::default()).unwrap();
     let wig_b2 = compile_lottie_to_bytes(expr_wiggle_json, LottieOptions::default()).unwrap();
-    assert_eq!(wig_b1, wig_b2, "AOT wiggle() must be bit-identical deterministic across compilations");
+    assert_eq!(
+        wig_b1, wig_b2,
+        "AOT wiggle() must be bit-identical deterministic across compilations"
+    );
     let wig_asset = CompiledAsset::decode(&wig_b1).unwrap();
-    let wig_t0 = rasterize_rgba(&wig_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let wig_t500 = rasterize_rgba(&wig_asset, 100, 100, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let wig_t0 = rasterize_rgba(
+        &wig_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let wig_t500 = rasterize_rgba(
+        &wig_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_ne!(wig_t0, wig_t500, "wiggle(2, 20) must animate position over time");
 
     // 5d. Bodymovin `$bm_rt = mul(value, 2);` + cross-layer `thisComp.layer("Ctrl").effect("Slider")("Slider")`.
@@ -3290,11 +6123,33 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         .unwrap(),
     )
     .unwrap();
-    let bc_t0 = rasterize_rgba(&bc_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let bc_t1 = rasterize_rgba(&bc_asset, 100, 100, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let bc_t0 = rasterize_rgba(
+        &bc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let bc_t1 = rasterize_rgba(
+        &bc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&bc_t0, 100, 50, 50)[3], 0, "Ctrl slider=0 at t=0 hides Box");
     // Scale doubled 20x20 -> 40x40 centered at (50,50) => covers [30..70, 30..70].
-    assert_eq!(pixel_at(&bc_t1, 100, 68, 50), [255, 0, 0, 255], "$bm_rt=mul(value,2) scales box to x=68 and slider=100 makes it opaque");
+    assert_eq!(
+        pixel_at(&bc_t1, 100, 68, 50),
+        [255, 0, 0, 255],
+        "$bm_rt=mul(value,2) scales box to x=68 and slider=100 makes it opaque"
+    );
 
     // 5e. Infinite loop in expression hits Boa RuntimeLimits and returns CompileError cleanly without hanging.
     let expr_inf_json = r##"{
@@ -3375,12 +6230,29 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         .unwrap(),
     )
     .unwrap();
-    let rev_px = rasterize_rgba(&rev_asset, 200, 100, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let rev_px = rasterize_rgba(
+        &rev_asset,
+        200,
+        100,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Precomp width is 80 -> cx = 40 (NOT root 200/2 = 100).
-    assert_eq!(pixel_at(&rev_px, 200, 40, 20), [0, 255, 0, 255], "precomp thisComp.width/2 must use precomp width 80 -> x=40");
+    assert_eq!(
+        pixel_at(&rev_px, 200, 40, 20),
+        [0, 255, 0, 255],
+        "precomp thisComp.width/2 must use precomp width 80 -> x=40"
+    );
     assert_eq!(pixel_at(&rev_px, 200, 100, 20)[3], 0, "precomp must not use root width 200");
     // Src rotation = 15 * 3 = 45, and `leaked` must be undefined in Dst -> isolated = 1 -> Dst at (45, 70).
-    assert_eq!(pixel_at(&rev_px, 200, 45, 70), [255, 0, 0, 255], "Dst must see Src baked rotation 45 and not leaked var");
+    assert_eq!(
+        pixel_at(&rev_px, 200, 45, 70),
+        [255, 0, 0, 255],
+        "Dst must see Src baked rotation 45 and not leaked var"
+    );
 
     // 5g. `seedRandom(42, false)` varies per frame; `seedRandom(42, true)` stays constant;
     // multi-axis cubic easing in `valueAtTime(time)` preserves independent Y easing.
@@ -3427,8 +6299,26 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         .unwrap(),
     )
     .unwrap();
-    let ra_t0 = rasterize_rgba(&ra_asset, 120, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let ra_t500 = rasterize_rgba(&ra_asset, 120, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let ra_t0 = rasterize_rgba(
+        &ra_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ra_t500 = rasterize_rgba(
+        &ra_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Layer 1 (red row y=10) must differ between t=0 and t=500ms because timeless=false.
     assert_ne!(
         &ra_t0[10 * 120 * 4..11 * 120 * 4],
@@ -3436,8 +6326,16 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
         "seedRandom(42, false) must vary across frames"
     );
     // Layer 2 (blue) at midpoint t=500ms: X eases linearly to ~60, Y eases cubically to ~22.5 (NOT ~60).
-    assert_eq!(pixel_at(&ra_t500, 120, 60, 22), [0, 0, 255, 255], "independent Y cubic easing must place blue box near (60, 22)");
-    assert_eq!(pixel_at(&ra_t500, 120, 60, 60)[3], 0, "blue box must not fall on linear diagonal (60, 60)");
+    assert_eq!(
+        pixel_at(&ra_t500, 120, 60, 22),
+        [0, 0, 255, 255],
+        "independent Y cubic easing must place blue box near (60, 22)"
+    );
+    assert_eq!(
+        pixel_at(&ra_t500, 120, 60, 60)[3],
+        0,
+        "blue box must not fall on linear diagonal (60, 60)"
+    );
 
     // 5h. Multi-hop cross-layer chain (`A -> B -> C` declared in reverse order A, B, C) AND per-frame
     // `var` isolation (`var n = (typeof n === 'undefined' ? 0 : n) + 1; n;` stays constant `1`).
@@ -3478,10 +6376,36 @@ fn lottie_round21_unified_pipeline_and_aot_expressions() {
     )
     .unwrap();
     // C = 20 * 2 = 40; B = C + 30 = 70; A = B * n = 70 * 1 = 70 at ALL frames (n never increments across frames).
-    let cv_t0 = rasterize_rgba(&cv_asset, 120, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let cv_t500 = rasterize_rgba(&cv_asset, 120, 60, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&cv_t0, 120, 70, 30), [255, 0, 0, 255], "3-hop chain A->B->C must resolve to x=70 at t=0");
-    assert_eq!(pixel_at(&cv_t500, 120, 70, 30), [255, 0, 0, 255], "per-frame var isolation keeps n=1 and x=70 at t=500ms");
+    let cv_t0 = rasterize_rgba(
+        &cv_asset,
+        120,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let cv_t500 = rasterize_rgba(
+        &cv_asset,
+        120,
+        60,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&cv_t0, 120, 70, 30),
+        [255, 0, 0, 255],
+        "3-hop chain A->B->C must resolve to x=70 at t=0"
+    );
+    assert_eq!(
+        pixel_at(&cv_t500, 120, 70, 30),
+        [255, 0, 0, 255],
+        "per-frame var isolation keeps n=1 and x=70 at t=500ms"
+    );
 }
 
 #[test]
@@ -3520,11 +6444,41 @@ fn lottie_round22_full_review_p1_p2_regressions() {
         .unwrap(),
     )
     .unwrap();
-    let cv_t33 = rasterize_rgba(&cv_asset, 60, 40, RenderOptions { time_ms: Some(33), ..Default::default() }).unwrap();
-    let cv_t133 = rasterize_rgba(&cv_asset, 60, 40, RenderOptions { time_ms: Some(133), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&cv_t33, 60, 15, 20), [255, 1, 0, 255], "legacy [255, 1, 0] must render #FF0100, not #FFFF00");
-    assert_eq!(pixel_at(&cv_t33, 60, 45, 20), [0, 255, 0, 255], "forward visibility ip=1 at 30fps must be visible at round(33.33ms)=33ms");
-    assert_eq!(pixel_at(&cv_t133, 60, 45, 20)[3], 0, "forward visibility op=4 at 30fps must be hidden at round(133.33ms)=133ms");
+    let cv_t33 = rasterize_rgba(
+        &cv_asset,
+        60,
+        40,
+        RenderOptions {
+            time_ms: Some(33),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let cv_t133 = rasterize_rgba(
+        &cv_asset,
+        60,
+        40,
+        RenderOptions {
+            time_ms: Some(133),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&cv_t33, 60, 15, 20),
+        [255, 1, 0, 255],
+        "legacy [255, 1, 0] must render #FF0100, not #FFFF00"
+    );
+    assert_eq!(
+        pixel_at(&cv_t33, 60, 45, 20),
+        [0, 255, 0, 255],
+        "forward visibility ip=1 at 30fps must be visible at round(33.33ms)=33ms"
+    );
+    assert_eq!(
+        pixel_at(&cv_t133, 60, 45, 20)[3],
+        0,
+        "forward visibility op=4 at 30fps must be hidden at round(133.33ms)=133ms"
+    );
 
     // 3. Intra-layer dependency: `o` reads `thisLayer.rotation.value` baked from `r` expression `45`.
     // 4. Separated position `p: { s: true, x, y }` read by `thisLayer.position.value[0]`.
@@ -3589,14 +6543,37 @@ fn lottie_round22_full_review_p1_p2_regressions() {
         .unwrap(),
     )
     .unwrap();
-    let iss_mid = rasterize_rgba(&iss_asset, 160, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let iss_mid = rasterize_rgba(
+        &iss_asset,
+        160,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let intra_a = pixel_at(&iss_mid, 160, 20, 20)[3];
-    assert!((intra_a as i32 - 115).abs() <= 4, "same-layer o reading baked r=45 must produce ~45% alpha (115), got {intra_a}");
+    assert!(
+        (intra_a as i32 - 115).abs() <= 4,
+        "same-layer o reading baked r=45 must produce ~45% alpha (115), got {intra_a}"
+    );
     let split_a = pixel_at(&iss_mid, 160, 120, 20)[3];
-    assert!((split_a as i32 - 153).abs() <= 4, "separated position x=120 -> o=60% alpha (~153), got {split_a}");
+    assert!(
+        (split_a as i32 - 153).abs() <= 4,
+        "separated position x=120 -> o=60% alpha (~153), got {split_a}"
+    );
     // Spatial Bezier P0=(10,20), C1=(10,120), C2=(90,120), P1=(90,20): midpoint at t=0.5 is (50, 95), NOT straight line (50, 20).
-    assert_eq!(pixel_at(&iss_mid, 160, 50, 95), [0, 0, 255, 255], "spatial Bezier curve midpoint must pass through (50, 95)");
-    assert_eq!(pixel_at(&iss_mid, 160, 50, 20)[3], 0, "spatial Bezier curve must not fall on straight chord (50, 20)");
+    assert_eq!(
+        pixel_at(&iss_mid, 160, 50, 95),
+        [0, 0, 255, 255],
+        "spatial Bezier curve midpoint must pass through (50, 95)"
+    );
+    assert_eq!(
+        pixel_at(&iss_mid, 160, 50, 20)[3],
+        0,
+        "spatial Bezier curve must not fall on straight chord (50, 20)"
+    );
 
     // 6. Whitespace before `(` in `thisComp.layer (2)` + cross-layer `numKeys`/`key()` preserving original unsimplified keyframes
     //    + `/* $bm_rt */ 75` comment + static single-element `[10]` scalar arithmetic.
@@ -3656,14 +6633,30 @@ fn lottie_round22_full_review_p1_p2_regressions() {
         .unwrap(),
     )
     .unwrap();
-    let ee_mid = rasterize_rgba(&ee_asset, 160, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let ee_mid = rasterize_rgba(
+        &ee_asset,
+        160,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Reader: r.numKeys == 3, r.key(2).value == 45 -> x = 3 * 10 + 45 = 75; opacity = 80% (~204).
     let reader_px = pixel_at(&ee_mid, 160, 75, 20);
     assert_eq!(reader_px[0], 255, "Reader must land at x=75 from numKeys=3 and key(2)=45");
-    assert!((reader_px[3] as i32 - 204).abs() <= 4, "/* $bm_rt */ 80 must evaluate to 80% alpha (~204), got {}", reader_px[3]);
+    assert!(
+        (reader_px[3] as i32 - 204).abs() <= 4,
+        "/* $bm_rt */ 80 must evaluate to 80% alpha (~204), got {}",
+        reader_px[3]
+    );
     // ScalarArr: static [40] + 20 = 60% alpha (~153), not "4020" -> 100% (255).
     let scalar_a = pixel_at(&ee_mid, 160, 100, 80)[3];
-    assert!((scalar_a as i32 - 153).abs() <= 4, "static single-element [40] + 20 must yield 60% alpha (~153), got {scalar_a}");
+    assert!(
+        (scalar_a as i32 - 153).abs() <= 4,
+        "static single-element [40] + 20 must yield 60% alpha (~153), got {scalar_a}"
+    );
 
     // 7. Separated position `key()` / `nearestKey()` / `numKeys` merges X and Y keyframe timestamps
     //    (static X + animated Y with 2 keyframes at t=1s, t=2s -> key(2).time == 2, nearestKey(1.9).time == 2).
@@ -3707,9 +6700,22 @@ fn lottie_round22_full_review_p1_p2_regressions() {
         .unwrap(),
     )
     .unwrap();
-    let sk_px = rasterize_rgba(&sk_asset, 120, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let sk_px = rasterize_rgba(
+        &sk_asset,
+        120,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // key(2).time = 2.0, nearestKey(1.9).value[1] = 40 -> x = 2 * 20 + 40 = 80.
-    assert_eq!(pixel_at(&sk_px, 120, 80, 30), [255, 0, 0, 255], "separated position key(2).time & nearestKey(1.9) must use merged Y keyframe times");
+    assert_eq!(
+        pixel_at(&sk_px, 120, 80, 30),
+        [255, 0, 0, 255],
+        "separated position key(2).time & nearestKey(1.9) must use merged Y keyframe times"
+    );
 }
 
 #[test]
@@ -3729,12 +6735,36 @@ fn lottie_round23_full_review_p1_p2_regressions() {
         ]
     }"##;
     let pc_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(precomp_clip_json, LottieOptions { loops: false, ..Default::default() }).unwrap(),
+        &compile_lottie_to_bytes(
+            precomp_clip_json,
+            LottieOptions {
+                loops: false,
+                ..Default::default()
+            },
+        )
+        .unwrap(),
     )
     .unwrap();
-    let pc_px = rasterize_rgba(&pc_asset, 60, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&pc_px, 60, 10, 10), [255, 0, 0, 255], "inside precomp 20x20 bounds must be red");
-    assert_eq!(pixel_at(&pc_px, 60, 30, 10)[3], 0, "outside precomp 20x20 bounds must be clipped");
+    let pc_px = rasterize_rgba(
+        &pc_asset,
+        60,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&pc_px, 60, 10, 10),
+        [255, 0, 0, 255],
+        "inside precomp 20x20 bounds must be red"
+    );
+    assert_eq!(
+        pixel_at(&pc_px, 60, 30, 10)[3],
+        0,
+        "outside precomp 20x20 bounds must be clipped"
+    );
 
     // 2. Outer Trim Paths trims stroke inside preceding subgroup `gr` even when outer group has no paint.
     let sub_trim_json = r##"{
@@ -3755,11 +6785,31 @@ fn lottie_round23_full_review_p1_p2_regressions() {
         }]
     }"##;
     let st_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(sub_trim_json, LottieOptions { loops: false, ..Default::default() }).unwrap(),
+        &compile_lottie_to_bytes(
+            sub_trim_json,
+            LottieOptions {
+                loops: false,
+                ..Default::default()
+            },
+        )
+        .unwrap(),
     )
     .unwrap();
-    let st_px = rasterize_rgba(&st_asset, 60, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&st_px, 60, 30, 10)[3], 0, "outer 0% Trim Paths must hide inner subgroup stroke");
+    let st_px = rasterize_rgba(
+        &st_asset,
+        60,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&st_px, 60, 30, 10)[3],
+        0,
+        "outer 0% Trim Paths must hide inner subgroup stroke"
+    );
 
     // 3. Compound fill exceeding MAX_CMDS returns Err(PayloadTooLarge) instead of dropping holes.
     let verts_each = MAX_CMDS / 2 + 4;
@@ -3784,7 +6834,10 @@ fn lottie_round23_full_review_p1_p2_regressions() {
         make_poly(20.0),
     );
     let ov_err = compile_lottie_to_bytes(&overflow_fill_json, LottieOptions::default());
-    assert!(matches!(ov_err, Err(CompileError::PayloadTooLarge)), "overflowing compound fill must return PayloadTooLarge, got {ov_err:?}");
+    assert!(
+        matches!(ov_err, Err(CompileError::PayloadTooLarge)),
+        "overflowing compound fill must return PayloadTooLarge, got {ov_err:?}"
+    );
 
     // 4. Polystar `sr` with non-zero `os`/`is` emits curved CubicTo commands and renders rounded star.
     let rounded_star_json = r##"{
@@ -3798,7 +6851,14 @@ fn lottie_round23_full_review_p1_p2_regressions() {
         }]
     }"##;
     let rs_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(rounded_star_json, LottieOptions { loops: false, ..Default::default() }).unwrap(),
+        &compile_lottie_to_bytes(
+            rounded_star_json,
+            LottieOptions {
+                loops: false,
+                ..Default::default()
+            },
+        )
+        .unwrap(),
     )
     .unwrap();
     let has_cubic = match &rs_asset.payload {
@@ -3857,21 +6917,69 @@ fn lottie_round23_full_review_p1_p2_regressions() {
         ]
     }"##;
     let ef_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(expr_fixes_json, LottieOptions { loops: false, ..Default::default() }).unwrap(),
+        &compile_lottie_to_bytes(
+            expr_fixes_json,
+            LottieOptions {
+                loops: false,
+                ..Default::default()
+            },
+        )
+        .unwrap(),
     )
     .unwrap();
-    let ef_f0 = rasterize_rgba(&ef_asset, 160, 80, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let ef_f119 = rasterize_rgba(&ef_asset, 160, 80, RenderOptions { time_secs: Some(119.0 / 30.0), ..Default::default() }).unwrap();
-    let ef_f120 = rasterize_rgba(&ef_asset, 160, 80, RenderOptions { time_secs: Some(120.0 / 30.0), ..Default::default() }).unwrap();
+    let ef_f0 = rasterize_rgba(
+        &ef_asset,
+        160,
+        80,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ef_f119 = rasterize_rgba(
+        &ef_asset,
+        160,
+        80,
+        RenderOptions {
+            time_secs: Some(119.0 / 30.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ef_f120 = rasterize_rgba(
+        &ef_asset,
+        160,
+        80,
+        RenderOptions {
+            time_secs: Some(120.0 / 30.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Layer 1 (x=10..30): A=40, B=80 -> 80% alpha (~204) at non-overlapping (15, 40).
     let l1_a = pixel_at(&ef_f0, 160, 15, 40)[3];
-    assert!((l1_a as i32 - 204).abs() <= 4, "intra-layer ef chain A->B must yield 80% alpha (~204), got {l1_a}");
+    assert!(
+        (l1_a as i32 - 204).abs() <= 4,
+        "intra-layer ef chain A->B must yield 80% alpha (~204), got {l1_a}"
+    );
     // Layer 2 (x=20..40): x baked at 10*3=30, key(1).value[0] raw=10 -> 10*3 + timeToFrames(0.05, 30, true)=2*10 = 50% alpha (~128) at non-overlapping (35, 40).
     let l2_a = pixel_at(&ef_f0, 160, 35, 40)[3];
-    assert!((l2_a as i32 - 128).abs() <= 4, "split key(1) raw=10 + timeToFrames(isDuration=true)=2 -> 50% alpha (~128), got {l2_a}");
+    assert!(
+        (l2_a as i32 - 128).abs() <= 4,
+        "split key(1) raw=10 + timeToFrames(isDuration=true)=2 -> 50% alpha (~128), got {l2_a}"
+    );
     // Layer 3: long 480f comp with hold keyframe at t=0..120 must stay 0 at frame 119 and jump to 255 at frame 120.
-    assert_eq!(pixel_at(&ef_f119, 160, 120, 40)[3], 0, "hold keyframe under expression must stay 0 at frame 119");
-    assert_eq!(pixel_at(&ef_f120, 160, 120, 40)[3], 255, "hold keyframe under expression must jump to 255 at frame 120");
+    assert_eq!(
+        pixel_at(&ef_f119, 160, 120, 40)[3],
+        0,
+        "hold keyframe under expression must stay 0 at frame 119"
+    );
+    assert_eq!(
+        pixel_at(&ef_f120, 160, 120, 40)[3],
+        255,
+        "hold keyframe under expression must jump to 255 at frame 120"
+    );
 
     // 6. Animated polystar `os: 0 -> 80` keeps uniform CubicTo topology across keyframes + `timeToFrames(0.01, 30, true) == 1`.
     let anim_round_poly_json = r##"{
@@ -3888,13 +6996,44 @@ fn lottie_round23_full_review_p1_p2_regressions() {
         ]
     }"##;
     let arp_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(anim_round_poly_json, LottieOptions { loops: false, ..Default::default() }).unwrap(),
+        &compile_lottie_to_bytes(
+            anim_round_poly_json,
+            LottieOptions {
+                loops: false,
+                ..Default::default()
+            },
+        )
+        .unwrap(),
     )
     .unwrap();
-    let arp_t0 = rasterize_rgba(&arp_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let arp_t1000 = rasterize_rgba(&arp_asset, 100, 100, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert!((pixel_at(&arp_t0, 100, 50, 50)[3] as i32 - 128).abs() <= 4, "timeToFrames(0.01, 30, true) must round away from zero to 1 -> 50% alpha (~128)");
-    assert_ne!(arp_t0, arp_t1000, "animated polystar roundness os 0->80 must produce distinct morph frames");
+    let arp_t0 = rasterize_rgba(
+        &arp_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let arp_t1000 = rasterize_rgba(
+        &arp_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        (pixel_at(&arp_t0, 100, 50, 50)[3] as i32 - 128).abs() <= 4,
+        "timeToFrames(0.01, 30, true) must round away from zero to 1 -> 50% alpha (~128)"
+    );
+    assert_ne!(
+        arp_t0, arp_t1000,
+        "animated polystar roundness os 0->80 must produce distinct morph frames"
+    );
 }
 
 #[test]
@@ -3957,18 +7096,35 @@ fn lottie_round24_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let ed_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(expr_deps, LottieOptions::default()).unwrap(),
+    let ed_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_deps, LottieOptions::default()).unwrap())
+            .unwrap();
+    let ed_px = rasterize_rgba(
+        &ed_asset,
+        200,
+        50,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let ed_px = rasterize_rgba(&ed_asset, 200, 50, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     let a1 = pixel_at(&ed_px, 200, 20, 25)[3];
     let a2 = pixel_at(&ed_px, 200, 70, 25)[3];
     let a3 = pixel_at(&ed_px, 200, 120, 25)[3];
     let a5 = pixel_at(&ed_px, 200, 170, 25)[3];
-    assert!((a1 as i32 - 153).abs() <= 4, "effect reading same-layer rotation expr -> 60% (~153), got {a1}");
-    assert!((a2 as i32 - 204).abs() <= 4, "effect A forward-reading effect B -> 80% (~204), got {a2}");
-    assert!((a3 as i32 - 191).abs() <= 4, "escaped quote layer('Bob\\'s') -> 75% (~191), got {a3}");
+    assert!(
+        (a1 as i32 - 153).abs() <= 4,
+        "effect reading same-layer rotation expr -> 60% (~153), got {a1}"
+    );
+    assert!(
+        (a2 as i32 - 204).abs() <= 4,
+        "effect A forward-reading effect B -> 80% (~204), got {a2}"
+    );
+    assert!(
+        (a3 as i32 - 191).abs() <= 4,
+        "escaped quote layer('Bob\\'s') -> 75% (~191), got {a3}"
+    );
     assert!((a5 as i32 - 102).abs() <= 4, "clamp(40, 80, 20) -> 40% (~102), got {a5}");
 
     // 3. Layer own `masksProperties` (Add mask clips right half).
@@ -3989,13 +7145,29 @@ fn lottie_round24_full_review_p1_p2_regressions() {
             }]
         }]
     }"##;
-    let lm_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(layer_mask_json, LottieOptions::default()).unwrap(),
+    let lm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(layer_mask_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let lm_px = rasterize_rgba(
+        &lm_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let lm_px = rasterize_rgba(&lm_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&lm_px, 100, 25, 50), [255, 0, 0, 255], "left half inside Add layer mask must be red");
-    assert_eq!(pixel_at(&lm_px, 100, 75, 50)[3], 0, "right half outside Add layer mask must be transparent");
+    assert_eq!(
+        pixel_at(&lm_px, 100, 25, 50),
+        [255, 0, 0, 255],
+        "left half inside Add layer mask must be red"
+    );
+    assert_eq!(
+        pixel_at(&lm_px, 100, 75, 50)[3],
+        0,
+        "right half outside Add layer mask must be transparent"
+    );
 
     // 4. Precomp time remapping `tm` (static freeze at 0s keeps [0,15) sub-layer visible at frame 24).
     let tm_json = r##"{
@@ -4013,12 +7185,23 @@ fn lottie_round24_full_review_p1_p2_regressions() {
             "tm": {"a": 0, "k": 0}
         }]
     }"##;
-    let tm_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(tm_json, LottieOptions::default()).unwrap(),
+    let tm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_json, LottieOptions::default()).unwrap()).unwrap();
+    let tm_f24 = rasterize_rgba(
+        &tm_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(800),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let tm_f24 = rasterize_rgba(&tm_asset, 100, 100, RenderOptions { time_ms: Some(800), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tm_f24, 100, 50, 50), [255, 0, 0, 255], "static tm=0 must keep sub-layer visible at frame 24 (800ms)");
+    assert_eq!(
+        pixel_at(&tm_f24, 100, 50, 50),
+        [255, 0, 0, 255],
+        "static tm=0 must keep sub-layer visible at frame 24 (800ms)"
+    );
 
     // 5. Same semi-transparent stroke over two overlapping shapes must render at 50% alpha (not 75%).
     let overlap_stroke = r##"{
@@ -4032,13 +7215,24 @@ fn lottie_round24_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let os_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(overlap_stroke, LottieOptions::default()).unwrap(),
+    let os_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(overlap_stroke, LottieOptions::default()).unwrap())
+            .unwrap();
+    let os_px = rasterize_rgba(
+        &os_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let os_px = rasterize_rgba(&os_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     let os_a = pixel_at(&os_px, 100, 50, 20)[3];
-    assert!((os_a as i32 - 128).abs() <= 4, "overlapping shapes under single 50% stroke must composite once (~128), got {os_a}");
+    assert!(
+        (os_a as i32 - 128).abs() <= 4,
+        "overlapping shapes under single 50% stroke must composite once (~128), got {os_a}"
+    );
 
     // 6. Animated subgroup + sibling geometry sharing even-odd fill cuts out center hole.
     let anim_eo = r##"{
@@ -4055,12 +7249,23 @@ fn lottie_round24_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let aeo_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(anim_eo, LottieOptions::default()).unwrap(),
+    let aeo_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(anim_eo, LottieOptions::default()).unwrap()).unwrap();
+    let aeo_px = rasterize_rgba(
+        &aeo_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let aeo_px = rasterize_rgba(&aeo_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&aeo_px, 100, 50, 50)[3], 0, "even-odd center hole with animated subgroup must be transparent");
+    assert_eq!(
+        pixel_at(&aeo_px, 100, 50, 50)[3],
+        0,
+        "even-odd center hole with animated subgroup must be transparent"
+    );
     assert_eq!(pixel_at(&aeo_px, 100, 15, 50), [255, 0, 0, 255], "outer border must remain red");
 
     // 7. Polygon non-integer `pt: 4.75` floors to 4-sided diamond (not 5-sided pentagon).
@@ -4074,14 +7279,26 @@ fn lottie_round24_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let pf_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(poly_frac, LottieOptions::default()).unwrap(),
+    let pf_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(poly_frac, LottieOptions::default()).unwrap())
+            .unwrap();
+    let pf_px = rasterize_rgba(
+        &pf_asset,
+        200,
+        200,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let pf_px = rasterize_rgba(&pf_asset, 200, 200, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     // For a 4-gon centered at (100,100) radius 80 with rot=-90deg, vertices are (100,20),(180,100),(100,180),(20,100):
     // point (100, 175) is inside the bottom vertex of a 4-gon, whereas for a 5-gon the bottom edge is at y = 100 + 80*cos(36deg) = 164.7 (< 175)!
-    assert_eq!(pixel_at(&pf_px, 200, 100, 175)[3], 255, "pt=4.75 must floor to 4-gon covering (100,175)");
+    assert_eq!(
+        pixel_at(&pf_px, 200, 100, 175)[3],
+        255,
+        "pt=4.75 must floor to 4-gon covering (100,175)"
+    );
 }
 
 #[test]
@@ -4108,14 +7325,39 @@ fn lottie_round25_full_review_p1_p2_regressions() {
             ]}
         }]
     }"##;
-    let tc_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(tm_clamp_json, LottieOptions::default()).unwrap(),
+    let tc_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_clamp_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let tc_f0 = rasterize_rgba(
+        &tc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let tc_f0 = rasterize_rgba(&tc_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let tc_f25 = rasterize_rgba(&tc_asset, 100, 100, RenderOptions { time_ms: Some(833), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tc_f0, 100, 50, 50)[3], 255, "tm before first keyframe must clamp at 0.5s (100% opacity)");
-    assert_eq!(pixel_at(&tc_f25, 100, 50, 50)[3], 255, "tm after last keyframe must clamp at 0.5s (100% opacity)");
+    let tc_f25 = rasterize_rgba(
+        &tc_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(833),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tc_f0, 100, 50, 50)[3],
+        255,
+        "tm before first keyframe must clamp at 0.5s (100% opacity)"
+    );
+    assert_eq!(
+        pixel_at(&tc_f25, 100, 50, 50)[3],
+        255,
+        "tm after last keyframe must clamp at 0.5s (100% opacity)"
+    );
 
     // 2. Partial trim path on dashed stroke preserves authored dasharray gaps.
     let dashed_trim_json = r##"{
@@ -4129,15 +7371,31 @@ fn lottie_round25_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let dt_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(dashed_trim_json, LottieOptions::default()).unwrap(),
+    let dt_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(dashed_trim_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let dt_px = rasterize_rgba(
+        &dt_asset,
+        100,
+        20,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let dt_px = rasterize_rgba(&dt_asset, 100, 20, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     assert_eq!(pixel_at(&dt_px, 100, 5, 10)[3], 255, "first dash [0,10] must be painted");
-    assert_eq!(pixel_at(&dt_px, 100, 15, 10)[3], 0, "first gap [10,20] must stay transparent under partial trim");
+    assert_eq!(
+        pixel_at(&dt_px, 100, 15, 10)[3],
+        0,
+        "first gap [10,20] must stay transparent under partial trim"
+    );
     assert_eq!(pixel_at(&dt_px, 100, 25, 10)[3], 255, "second dash [20,30] must be painted");
-    assert_eq!(pixel_at(&dt_px, 100, 70, 10)[3], 0, "trimmed tail [50,100] must stay transparent");
+    assert_eq!(
+        pixel_at(&dt_px, 100, 70, 10)[3],
+        0,
+        "trimmed tail [50,100] must stay transparent"
+    );
 
     // 3. Multiple `mode: "a"` layer masks where one has `inv: true` must union (A U ~A = full layer).
     let inv_add_masks = r##"{
@@ -4157,13 +7415,25 @@ fn lottie_round25_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let iam_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(inv_add_masks, LottieOptions::default()).unwrap(),
+    let iam_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(inv_add_masks, LottieOptions::default()).unwrap())
+            .unwrap();
+    let iam_px = rasterize_rgba(
+        &iam_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let iam_px = rasterize_rgba(&iam_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     assert_eq!(pixel_at(&iam_px, 100, 25, 50), [255, 0, 0, 255], "A U ~A left half must be red");
-    assert_eq!(pixel_at(&iam_px, 100, 75, 50), [255, 0, 0, 255], "A U ~A right half must be red");
+    assert_eq!(
+        pixel_at(&iam_px, 100, 75, 50),
+        [255, 0, 0, 255],
+        "A U ~A right half must be red"
+    );
 
     // 4. `tm` precomp with spatial bezier `to`/`ti` curved position & per-axis easing.
     let tm_spatial_json = r##"{
@@ -4190,13 +7460,25 @@ fn lottie_round25_full_review_p1_p2_regressions() {
             "tm": {"a": 0, "k": 0.5}
         }]
     }"##;
-    let ts_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(tm_spatial_json, LottieOptions::default()).unwrap(),
+    let ts_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_spatial_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let ts_px = rasterize_rgba(
+        &ts_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let ts_px = rasterize_rgba(&ts_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     // At t=0.5 along cubic (10,50)->(10,-30)->(90,-30)->(90,50): y = 50 + 0.75*(-80) = -10? Wait: P(0.5) = 0.125*50 + 0.375*(-30) + 0.375*(-30) + 0.125*50 = 12.5 - 22.5 = -10 -> check at y=50 is empty!
-    assert_eq!(pixel_at(&ts_px, 100, 50, 50)[3], 0, "curved spatial tangent under tm=0.5 must pull box off straight line y=50");
+    assert_eq!(
+        pixel_at(&ts_px, 100, 50, 50)[3],
+        0,
+        "curved spatial tangent under tm=0.5 must pull box off straight line y=50"
+    );
 
     // 5. Frozen precomp (`tm` static) preserves inactive parent layer's transform.
     let frozen_parent_json = r##"{
@@ -4227,8 +7509,21 @@ fn lottie_round25_full_review_p1_p2_regressions() {
         &compile_lottie_to_bytes(frozen_parent_json, LottieOptions::default()).unwrap(),
     )
     .unwrap();
-    let fp_px = rasterize_rgba(&fp_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&fp_px, 100, 80, 50), [255, 0, 0, 255], "frozen precomp child must inherit inactive parent x+60 -> x=80");
+    let fp_px = rasterize_rgba(
+        &fp_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&fp_px, 100, 80, 50),
+        [255, 0, 0, 255],
+        "frozen precomp child must inherit inactive parent x+60 -> x=80"
+    );
     assert_eq!(pixel_at(&fp_px, 100, 20, 50)[3], 0, "untranslated x=20 must be empty");
 
     // 6. 1-frame visible sub-layer inside a long 200-frame `tm` precomp is not skipped.
@@ -4251,15 +7546,40 @@ fn lottie_round25_full_review_p1_p2_regressions() {
             ]}
         }]
     }"##;
-    let ft_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(flash_tm_json, LottieOptions::default()).unwrap(),
+    let ft_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(flash_tm_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    // Frame 100.5 at 30fps = 3350ms
+    let ft_on = rasterize_rgba(
+        &ft_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(3350),
+            ..Default::default()
+        },
     )
     .unwrap();
-    // Frame 100.5 at 30fps = 3350ms
-    let ft_on = rasterize_rgba(&ft_asset, 100, 100, RenderOptions { time_ms: Some(3350), ..Default::default() }).unwrap();
-    let ft_off = rasterize_rgba(&ft_asset, 100, 100, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ft_on, 100, 50, 50), [255, 0, 0, 255], "1-frame sub-layer under 200-frame tm must appear at frame 100.5");
-    assert_eq!(pixel_at(&ft_off, 100, 50, 50)[3], 0, "1-frame sub-layer must be hidden outside [100,101)");
+    let ft_off = rasterize_rgba(
+        &ft_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ft_on, 100, 50, 50),
+        [255, 0, 0, 255],
+        "1-frame sub-layer under 200-frame tm must appear at frame 100.5"
+    );
+    assert_eq!(
+        pixel_at(&ft_off, 100, 50, 50)[3],
+        0,
+        "1-frame sub-layer must be hidden outside [100,101)"
+    );
 
     // 7. Expression `thisComp.layer(index + 1)` and dynamic `layer(idx)` topological evaluation.
     let rel_expr_json = r##"{
@@ -4288,17 +7608,31 @@ fn lottie_round25_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let re_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(rel_expr_json, LottieOptions::default()).unwrap(),
+    let re_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rel_expr_json, LottieOptions::default()).unwrap())
+            .unwrap();
+    let re_px = rasterize_rgba(
+        &re_asset,
+        100,
+        50,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let re_px = rasterize_rgba(&re_asset, 100, 50, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     let re_a2 = pixel_at(&re_px, 100, 75, 25)[3];
-    assert!((re_a2 as i32 - 204).abs() <= 4, "dynamic layer(k) reading baked layer 3 must get 80% (~204), got {re_a2}");
+    assert!(
+        (re_a2 as i32 - 204).abs() <= 4,
+        "dynamic layer(k) reading baked layer 3 must get 80% (~204), got {re_a2}"
+    );
     let re_a1 = pixel_at(&re_px, 100, 25, 25)[3];
     // Note: Layer 1 statically depends on Layer 2; Layer 2 has dynamic `layer(k)` so Layer 2 runs
     // in pass 2 (after Layer 3 bakes to 80). Verify Layer 1 -> Layer 2 -> Layer 3 chain!
-    assert!((re_a1 as i32 - 204).abs() <= 4, "layer(index + 1) reading layer 2 -> layer 3 must get 80% (~204), got {re_a1}");
+    assert!(
+        (re_a1 as i32 - 204).abs() <= 4,
+        "layer(index + 1) reading layer 2 -> layer 3 must get 80% (~204), got {re_a1}"
+    );
 }
 
 #[test]
@@ -4315,13 +7649,29 @@ fn lottie_round26_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sam_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(sub_add_mask, LottieOptions::default()).unwrap(),
+    let sam_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sub_add_mask, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sam_px = rasterize_rgba(
+        &sam_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let sam_px = rasterize_rgba(&sam_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sam_px, 100, 25, 50), [255, 0, 0, 255], "Subtract then Add left half must be red");
-    assert_eq!(pixel_at(&sam_px, 100, 75, 50), [255, 0, 0, 255], "Subtract then Add right half must be red");
+    assert_eq!(
+        pixel_at(&sam_px, 100, 25, 50),
+        [255, 0, 0, 255],
+        "Subtract then Add left half must be red"
+    );
+    assert_eq!(
+        pixel_at(&sam_px, 100, 75, 50),
+        [255, 0, 0, 255],
+        "Subtract then Add right half must be red"
+    );
 
     // 2. Multiple Trim Paths where first is zero-span (0..0) followed by 0..50 must render empty.
     let multi_tm = r##"{
@@ -4336,24 +7686,46 @@ fn lottie_round26_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let mtm_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(multi_tm, LottieOptions::default()).unwrap(),
+    let mtm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(multi_tm, LottieOptions::default()).unwrap()).unwrap();
+    let mtm_px = rasterize_rgba(
+        &mtm_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let mtm_px = rasterize_rgba(&mtm_asset, 120, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&mtm_px, 120, 30, 20)[3], 0, "zero-span trim followed by 0..50 trim must stay empty");
+    assert_eq!(
+        pixel_at(&mtm_px, 120, 30, 20)[3],
+        0,
+        "zero-span trim followed by 0..50 trim must stay empty"
+    );
 
     // 3. Low positive fr=0.0005 keeps consistent time scale between header and layer visibility.
     let low_fr = r##"{
         "w": 40, "h": 40, "fr": 0.0005, "ip": 0, "op": 2,
         "layers": [{"ty": 1, "sw": 40, "sh": 40, "sc": "#ff0000", "ip": 1, "op": 2}]
     }"##;
-    let lfr_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(low_fr, LottieOptions::default()).unwrap(),
+    let lfr_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(low_fr, LottieOptions::default()).unwrap()).unwrap();
+    let lfr_1500s = rasterize_rgba(
+        &lfr_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(1_500_000),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let lfr_1500s = rasterize_rgba(&lfr_asset, 40, 40, RenderOptions { time_ms: Some(1_500_000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&lfr_1500s, 40, 20, 20)[3], 0, "fr=0.0005 layer ip=1 (2000s) must be hidden at 1500s");
+    assert_eq!(
+        pixel_at(&lfr_1500s, 40, 20, 20)[3],
+        0,
+        "fr=0.0005 layer ip=1 (2000s) must be hidden at 1500s"
+    );
 
     // 4. `tm` preserves hold (`h: 1`) position keyframes AND continuous opacity ramps while visible,
     // plus spatial bezier arc-length parameterization on frozen `tm`.
@@ -4382,15 +7754,30 @@ fn lottie_round26_full_review_p1_p2_regressions() {
             ]}
         }]
     }"##;
-    let tho_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(tm_hold_and_op, LottieOptions::default()).unwrap(),
+    let tho_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_hold_and_op, LottieOptions::default()).unwrap())
+            .unwrap();
+    // Comp frame 1 = 62.5ms -> local frame 2: position holds at [20,20], opacity smoothly ramps to 50% (~128).
+    let tho_f1 = rasterize_rgba(
+        &tho_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(63),
+            ..Default::default()
+        },
     )
     .unwrap();
-    // Comp frame 1 = 62.5ms -> local frame 2: position holds at [20,20], opacity smoothly ramps to 50% (~128).
-    let tho_f1 = rasterize_rgba(&tho_asset, 120, 40, RenderOptions { time_ms: Some(63), ..Default::default() }).unwrap();
     let a_hold = pixel_at(&tho_f1, 120, 20, 20)[3];
-    assert!((a_hold as i32 - 128).abs() <= 16, "tm at comp frame 1 must hold pos=[20,20] with ~50% opacity (~128), got {a_hold}");
-    assert_eq!(pixel_at(&tho_f1, 120, 60, 20)[3], 0, "hold pos must not linearly interpolate to x=60");
+    assert!(
+        (a_hold as i32 - 128).abs() <= 16,
+        "tm at comp frame 1 must hold pos=[20,20] with ~50% opacity (~128), got {a_hold}"
+    );
+    assert_eq!(
+        pixel_at(&tho_f1, 120, 60, 20)[3],
+        0,
+        "hold pos must not linearly interpolate to x=60"
+    );
 
     let tm_spatial_arc = r##"{
         "w": 120, "h": 40, "fr": 20, "ip": 0, "op": 20,
@@ -4410,13 +7797,29 @@ fn lottie_round26_full_review_p1_p2_regressions() {
             "tm": {"a": 0, "k": 0.5}
         }]
     }"##;
-    let tsa_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(tm_spatial_arc, LottieOptions::default()).unwrap(),
+    let tsa_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_spatial_arc, LottieOptions::default()).unwrap())
+            .unwrap();
+    let tsa_px = rasterize_rgba(
+        &tsa_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let tsa_px = rasterize_rgba(&tsa_asset, 120, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tsa_px, 120, 60, 20)[3], 255, "frozen spatial bezier must use arc-length midpoint x=60");
-    assert_eq!(pixel_at(&tsa_px, 120, 97, 20)[3], 0, "frozen spatial bezier must not jump to naive cubic t=0.5 x=97.5");
+    assert_eq!(
+        pixel_at(&tsa_px, 120, 60, 20)[3],
+        255,
+        "frozen spatial bezier must use arc-length midpoint x=60"
+    );
+    assert_eq!(
+        pixel_at(&tsa_px, 120, 97, 20)[3],
+        0,
+        "frozen spatial bezier must not jump to naive cubic t=0.5 x=97.5"
+    );
 
     // 5. Expression: string-concat `layer('Tar'+'get')`, 3-hop dynamic `layer(n)`, and `position[0]` direct indexing.
     let expr_r26 = r##"{
@@ -4442,14 +7845,30 @@ fn lottie_round26_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e26_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(expr_r26, LottieOptions::default()).unwrap(),
+    let e26_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r26, LottieOptions::default()).unwrap()).unwrap();
+    let e26_px = rasterize_rgba(
+        &e26_asset,
+        150,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let e26_px = rasterize_rgba(&e26_asset, 150, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert!((pixel_at(&e26_px, 150, 125, 20)[3] as i32 - 204).abs() <= 4, "position[0] direct indexing -> 80% (~204)");
-    assert!((pixel_at(&e26_px, 150, 75, 20)[3] as i32 - 204).abs() <= 4, "layer('Tar'+'get') -> 80% (~204)");
-    assert!((pixel_at(&e26_px, 150, 25, 20)[3] as i32 - 204).abs() <= 4, "multi-hop dynamic layer(n) -> 80% (~204)");
+    assert!(
+        (pixel_at(&e26_px, 150, 125, 20)[3] as i32 - 204).abs() <= 4,
+        "position[0] direct indexing -> 80% (~204)"
+    );
+    assert!(
+        (pixel_at(&e26_px, 150, 75, 20)[3] as i32 - 204).abs() <= 4,
+        "layer('Tar'+'get') -> 80% (~204)"
+    );
+    assert!(
+        (pixel_at(&e26_px, 150, 25, 20)[3] as i32 - 204).abs() <= 4,
+        "multi-hop dynamic layer(n) -> 80% (~204)"
+    );
 }
 
 #[test]
@@ -4466,14 +7885,28 @@ fn lottie_round27_full_review_p1_p2_regressions() {
             }]
         }]
     }"##;
-    let io_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(inv_op50, LottieOptions::default()).unwrap(),
+    let io_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(inv_op50, LottieOptions::default()).unwrap()).unwrap();
+    let io_px = rasterize_rgba(
+        &io_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let io_px = rasterize_rgba(&io_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&io_px, 100, 25, 50)[3], 0, "inverted mask o=50 left half must be transparent");
+    assert_eq!(
+        pixel_at(&io_px, 100, 25, 50)[3],
+        0,
+        "inverted mask o=50 left half must be transparent"
+    );
     let io_r = pixel_at(&io_px, 100, 75, 50)[3];
-    assert!((io_r as i32 - 128).abs() <= 4, "inverted mask o=50 right half must be ~50% alpha (~128), got {io_r}");
+    assert!(
+        (io_r as i32 - 128).abs() <= 4,
+        "inverted mask o=50 right half must be ~50% alpha (~128), got {io_r}"
+    );
 
     // 2. Fill with zero-span Trim Path followed by full-span Trim Path must stay empty.
     let fill_zero_full_tm = r##"{
@@ -4488,12 +7921,24 @@ fn lottie_round27_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let fzf_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(fill_zero_full_tm, LottieOptions::default()).unwrap(),
+    let fzf_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(fill_zero_full_tm, LottieOptions::default()).unwrap())
+            .unwrap();
+    let fzf_px = rasterize_rgba(
+        &fzf_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let fzf_px = rasterize_rgba(&fzf_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&fzf_px, 100, 50, 50)[3], 0, "fill with 0..0 then 0..100 trim must be transparent");
+    assert_eq!(
+        pixel_at(&fzf_px, 100, 50, 50)[3],
+        0,
+        "fill with 0..0 then 0..100 trim must be transparent"
+    );
 
     // 3. Non-zero winding fill with animated opposite-winding subgroup cuts center hole.
     let nz_sub_hole = r##"{
@@ -4510,12 +7955,24 @@ fn lottie_round27_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let nzh_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(nz_sub_hole, LottieOptions::default()).unwrap(),
+    let nzh_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(nz_sub_hole, LottieOptions::default()).unwrap())
+            .unwrap();
+    let nzh_px = rasterize_rgba(
+        &nzh_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let nzh_px = rasterize_rgba(&nzh_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&nzh_px, 100, 50, 50)[3], 0, "non-zero animated subgroup opposite winding must cut center hole");
+    assert_eq!(
+        pixel_at(&nzh_px, 100, 50, 50)[3],
+        0,
+        "non-zero animated subgroup opposite winding must cut center hole"
+    );
     assert_eq!(pixel_at(&nzh_px, 100, 15, 50), [255, 0, 0, 255], "outer border must remain red");
 
     // 4. Auto-orient `ao: 1` rotates 40x10 bar moving along +Y by 90deg.
@@ -4530,13 +7987,28 @@ fn lottie_round27_full_review_p1_p2_regressions() {
             }
         }]
     }"##;
-    let ao_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(ao_json, LottieOptions::default()).unwrap(),
+    let ao_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(ao_json, LottieOptions::default()).unwrap()).unwrap();
+    let ao_mid = rasterize_rgba(
+        &ao_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let ao_mid = rasterize_rgba(&ao_asset, 100, 100, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ao_mid, 100, 50, 35)[3], 255, "ao:1 +Y bar must cover (50,35) vertically");
-    assert_eq!(pixel_at(&ao_mid, 100, 35, 50)[3], 0, "ao:1 +Y bar must not cover (35,50) horizontally");
+    assert_eq!(
+        pixel_at(&ao_mid, 100, 50, 35)[3],
+        255,
+        "ao:1 +Y bar must cover (50,35) vertically"
+    );
+    assert_eq!(
+        pixel_at(&ao_mid, 100, 35, 50)[3],
+        0,
+        "ao:1 +Y bar must not cover (35,50) horizontally"
+    );
 
     // 5. Reverse `tm` crossing `op` shows layer promptly at comp frame 321 (local frame 159),
     // and partial-visibility `tm` preserves opacity hold keyframe `h: 1`.
@@ -4552,13 +8024,25 @@ fn lottie_round27_full_review_p1_p2_regressions() {
             ]}
         }]
     }"##;
-    let rto_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(rev_tm_op, LottieOptions::default()).unwrap(),
+    let rto_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rev_tm_op, LottieOptions::default()).unwrap())
+            .unwrap();
+    // Frame 321 at 16fps = 20062.5ms -> 20063ms
+    let rto_f321 = rasterize_rgba(
+        &rto_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(20063),
+            ..Default::default()
+        },
     )
     .unwrap();
-    // Frame 321 at 16fps = 20062.5ms -> 20063ms
-    let rto_f321 = rasterize_rgba(&rto_asset, 40, 40, RenderOptions { time_ms: Some(20063), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&rto_f321, 40, 20, 20), [255, 0, 0, 255], "reverse tm must show sub-layer at comp frame 321 (local 159)");
+    assert_eq!(
+        pixel_at(&rto_f321, 40, 20, 20),
+        [255, 0, 0, 255],
+        "reverse tm must show sub-layer at comp frame 321 (local 159)"
+    );
 
     // 6. Expressions: split position `[0]`, cross-layer `layer('B').position[0]` no false intra-layer cycle,
     // and solid layer `thisLayer.width/height` reading `sw`/`sh`.
@@ -4589,15 +8073,29 @@ fn lottie_round27_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e27_asset = CompiledAsset::decode(
-        &compile_lottie_to_bytes(expr_r27, LottieOptions::default()).unwrap(),
+    let e27_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r27, LottieOptions::default()).unwrap()).unwrap();
+    let e27_px = rasterize_rgba(
+        &e27_asset,
+        200,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let e27_px = rasterize_rgba(&e27_asset, 200, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
     let a_red = pixel_at(&e27_px, 200, 80, 30);
-    assert!(a_red[0] > 200 && (a_red[3] as i32 - 204).abs() <= 4, "split position[0] + no false cycle must place A at x=80 with 80% alpha, got {a_red:?}");
+    assert!(
+        a_red[0] > 200 && (a_red[3] as i32 - 204).abs() <= 4,
+        "split position[0] + no false cycle must place A at x=80 with 80% alpha, got {a_red:?}"
+    );
     let a_blue = pixel_at(&e27_px, 200, 140, 30);
-    assert_eq!(a_blue, [0, 0, 255, 255], "solid layer width/height must read sw=40,sh=20 placing center at (140,30)");
+    assert_eq!(
+        a_blue,
+        [0, 0, 255, 255],
+        "solid layer width/height must read sw=40,sh=20 placing center at (140,30)"
+    );
 }
 
 #[test]
@@ -4620,10 +8118,29 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let pao_asset = CompiledAsset::decode(&compile_lottie_to_bytes(parent_ao, LottieOptions::default()).unwrap()).unwrap();
-    let pao_mid = rasterize_rgba(&pao_asset, 120, 120, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&pao_mid, 120, 45, 85), [255, 0, 0, 255], "parent ao=1 must rotate child +30x to +30y around (50,50)");
-    assert_eq!(pixel_at(&pao_mid, 120, 85, 55)[3], 0, "child must not remain unrotated at (85,55)");
+    let pao_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(parent_ao, LottieOptions::default()).unwrap())
+            .unwrap();
+    let pao_mid = rasterize_rgba(
+        &pao_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&pao_mid, 120, 45, 85),
+        [255, 0, 0, 255],
+        "parent ao=1 must rotate child +30x to +30y around (50,50)"
+    );
+    assert_eq!(
+        pixel_at(&pao_mid, 120, 85, 55)[3],
+        0,
+        "child must not remain unrotated at (85,55)"
+    );
 
     // 2. Inner trim 50% + outer trim 0% hides path.
     let nested_tm_zero = r##"{
@@ -4638,8 +8155,19 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             {"ty": "tm", "s": {"k": 0}, "e": {"k": 0}, "o": {"k": 0}, "m": 1}
         ]}]
     }"##;
-    let ntz_asset = CompiledAsset::decode(&compile_lottie_to_bytes(nested_tm_zero, LottieOptions::default()).unwrap()).unwrap();
-    let ntz_px = rasterize_rgba(&ntz_asset, 120, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let ntz_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(nested_tm_zero, LottieOptions::default()).unwrap())
+            .unwrap();
+    let ntz_px = rasterize_rgba(
+        &ntz_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert!(ntz_px.iter().all(|&b| b == 0), "outer 0% trim must override inner 50% trim");
 
     // 3. Outer m=2 trim across 2 sibling subgroups distributes cumulative length.
@@ -4659,10 +8187,29 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             {"ty": "tm", "s": {"k": 0}, "e": {"k": 50}, "o": {"k": 0}, "m": 2}
         ]}]
     }"##;
-    let csm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(cross_sub_m2, LottieOptions::default()).unwrap()).unwrap();
-    let csm_px = rasterize_rgba(&csm_asset, 120, 80, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&csm_px, 120, 90, 20), [255, 0, 0, 255], "first subgroup full 100px must render");
-    assert_eq!(pixel_at(&csm_px, 120, 30, 60)[3], 0, "second subgroup must be hidden at 50% m=2 trim");
+    let csm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(cross_sub_m2, LottieOptions::default()).unwrap())
+            .unwrap();
+    let csm_px = rasterize_rgba(
+        &csm_asset,
+        120,
+        80,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&csm_px, 120, 90, 20),
+        [255, 0, 0, 255],
+        "first subgroup full 100px must render"
+    );
+    assert_eq!(
+        pixel_at(&csm_px, 120, 30, 60)[3],
+        0,
+        "second subgroup must be hidden at 50% m=2 trim"
+    );
 
     // 4. Dynamic `tm` with `"h": 1` hold keyframe holds position at frame 11 (t=550ms).
     let tm_hold = r##"{
@@ -4676,9 +8223,23 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             "tm": {"a": 1, "k": [{"t": 0, "s": [1], "h": 1}, {"t": 12, "s": [2]}]}
         }]
     }"##;
-    let tmh_asset = CompiledAsset::decode(&compile_lottie_to_bytes(tm_hold, LottieOptions::default()).unwrap()).unwrap();
-    let tmh_11 = rasterize_rgba(&tmh_asset, 100, 40, RenderOptions { time_ms: Some(550), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tmh_11, 100, 25, 20), [255, 0, 0, 255], "tm hold must keep x=20 at frame 11");
+    let tmh_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_hold, LottieOptions::default()).unwrap()).unwrap();
+    let tmh_11 = rasterize_rgba(
+        &tmh_asset,
+        100,
+        40,
+        RenderOptions {
+            time_ms: Some(550),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tmh_11, 100, 25, 20),
+        [255, 0, 0, 255],
+        "tm hold must keep x=20 at frame 11"
+    );
     assert_eq!(pixel_at(&tmh_11, 100, 35, 20)[3], 0, "tm hold must not interpolate toward x=30");
 
     // 5. Dynamic `tm` with overshoot Bezier (`y=1.5`) hits short `[24, 26)` visibility window at frame 1 (50ms).
@@ -4696,9 +8257,23 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             ]}
         }]
     }"##;
-    let tmo_asset = CompiledAsset::decode(&compile_lottie_to_bytes(tm_over, LottieOptions::default()).unwrap()).unwrap();
-    let tmo_1 = rasterize_rgba(&tmo_asset, 40, 40, RenderOptions { time_ms: Some(50), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tmo_1, 40, 20, 20), [255, 0, 0, 255], "overshoot tm must show [24,26) layer at frame 1");
+    let tmo_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_over, LottieOptions::default()).unwrap()).unwrap();
+    let tmo_1 = rasterize_rgba(
+        &tmo_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(50),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tmo_1, 40, 20, 20),
+        [255, 0, 0, 255],
+        "overshoot tm must show [24,26) layer at frame 1"
+    );
 
     // 6. Dynamic `tm` propagates to nested precomp (`ty: 0`).
     let tm_nested = r##"{
@@ -4717,10 +8292,29 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             "tm": {"a": 1, "k": [{"t": 0, "s": [0]}, {"t": 96, "s": [2.4]}, {"t": 192, "s": [9.6]}]}
         }]
     }"##;
-    let tmn_asset = CompiledAsset::decode(&compile_lottie_to_bytes(tm_nested, LottieOptions::default()).unwrap()).unwrap();
-    let tmn_96 = rasterize_rgba(&tmn_asset, 200, 40, RenderOptions { time_ms: Some(4800), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tmn_96, 200, 52, 20), [0, 255, 0, 255], "nested precomp must track outer tm -> x=48 at frame 96");
-    assert_eq!(pixel_at(&tmn_96, 200, 100, 20)[3], 0, "nested precomp must not run un-remapped at x=96");
+    let tmn_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_nested, LottieOptions::default()).unwrap())
+            .unwrap();
+    let tmn_96 = rasterize_rgba(
+        &tmn_asset,
+        200,
+        40,
+        RenderOptions {
+            time_ms: Some(4800),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tmn_96, 200, 52, 20),
+        [0, 255, 0, 255],
+        "nested precomp must track outer tm -> x=48 at frame 96"
+    );
+    assert_eq!(
+        pixel_at(&tmn_96, 200, 100, 20)[3],
+        0,
+        "nested precomp must not run un-remapped at x=96"
+    );
 
     // 7. Auto-orient preserves rotation `"h": 1` hold keyframe at frame 31.
     let ao_hold = r##"{
@@ -4734,10 +8328,24 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             }
         }]
     }"##;
-    let aoh_asset = CompiledAsset::decode(&compile_lottie_to_bytes(ao_hold, LottieOptions::default()).unwrap()).unwrap();
+    let aoh_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(ao_hold, LottieOptions::default()).unwrap()).unwrap();
     // Frame 31 = 31/32 s = 968.75ms -> 969ms. Position ~(51, 50), rotation still 0deg -> horizontal bar to x=91.
-    let aoh_31 = rasterize_rgba(&aoh_asset, 200, 100, RenderOptions { time_ms: Some(969), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&aoh_31, 200, 80, 50), [255, 0, 0, 255], "ao=1 must preserve held 0deg rotation at frame 31");
+    let aoh_31 = rasterize_rgba(
+        &aoh_asset,
+        200,
+        100,
+        RenderOptions {
+            time_ms: Some(969),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&aoh_31, 200, 80, 50),
+        [255, 0, 0, 255],
+        "ao=1 must preserve held 0deg rotation at frame 31"
+    );
     assert_eq!(pixel_at(&aoh_31, 200, 51, 80)[3], 0, "ao=1 must not pre-rotate before frame 32");
 
     // 8. Polystar with nonlinear rapid end-rotation preserves radius (~100px) at frame 94 (4700ms).
@@ -4749,8 +8357,18 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             {"ty": "fl", "c": {"k": [1, 0, 0, 1]}, "o": {"k": 100}}
         ]}]
     }"##;
-    let pnl_asset = CompiledAsset::decode(&compile_lottie_to_bytes(poly_nl, LottieOptions::default()).unwrap()).unwrap();
-    let pnl_94 = rasterize_rgba(&pnl_asset, 240, 240, RenderOptions { time_ms: Some(4700), ..Default::default() }).unwrap();
+    let pnl_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(poly_nl, LottieOptions::default()).unwrap()).unwrap();
+    let pnl_94 = rasterize_rgba(
+        &pnl_asset,
+        240,
+        240,
+        RenderOptions {
+            time_ms: Some(4700),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let lit_px = pnl_94.as_chunks::<4>().0.iter().filter(|p| p[3] > 200).count();
     // Area of regular pentagon with R=100 is ~23776 px; shrunk R=42.4 would be ~4275 px.
     assert!(lit_px > 20_000, "eased polystar must not shrink at frame 94, lit_px={lit_px}");
@@ -4800,15 +8418,48 @@ fn lottie_round28_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e28_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_r28, LottieOptions::default()).unwrap()).unwrap();
-    let e28_0 = rasterize_rgba(&e28_asset, 160, 80, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&e28_0, 160, 100, 15), [255, 0, 0, 255], "self layer(index).opacity must bake opacity=100 before position");
-    let e28_600 = rasterize_rgba(&e28_asset, 160, 80, RenderOptions { time_ms: Some(600), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&e28_600, 160, 20, 35), [0, 255, 0, 255], "opacity.valueAtTime(0.45) must stay 0 before rotation hold jump at frame 5");
+    let e28_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r28, LottieOptions::default()).unwrap()).unwrap();
+    let e28_0 = rasterize_rgba(
+        &e28_asset,
+        160,
+        80,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&e28_0, 160, 100, 15),
+        [255, 0, 0, 255],
+        "self layer(index).opacity must bake opacity=100 before position"
+    );
+    let e28_600 = rasterize_rgba(
+        &e28_asset,
+        160,
+        80,
+        RenderOptions {
+            time_ms: Some(600),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&e28_600, 160, 20, 35),
+        [0, 255, 0, 255],
+        "opacity.valueAtTime(0.45) must stay 0 before rotation hold jump at frame 5"
+    );
     let blue_px = pixel_at(&e28_0, 160, 30, 40);
-    assert!(blue_px[2] > 200 && (blue_px[3] as i32 - 128).abs() <= 4, "length(thisLayer.position)=50 + bare effect('Fade')=50 -> 50% alpha, got {blue_px:?}");
+    assert!(
+        blue_px[2] > 200 && (blue_px[3] as i32 - 128).abs() <= 4,
+        "length(thisLayer.position)=50 + bare effect('Fade')=50 -> 50% alpha, got {blue_px:?}"
+    );
     let yellow_px = pixel_at(&e28_0, 160, 80, 60);
-    assert!(yellow_px[0] > 200 && yellow_px[1] > 200 && (yellow_px[3] as i32 - 204).abs() <= 4, "dynamic effect(1+1) must bake B=80 before A -> 80% alpha, got {yellow_px:?}");
+    assert!(
+        yellow_px[0] > 200 && yellow_px[1] > 200 && (yellow_px[3] as i32 - 204).abs() <= 4,
+        "dynamic effect(1+1) must bake B=80 before A -> 80% alpha, got {yellow_px:?}"
+    );
 }
 
 #[test]
@@ -4834,12 +8485,42 @@ fn lottie_round29_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let m2_asset = CompiledAsset::decode(&compile_lottie_to_bytes(m2_anim_sib, LottieOptions::default()).unwrap()).unwrap();
-    let m2_0 = rasterize_rgba(&m2_asset, 200, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let m2_600 = rasterize_rgba(&m2_asset, 200, 100, RenderOptions { time_ms: Some(600), ..Default::default() }).unwrap();
-    let count_blue = |buf: &[u8]| buf.as_chunks::<4>().0.iter().filter(|p| p[2] > 200 && p[0] < 40 && p[3] > 200).count();
+    let m2_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(m2_anim_sib, LottieOptions::default()).unwrap())
+            .unwrap();
+    let m2_0 = rasterize_rgba(
+        &m2_asset,
+        200,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let m2_600 = rasterize_rgba(
+        &m2_asset,
+        200,
+        100,
+        RenderOptions {
+            time_ms: Some(600),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let count_blue = |buf: &[u8]| {
+        buf.as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[2] > 200 && p[0] < 40 && p[3] > 200)
+            .count()
+    };
     assert_eq!(count_blue(&m2_0), 0, "at frame 0 blue rect must be hidden");
-    assert!(count_blue(&m2_600) > 200, "after frame 15 blue rect must show ~120px stroke, got {}", count_blue(&m2_600));
+    assert!(
+        count_blue(&m2_600) > 200,
+        "after frame 15 blue rect must show ~120px stroke, got {}",
+        count_blue(&m2_600)
+    );
 
     // 2. Multiple Trim Paths on same subgroup: leading 0%..0% trim keeps path hidden even with later 0%..50% trim.
     let multi_tm = r##"{
@@ -4856,9 +8537,13 @@ fn lottie_round29_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let mt_asset = CompiledAsset::decode(&compile_lottie_to_bytes(multi_tm, LottieOptions::default()).unwrap()).unwrap();
+    let mt_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(multi_tm, LottieOptions::default()).unwrap()).unwrap();
     let mt_px = rasterize_rgba(&mt_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert!(mt_px.as_chunks::<4>().0.iter().all(|p| p[3] == 0), "leading 0%..0% trim must keep subgroup empty");
+    assert!(
+        mt_px.as_chunks::<4>().0.iter().all(|p| p[3] == 0),
+        "leading 0%..0% trim must keep subgroup empty"
+    );
 
     // 3. Unclosed `layer(` inside JS comment must not panic; comment with `position` must not create cyclic dep.
     let comment_expr = r##"{
@@ -4882,10 +8567,20 @@ fn lottie_round29_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let ce_asset = CompiledAsset::decode(&compile_lottie_to_bytes(comment_expr, LottieOptions::default()).unwrap()).unwrap();
+    let ce_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(comment_expr, LottieOptions::default()).unwrap())
+            .unwrap();
     let ce_px = rasterize_rgba(&ce_asset, 160, 80, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&ce_px, 160, 30, 30), [255, 0, 0, 255], "commented `thisComp.layer(` must not panic and must yield opacity 100");
-    assert_eq!(pixel_at(&ce_px, 160, 100, 60), [0, 255, 0, 255], "commented `position` must not create false cycle -> green rect at x=100");
+    assert_eq!(
+        pixel_at(&ce_px, 160, 30, 30),
+        [255, 0, 0, 255],
+        "commented `thisComp.layer(` must not panic and must yield opacity 100"
+    );
+    assert_eq!(
+        pixel_at(&ce_px, 160, 100, 60),
+        [0, 255, 0, 255],
+        "commented `position` must not create false cycle -> green rect at x=100"
+    );
 
     // 4. Path identity expression `$bm_rt = value;` preserves Bezier triangle shape.
     let path_expr = r##"{
@@ -4905,9 +8600,15 @@ fn lottie_round29_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let pe_asset = CompiledAsset::decode(&compile_lottie_to_bytes(path_expr, LottieOptions::default()).unwrap()).unwrap();
+    let pe_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(path_expr, LottieOptions::default()).unwrap())
+            .unwrap();
     let pe_px = rasterize_rgba(&pe_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&pe_px, 100, 50, 40), [255, 0, 0, 255], "path identity expression must preserve red triangle");
+    assert_eq!(
+        pixel_at(&pe_px, 100, 50, 40),
+        [255, 0, 0, 255],
+        "path identity expression must preserve red triangle"
+    );
 
     // 5. Precomp asset without `w`/`h` inherits dimensions from referencing `ty == 0` layer.
     let precomp_dims = r##"{
@@ -4923,10 +8624,20 @@ fn lottie_round29_full_review_p1_p2_regressions() {
             "ty":0,"ind":1,"refId":"A","w":100,"h":100,"ip":0,"op":30,"st":0,"sr":1,"ks":{}
         }]
     }"##;
-    let pd_asset = CompiledAsset::decode(&compile_lottie_to_bytes(precomp_dims, LottieOptions::default()).unwrap()).unwrap();
+    let pd_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(precomp_dims, LottieOptions::default()).unwrap())
+            .unwrap();
     let pd_px = rasterize_rgba(&pd_asset, 400, 400, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&pd_px, 400, 50, 50), [255, 0, 0, 255], "precomp asset inheriting w=100,h=100 must place solid at (50,50)");
-    assert_eq!(pixel_at(&pd_px, 400, 200, 200)[3], 0, "must not place solid at root comp center (200,200)");
+    assert_eq!(
+        pixel_at(&pd_px, 400, 50, 50),
+        [255, 0, 0, 255],
+        "precomp asset inheriting w=100,h=100 must place solid at (50,50)"
+    );
+    assert_eq!(
+        pixel_at(&pd_px, 400, 200, 200)[3],
+        0,
+        "must not place solid at root comp center (200,200)"
+    );
 
     // 6. Two-point star (`sy: 1, pt: 2`) renders 4-vertex diamond instead of 3-point star.
     let star2 = r##"{
@@ -4939,10 +8650,19 @@ fn lottie_round29_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let s2_asset = CompiledAsset::decode(&compile_lottie_to_bytes(star2, LottieOptions::default()).unwrap()).unwrap();
+    let s2_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(star2, LottieOptions::default()).unwrap()).unwrap();
     let s2_px = rasterize_rgba(&s2_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&s2_px, 100, 50, 85), [255, 0, 0, 255], "2-point star diamond bottom tip at (50,85) must be red");
-    assert_eq!(pixel_at(&s2_px, 100, 80, 67)[3], 0, "2-point star must not have 3-point star bottom-right tip at (80,67)");
+    assert_eq!(
+        pixel_at(&s2_px, 100, 50, 85),
+        [255, 0, 0, 255],
+        "2-point star diamond bottom tip at (50,85) must be red"
+    );
+    assert_eq!(
+        pixel_at(&s2_px, 100, 80, 67)[3],
+        0,
+        "2-point star must not have 3-point star bottom-right tip at (80,67)"
+    );
 }
 
 #[test]
@@ -4960,7 +8680,8 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let st_asset = CompiledAsset::decode(&compile_lottie_to_bytes(seq_tm, LottieOptions::default()).unwrap()).unwrap();
+    let st_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(seq_tm, LottieOptions::default()).unwrap()).unwrap();
     let st_px = rasterize_rgba(&st_asset, 120, 40, RenderOptions::default()).unwrap();
     assert_eq!(pixel_at(&st_px, 120, 25, 20), [255, 0, 0, 255], "first 25px must be red");
     assert_eq!(pixel_at(&st_px, 120, 45, 20)[3], 0, "beyond 25% (x=35) must be transparent");
@@ -4983,10 +8704,28 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let os_asset = CompiledAsset::decode(&compile_lottie_to_bytes(outer_st, LottieOptions::default()).unwrap()).unwrap();
-    let os_1000 = rasterize_rgba(&os_asset, 360, 160, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&os_1000, 360, 180, 90), [255, 0, 0, 255], "scaled stroke center y=90 must be red");
-    assert_eq!(pixel_at(&os_1000, 360, 180, 78)[3], 0, "unscaled 10px stroke must not extend to y=78");
+    let os_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(outer_st, LottieOptions::default()).unwrap()).unwrap();
+    let os_1000 = rasterize_rgba(
+        &os_asset,
+        360,
+        160,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&os_1000, 360, 180, 90),
+        [255, 0, 0, 255],
+        "scaled stroke center y=90 must be red"
+    );
+    assert_eq!(
+        pixel_at(&os_1000, 360, 180, 78)[3],
+        0,
+        "unscaled 10px stroke must not extend to y=78"
+    );
 
     // 3. `m: 2` trim between direct path and animated subgroup accumulates both 100px lengths.
     let m2_direct_sub = r##"{
@@ -5007,10 +8746,29 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let md_asset = CompiledAsset::decode(&compile_lottie_to_bytes(m2_direct_sub, LottieOptions::default()).unwrap()).unwrap();
-    let md_px = rasterize_rgba(&md_asset, 180, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&md_px, 180, 95, 30), [255, 0, 0, 255], "first 100px path must be fully visible");
-    assert_eq!(pixel_at(&md_px, 180, 30, 90)[3], 0, "second 100px path must be hidden at 50% m:2 trim");
+    let md_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(m2_direct_sub, LottieOptions::default()).unwrap())
+            .unwrap();
+    let md_px = rasterize_rgba(
+        &md_asset,
+        180,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&md_px, 180, 95, 30),
+        [255, 0, 0, 255],
+        "first 100px path must be fully visible"
+    );
+    assert_eq!(
+        pixel_at(&md_px, 180, 30, 90)[3],
+        0,
+        "second 100px path must be hidden at 50% m:2 trim"
+    );
 
     // 4. Animated Bezier path identity expression `$bm_rt = value;` interpolates midframe.
     let anim_path_expr = r##"{
@@ -5026,9 +8784,24 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let ape_asset = CompiledAsset::decode(&compile_lottie_to_bytes(anim_path_expr, LottieOptions::default()).unwrap()).unwrap();
-    let ape_200 = rasterize_rgba(&ape_asset, 200, 100, RenderOptions { time_ms: Some(200), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ape_200, 200, 100, 5), [255, 0, 0, 255], "animated path identity expr at frame 5 must extend past x=100");
+    let ape_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(anim_path_expr, LottieOptions::default()).unwrap())
+            .unwrap();
+    let ape_200 = rasterize_rgba(
+        &ape_asset,
+        200,
+        100,
+        RenderOptions {
+            time_ms: Some(200),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ape_200, 200, 100, 5),
+        [255, 0, 0, 255],
+        "animated path identity expr at frame 5 must extend past x=100"
+    );
 
     // 5. Polystar changing `pt` 3 -> 4 keeps `p` smoothly moving at frame 5 (x=180).
     let poly_move = r##"{
@@ -5043,9 +8816,24 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let pm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(poly_move, LottieOptions::default()).unwrap()).unwrap();
-    let pm_200 = rasterize_rgba(&pm_asset, 400, 160, RenderOptions { time_ms: Some(200), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&pm_200, 400, 180, 80), [255, 0, 0, 255], "polystar center at frame 5 must be at (180,80), not frozen at (60,80)");
+    let pm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(poly_move, LottieOptions::default()).unwrap())
+            .unwrap();
+    let pm_200 = rasterize_rgba(
+        &pm_asset,
+        400,
+        160,
+        RenderOptions {
+            time_ms: Some(200),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&pm_200, 400, 180, 80),
+        [255, 0, 0, 255],
+        "polystar center at frame 5 must be at (180,80), not frozen at (60,80)"
+    );
 
     // 6. Clipped out-of-window steep CubicBezier preserves initial speed at frame 3 (~x=389).
     let steep_clip = r##"{
@@ -5061,9 +8849,24 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sc_asset = CompiledAsset::decode(&compile_lottie_to_bytes(steep_clip, LottieOptions::default()).unwrap()).unwrap();
-    let sc_120 = rasterize_rgba(&sc_asset, 1100, 200, RenderOptions { time_ms: Some(120), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sc_120, 1100, 389, 100), [255, 0, 0, 255], "clipped steep cubic bezier at frame 3 must reach x=389");
+    let sc_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(steep_clip, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sc_120 = rasterize_rgba(
+        &sc_asset,
+        1100,
+        200,
+        RenderOptions {
+            time_ms: Some(120),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&sc_120, 1100, 389, 100),
+        [255, 0, 0, 255],
+        "clipped steep cubic bezier at frame 3 must reach x=389"
+    );
 
     // 7. Expressions: bare `transform.position[0]`, split `xPosition`, identifier boundary `positionRatio`.
     let expr_r30 = r##"{
@@ -5087,12 +8890,33 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e30_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_r30, LottieOptions::default()).unwrap()).unwrap();
-    let e30_2000 = rasterize_rgba(&e30_asset, 300, 120, RenderOptions { time_ms: Some(2000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&e30_2000, 300, 100, 20), [255, 0, 0, 255], "bare transform.position[0] must yield opacity 100");
-    assert_eq!(pixel_at(&e30_2000, 300, 100, 55), [0, 255, 0, 255], "thisLayer.transform.xPosition must yield opacity 100");
+    let e30_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r30, LottieOptions::default()).unwrap()).unwrap();
+    let e30_2000 = rasterize_rgba(
+        &e30_asset,
+        300,
+        120,
+        RenderOptions {
+            time_ms: Some(2000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&e30_2000, 300, 100, 20),
+        [255, 0, 0, 255],
+        "bare transform.position[0] must yield opacity 100"
+    );
+    assert_eq!(
+        pixel_at(&e30_2000, 300, 100, 55),
+        [0, 255, 0, 255],
+        "thisLayer.transform.xPosition must yield opacity 100"
+    );
     let bpx = pixel_at(&e30_2000, 300, 100, 90);
-    assert!(bpx[2] > 200 && (i32::from(bpx[3]) - 128).abs() <= 6, "positionRatio must not create false cycle -> blue at x=100, 50% alpha: {bpx:?}");
+    assert!(
+        bpx[2] > 200 && (i32::from(bpx[3]) - 128).abs() <= 6,
+        "positionRatio must not create false cycle -> blue at x=100, 50% alpha: {bpx:?}"
+    );
 
     // 8. Auto-orient (`ao: 1`) before first position keyframe adopts initial motion tangent (90deg downward).
     let ao_pre = r##"{
@@ -5106,10 +8930,28 @@ fn lottie_round30_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let ao_asset = CompiledAsset::decode(&compile_lottie_to_bytes(ao_pre, LottieOptions::default()).unwrap()).unwrap();
-    let ao_0 = rasterize_rgba(&ao_asset, 400, 400, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ao_0, 400, 200, 130), [255, 0, 0, 255], "ao=1 before frame 30 must orient 90deg vertically covering (200,130)");
-    assert_eq!(pixel_at(&ao_0, 400, 230, 100)[3], 0, "ao=1 before frame 30 must not stay horizontal at (230,100)");
+    let ao_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(ao_pre, LottieOptions::default()).unwrap()).unwrap();
+    let ao_0 = rasterize_rgba(
+        &ao_asset,
+        400,
+        400,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ao_0, 400, 200, 130),
+        [255, 0, 0, 255],
+        "ao=1 before frame 30 must orient 90deg vertically covering (200,130)"
+    );
+    assert_eq!(
+        pixel_at(&ao_0, 400, 230, 100)[3],
+        0,
+        "ao=1 before frame 30 must not stay horizontal at (230,100)"
+    );
 }
 
 #[test]
@@ -5127,10 +8969,20 @@ fn lottie_round31_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let mot_asset = CompiledAsset::decode(&compile_lottie_to_bytes(multi_off_trim, LottieOptions::default()).unwrap()).unwrap();
+    let mot_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(multi_off_trim, LottieOptions::default()).unwrap())
+            .unwrap();
     let mot_px = rasterize_rgba(&mot_asset, 200, 40, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&mot_px, 200, 80, 20)[3], 0, "composed offset trim must skip x=80 (40%)");
-    assert_eq!(pixel_at(&mot_px, 200, 150, 20), [255, 0, 0, 255], "composed offset trim must paint x=150 (75%)");
+    assert_eq!(
+        pixel_at(&mot_px, 200, 80, 20)[3],
+        0,
+        "composed offset trim must skip x=80 (40%)"
+    );
+    assert_eq!(
+        pixel_at(&mot_px, 200, 150, 20),
+        [255, 0, 0, 255],
+        "composed offset trim must paint x=150 (75%)"
+    );
 
     // 2. trim_fill with trailing static 0..100% trim still animates earlier animated trim.
     let trailing_full_fill = r##"{
@@ -5145,11 +8997,40 @@ fn lottie_round31_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let tff_asset = CompiledAsset::decode(&compile_lottie_to_bytes(trailing_full_fill, LottieOptions::default()).unwrap()).unwrap();
-    let tff_0 = rasterize_rgba(&tff_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let tff_900 = rasterize_rgba(&tff_asset, 100, 100, RenderOptions { time_ms: Some(900), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tff_0, 100, 50, 50)[3], 0, "trailing full trim must not hide animated trim at t=0");
-    assert_eq!(pixel_at(&tff_900, 100, 50, 50), [255, 0, 0, 255], "animated trim must fill rect at t=900ms");
+    let tff_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(trailing_full_fill, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
+    let tff_0 = rasterize_rgba(
+        &tff_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let tff_900 = rasterize_rgba(
+        &tff_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(900),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tff_0, 100, 50, 50)[3],
+        0,
+        "trailing full trim must not hide animated trim at t=0"
+    );
+    assert_eq!(
+        pixel_at(&tff_900, 100, 50, 50),
+        [255, 0, 0, 255],
+        "animated trim must fill rect at t=900ms"
+    );
 
     // 3. Parent gradient fill stays anchored in parent space when painting a single animated subgroup.
     let grad_single_sg = r##"{
@@ -5171,10 +9052,24 @@ fn lottie_round31_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let gsg_asset = CompiledAsset::decode(&compile_lottie_to_bytes(grad_single_sg, LottieOptions::default()).unwrap()).unwrap();
-    let gsg_900 = rasterize_rgba(&gsg_asset, 100, 40, RenderOptions { time_ms: Some(900), ..Default::default() }).unwrap();
+    let gsg_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(grad_single_sg, LottieOptions::default()).unwrap())
+            .unwrap();
+    let gsg_900 = rasterize_rgba(
+        &gsg_asset,
+        100,
+        40,
+        RenderOptions {
+            time_ms: Some(900),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let p_right = pixel_at(&gsg_900, 100, 74, 20);
-    assert!(p_right[2] > p_right[0] + 50, "parent gradient at x=74 must be predominantly blue, not moved red: {p_right:?}");
+    assert!(
+        p_right[2] > p_right[0] + 50,
+        "parent gradient at x=74 must be predominantly blue, not moved red: {p_right:?}"
+    );
 
     // 4. Outer stroke over scaled subgroup with inner static trim keeps outer stroke unscaled.
     let inner_trim_outer_st = r##"{
@@ -5194,10 +9089,21 @@ fn lottie_round31_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let itos_asset = CompiledAsset::decode(&compile_lottie_to_bytes(inner_trim_outer_st, LottieOptions::default()).unwrap()).unwrap();
+    let itos_asset = CompiledAsset::decode(
+        &compile_lottie_to_bytes(inner_trim_outer_st, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
     let itos_px = rasterize_rgba(&itos_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&itos_px, 100, 35, 50), [255, 0, 0, 255], "trimmed line midpoint x=35 must be painted");
-    assert_eq!(pixel_at(&itos_px, 100, 35, 44)[3], 0, "outer stroke width=4 must stay unscaled (not 20px)");
+    assert_eq!(
+        pixel_at(&itos_px, 100, 35, 50),
+        [255, 0, 0, 255],
+        "trimmed line midpoint x=35 must be painted"
+    );
+    assert_eq!(
+        pixel_at(&itos_px, 100, 35, 44)[3],
+        0,
+        "outer stroke width=4 must stay unscaled (not 20px)"
+    );
 
     // 5. Auto-orient (`ao: 1`) sharp 90deg corner stays 0deg on horizontal leg and 90deg on vertical leg.
     let ao_corner = r##"{
@@ -5214,11 +9120,30 @@ fn lottie_round31_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let aoc_asset = CompiledAsset::decode(&compile_lottie_to_bytes(ao_corner, LottieOptions::default()).unwrap()).unwrap();
-    let aoc_333 = rasterize_rgba(&aoc_asset, 400, 400, RenderOptions { time_ms: Some(333), ..Default::default() }).unwrap();
+    let aoc_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(ao_corner, LottieOptions::default()).unwrap())
+            .unwrap();
+    let aoc_333 = rasterize_rgba(
+        &aoc_asset,
+        400,
+        400,
+        RenderOptions {
+            time_ms: Some(333),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At frame 10 (333ms), pos is (200, 100), orientation must be 0deg (horizontal, so (220, 100) is red and (200, 120) is transparent).
-    assert_eq!(pixel_at(&aoc_333, 400, 220, 100), [255, 0, 0, 255], "horizontal leg at frame 10 must orient 0deg");
-    assert_eq!(pixel_at(&aoc_333, 400, 200, 120)[3], 0, "horizontal leg at frame 10 must not rotate toward 45deg");
+    assert_eq!(
+        pixel_at(&aoc_333, 400, 220, 100),
+        [255, 0, 0, 255],
+        "horizontal leg at frame 10 must orient 0deg"
+    );
+    assert_eq!(
+        pixel_at(&aoc_333, 400, 200, 120)[3],
+        0,
+        "horizontal leg at frame 10 must not rotate toward 45deg"
+    );
 
     // 6. Expressions: split xPosition -> yPosition, cross-layer acyclic property chain (A.p -> B.r -> A.o), $bm_sum string concat.
     let expr_r31 = r##"{
@@ -5257,11 +9182,24 @@ fn lottie_round31_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e31_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_r31, LottieOptions::default()).unwrap()).unwrap();
+    let e31_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r31, LottieOptions::default()).unwrap()).unwrap();
     let e31_px = rasterize_rgba(&e31_asset, 300, 300, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&e31_px, 300, 200, 200), [255, 0, 0, 255], "split yPosition reading baked xPosition must place layer at (200,200)");
-    assert_eq!(pixel_at(&e31_px, 300, 100, 50), [0, 255, 0, 255], "acyclic cross-layer A.p->B.r->A.o must yield A opacity 100");
-    assert_eq!(pixel_at(&e31_px, 300, 50, 150)[3], 0, "$bm_sum('Control ', index) must match 'Control 4' with opacity 0");
+    assert_eq!(
+        pixel_at(&e31_px, 300, 200, 200),
+        [255, 0, 0, 255],
+        "split yPosition reading baked xPosition must place layer at (200,200)"
+    );
+    assert_eq!(
+        pixel_at(&e31_px, 300, 100, 50),
+        [0, 255, 0, 255],
+        "acyclic cross-layer A.p->B.r->A.o must yield A opacity 100"
+    );
+    assert_eq!(
+        pixel_at(&e31_px, 300, 50, 150)[3],
+        0,
+        "$bm_sum('Control ', index) must match 'Control 4' with opacity 0"
+    );
 }
 
 #[test]
@@ -5283,11 +9221,20 @@ fn lottie_round32_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let oss_asset = CompiledAsset::decode(&compile_lottie_to_bytes(op_scaled_st, LottieOptions::default()).unwrap()).unwrap();
+    let oss_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(op_scaled_st, LottieOptions::default()).unwrap())
+            .unwrap();
     let oss_px = rasterize_rgba(&oss_asset, 120, 120, RenderOptions::default()).unwrap();
     let p_edge = pixel_at(&oss_px, 120, 30, 60);
-    assert!(p_edge[0] > 180 && (i32::from(p_edge[3]) - 128).abs() <= 10, "subgroup edge at (30,60) must be ~50% red: {p_edge:?}");
-    assert_eq!(pixel_at(&oss_px, 120, 22, 60)[3], 0, "outer stroke width=8 must stay unscaled so (22,60) is transparent");
+    assert!(
+        p_edge[0] > 180 && (i32::from(p_edge[3]) - 128).abs() <= 10,
+        "subgroup edge at (30,60) must be ~50% red: {p_edge:?}"
+    );
+    assert_eq!(
+        pixel_at(&oss_px, 120, 22, 60)[3],
+        0,
+        "outer stroke width=8 must stay unscaled so (22,60) is transparent"
+    );
 
     // 2. Shared even-odd fill across direct rect + animated subgroup with partial trim cancels overlap.
     let eo_trim_sg = r##"{
@@ -5308,9 +9255,24 @@ fn lottie_round32_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let ets_asset = CompiledAsset::decode(&compile_lottie_to_bytes(eo_trim_sg, LottieOptions::default()).unwrap()).unwrap();
-    let ets_0 = rasterize_rgba(&ets_asset, 120, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ets_0, 120, 60, 60)[3], 0, "coincident trimmed rects under shared even-odd fill must cancel at t=0");
+    let ets_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(eo_trim_sg, LottieOptions::default()).unwrap())
+            .unwrap();
+    let ets_0 = rasterize_rgba(
+        &ets_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ets_0, 120, 60, 60)[3],
+        0,
+        "coincident trimmed rects under shared even-odd fill must cancel at t=0"
+    );
 
     // 3. Outer m:2 (individually) trim includes unflattened subgroup length when trimming direct path.
     let m2_direct_sg = r##"{
@@ -5331,9 +9293,15 @@ fn lottie_round32_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let m2d_asset = CompiledAsset::decode(&compile_lottie_to_bytes(m2_direct_sg, LottieOptions::default()).unwrap()).unwrap();
+    let m2d_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(m2_direct_sg, LottieOptions::default()).unwrap())
+            .unwrap();
     let m2d_px = rasterize_rgba(&m2d_asset, 120, 120, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&m2d_px, 120, 90, 30), [255, 0, 0, 255], "first line must be 100% painted (80/160 = 50% total)");
+    assert_eq!(
+        pixel_at(&m2d_px, 120, 90, 30),
+        [255, 0, 0, 255],
+        "first line must be 100% painted (80/160 = 50% total)"
+    );
     assert_eq!(pixel_at(&m2d_px, 120, 50, 90)[3], 0, "second line must be trimmed out");
 
     // 4. Multiple trims where one is static (0..50%) and one is animated (0..50% -> 80%) compose sequentially.
@@ -5349,10 +9317,29 @@ fn lottie_round32_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sat_asset = CompiledAsset::decode(&compile_lottie_to_bytes(static_anim_trim, LottieOptions::default()).unwrap()).unwrap();
-    let sat_0 = rasterize_rgba(&sat_asset, 120, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sat_0, 120, 25, 50), [255, 0, 0, 255], "composed trim at t=0 covers [10, 35]");
-    assert_eq!(pixel_at(&sat_0, 120, 45, 50)[3], 0, "composed trim at t=0 must stop at x=35 (25px), not x=60");
+    let sat_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(static_anim_trim, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sat_0 = rasterize_rgba(
+        &sat_asset,
+        120,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&sat_0, 120, 25, 50),
+        [255, 0, 0, 255],
+        "composed trim at t=0 covers [10, 35]"
+    );
+    assert_eq!(
+        pixel_at(&sat_0, 120, 45, 50)[3],
+        0,
+        "composed trim at t=0 must stop at x=35 (25px), not x=60"
+    );
 
     // 5. Auto-orient preserves eased rotation keyframe curve inside long comp (frame 5 in 0..640).
     let ao_eased_rot = r##"{
@@ -5370,11 +9357,30 @@ fn lottie_round32_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let aer_asset = CompiledAsset::decode(&compile_lottie_to_bytes(ao_eased_rot, LottieOptions::default()).unwrap()).unwrap();
-    let aer_100 = rasterize_rgba(&aer_asset, 200, 200, RenderOptions { time_ms: Some(100), ..Default::default() }).unwrap();
+    let aer_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(ao_eased_rot, LottieOptions::default()).unwrap())
+            .unwrap();
+    let aer_100 = rasterize_rgba(
+        &aer_asset,
+        200,
+        200,
+        RenderOptions {
+            time_ms: Some(100),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At frame 5 (100ms), total angle ~ 90 + 22.5 = 112.5deg (pointing down-left: (85, 138)), NOT 180deg (pointing straight left: (60, 101)).
-    assert_eq!(pixel_at(&aer_100, 200, 85, 138), [255, 0, 0, 255], "eased rotation at frame 5 must orient near 112.5deg");
-    assert_eq!(pixel_at(&aer_100, 200, 60, 101)[3], 0, "eased rotation at frame 5 must not jump linearly to 180deg");
+    assert_eq!(
+        pixel_at(&aer_100, 200, 85, 138),
+        [255, 0, 0, 255],
+        "eased rotation at frame 5 must orient near 112.5deg"
+    );
+    assert_eq!(
+        pixel_at(&aer_100, 200, 60, 101)[3],
+        0,
+        "eased rotation at frame 5 must not jump linearly to 180deg"
+    );
 
     // 6. Expressions: local variable `ctrl.position[0]`, `key(1)[0]`, and bare `inPoint`/`outPoint`.
     let expr_r32 = r##"{
@@ -5409,12 +9415,33 @@ fn lottie_round32_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e32_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_r32, LottieOptions::default()).unwrap()).unwrap();
-    let e32_2000 = rasterize_rgba(&e32_asset, 200, 120, RenderOptions { time_ms: Some(2000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&e32_2000, 200, 120, 30), [255, 0, 0, 255], "local var ctrl.position[0] must converge r=120 -> p=(120,30)");
-    assert_eq!(pixel_at(&e32_2000, 200, 120, 80), [0, 255, 0, 255], "key(1)[0] must preserve x=120 at t=2s (y=80)");
+    let e32_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r32, LottieOptions::default()).unwrap()).unwrap();
+    let e32_2000 = rasterize_rgba(
+        &e32_asset,
+        200,
+        120,
+        RenderOptions {
+            time_ms: Some(2000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&e32_2000, 200, 120, 30),
+        [255, 0, 0, 255],
+        "local var ctrl.position[0] must converge r=120 -> p=(120,30)"
+    );
+    assert_eq!(
+        pixel_at(&e32_2000, 200, 120, 80),
+        [0, 255, 0, 255],
+        "key(1)[0] must preserve x=120 at t=2s (y=80)"
+    );
     let blue_mid = pixel_at(&e32_2000, 200, 50, 90);
-    assert!(blue_mid[2] > 200 && (i32::from(blue_mid[3]) - 128).abs() <= 8, "bare inPoint/outPoint linear fade at frame 60 must be ~50% blue: {blue_mid:?}");
+    assert!(
+        blue_mid[2] > 200 && (i32::from(blue_mid[3]) - 128).abs() <= 8,
+        "bare inPoint/outPoint linear fade at frame 60 must be ~50% blue: {blue_mid:?}"
+    );
 }
 
 #[test]
@@ -5427,10 +9454,25 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             {"ty":1,"ind":2,"sw":100,"sh":100,"sc":"#ff0000"}
         ]
     }"##;
-    let tp_asset = CompiledAsset::decode(&compile_lottie_to_bytes(tp_visible, LottieOptions::default()).unwrap()).unwrap();
-    let tp_px = rasterize_rgba(&tp_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let tp_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tp_visible, LottieOptions::default()).unwrap())
+            .unwrap();
+    let tp_px = rasterize_rgba(
+        &tp_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&tp_px, 100, 25, 50), [0, 0, 255, 255], "left half must be blue");
-    assert_eq!(pixel_at(&tp_px, 100, 75, 50), [255, 0, 0, 255], "right half must show visible tp matte source in red");
+    assert_eq!(
+        pixel_at(&tp_px, 100, 75, 50),
+        [255, 0, 0, 255],
+        "right half must show visible tp matte source in red"
+    );
 
     // 2. Subgroup with animated `m:1` trim path + static 4x scale under outer even-odd fill & 2px stroke.
     let sub_anim_tm = r##"{
@@ -5450,12 +9492,31 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sat_asset = CompiledAsset::decode(&compile_lottie_to_bytes(sub_anim_tm, LottieOptions::default()).unwrap()).unwrap();
-    let sat_f0 = rasterize_rgba(&sat_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&sat_f0, 100, 50, 50)[3], 0, "even-odd center hole must be transparent at frame 0");
+    let sat_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sub_anim_tm, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sat_f0 = rasterize_rgba(
+        &sat_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&sat_f0, 100, 50, 50)[3],
+        0,
+        "even-odd center hole must be transparent at frame 0"
+    );
     // Ring radius 20..45 -> (50, 18) is red fill; (50, 27) is 3px inside the 20px inner ring (must NOT be 8px black stroke!).
     assert_eq!(pixel_at(&sat_f0, 100, 50, 18), [255, 0, 0, 255], "ring body must be red");
-    assert_eq!(pixel_at(&sat_f0, 100, 50, 27), [255, 0, 0, 255], "inner stroke must be 2px (not scaled to 8px)");
+    assert_eq!(
+        pixel_at(&sat_f0, 100, 50, 27),
+        [255, 0, 0, 255],
+        "inner stroke must be 2px (not scaled to 8px)"
+    );
 
     // 3. `m:2` trim accounts for subsequent animated-transform subgroup appearing after first stroke.
     let m2_after = r##"{
@@ -5474,10 +9535,28 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let m2_asset = CompiledAsset::decode(&compile_lottie_to_bytes(m2_after, LottieOptions::default()).unwrap()).unwrap();
-    let m2_f0 = rasterize_rgba(&m2_asset, 120, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&m2_f0, 120, 80, 25), [255, 0, 0, 255], "first red line must extend past x=50 to x=90");
-    assert_eq!(pixel_at(&m2_f0, 120, 50, 75)[3], 0, "second blue line must be trimmed out at 50%");
+    let m2_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(m2_after, LottieOptions::default()).unwrap()).unwrap();
+    let m2_f0 = rasterize_rgba(
+        &m2_asset,
+        120,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&m2_f0, 120, 80, 25),
+        [255, 0, 0, 255],
+        "first red line must extend past x=50 to x=90"
+    );
+    assert_eq!(
+        pixel_at(&m2_f0, 120, 50, 75)[3],
+        0,
+        "second blue line must be trimmed out at 50%"
+    );
 
     // 4. CCW ellipse (`d:3`) inside animated-transform subgroup with static `m:1` trim reverses BEFORE trimming.
     let ccw_sub = r##"{
@@ -5494,10 +9573,24 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let cs_asset = CompiledAsset::decode(&compile_lottie_to_bytes(ccw_sub, LottieOptions::default()).unwrap()).unwrap();
-    let cs_f0 = rasterize_rgba(&cs_asset, 120, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let cs_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(ccw_sub, LottieOptions::default()).unwrap()).unwrap();
+    let cs_f0 = rasterize_rgba(
+        &cs_asset,
+        120,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Circle center (50,50) r=40: top-left 45deg point is ~(22, 22), top-right 45deg point is ~(78, 22).
-    assert_eq!(pixel_at(&cs_f0, 120, 22, 22), [255, 0, 0, 255], "CCW 25% trim must draw top-left arc");
+    assert_eq!(
+        pixel_at(&cs_f0, 120, 22, 22),
+        [255, 0, 0, 255],
+        "CCW 25% trim must draw top-left arc"
+    );
     assert_eq!(pixel_at(&cs_f0, 120, 78, 22)[3], 0, "CCW 25% trim must not draw top-right arc");
 
     // 5. Two linear animated trims (`0->100` and `100->0`) subdivide so midframe 15 displays 25% arc.
@@ -5513,10 +9606,24 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let dl_asset = CompiledAsset::decode(&compile_lottie_to_bytes(dual_lin, LottieOptions::default()).unwrap()).unwrap();
-    let dl_f15 = rasterize_rgba(&dl_asset, 200, 200, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let dl_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(dual_lin, LottieOptions::default()).unwrap()).unwrap();
+    let dl_f15 = rasterize_rgba(
+        &dl_asset,
+        200,
+        200,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Center (100,100) r=80: top-right 45deg point ~(157, 43) is inside first 25% clockwise quadrant.
-    assert_eq!(pixel_at(&dl_f15, 200, 157, 43), [255, 0, 0, 255], "dual linear trims at frame 15 must show 25% arc");
+    assert_eq!(
+        pixel_at(&dl_f15, 200, 157, 43),
+        [255, 0, 0, 255],
+        "dual linear trims at frame 15 must show 25% arc"
+    );
 
     // 6. Two static wrapping trims (`s=0,e=50,o=270` twice) produce 25% total length (not 50% from dropping first trim).
     let dual_wrap = r##"{
@@ -5531,14 +9638,33 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let dw_asset = CompiledAsset::decode(&compile_lottie_to_bytes(dual_wrap, LottieOptions::default()).unwrap()).unwrap();
-    let dw_f0 = rasterize_rgba(&dw_asset, 200, 200, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let dw_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(dual_wrap, LottieOptions::default()).unwrap())
+            .unwrap();
+    let dw_f0 = rasterize_rgba(
+        &dw_asset,
+        200,
+        200,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Top center (100, 20) is at 50% of the top-half arc, which tm2 (0..25% and 75..100% of top-half) cuts out!
-    assert_eq!(pixel_at(&dw_f0, 200, 100, 20)[3], 0, "top center must be cut out by second wrapping trim");
+    assert_eq!(
+        pixel_at(&dw_f0, 200, 100, 20)[3],
+        0,
+        "top center must be cut out by second wrapping trim"
+    );
     // Bottom center (100, 180) was already cut out by first trim.
     assert_eq!(pixel_at(&dw_f0, 200, 100, 180)[3], 0, "bottom center must remain cut out");
     // Left side near 9:30 (~22.5deg above horizontal: x=100-74=26, y=100-31=69) is in [0.75..0.875] -> visible!
-    assert_eq!(pixel_at(&dw_f0, 200, 26, 69), [255, 0, 0, 255], "first remaining 12.5% arc must be visible");
+    assert_eq!(
+        pixel_at(&dw_f0, 200, 26, 69),
+        [255, 0, 0, 255],
+        "first remaining 12.5% arc must be visible"
+    );
 
     // 7. Overshoot CubicBezier time-remapping finds analytical extremum at comp frame 15 -> precomp frame 150 in [149,151).
     let overshoot_tm = r##"{
@@ -5558,9 +9684,24 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             ]}
         }]
     }"##;
-    let otm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(overshoot_tm, LottieOptions::default()).unwrap()).unwrap();
-    let otm_f15 = rasterize_rgba(&otm_asset, 100, 100, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&otm_f15, 100, 50, 50), [255, 0, 0, 255], "overshoot peak at comp frame 15 must reveal red layer in [149,151)");
+    let otm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(overshoot_tm, LottieOptions::default()).unwrap())
+            .unwrap();
+    let otm_f15 = rasterize_rgba(
+        &otm_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&otm_f15, 100, 50, 50),
+        [255, 0, 0, 255],
+        "overshoot peak at comp frame 15 must reveal red layer in [149,151)"
+    );
 
     // 8. AE global `position[0]` AND bracket access `thisComp['layer'](2)` resolve cleanly.
     let expr_r33 = r##"{
@@ -5583,10 +9724,28 @@ fn lottie_round33_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e33_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_r33, LottieOptions::default()).unwrap()).unwrap();
-    let e33_f0 = rasterize_rgba(&e33_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&e33_f0, 100, 25, 50), [0, 0, 255, 255], "layer 2 bare global position[0]=100 must yield 100% opaque blue");
-    assert_eq!(pixel_at(&e33_f0, 100, 75, 50), [255, 0, 0, 255], "layer 1 thisComp['layer'](2) must read converged layer 2 opacity=100 -> opaque red");
+    let e33_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r33, LottieOptions::default()).unwrap()).unwrap();
+    let e33_f0 = rasterize_rgba(
+        &e33_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&e33_f0, 100, 25, 50),
+        [0, 0, 255, 255],
+        "layer 2 bare global position[0]=100 must yield 100% opaque blue"
+    );
+    assert_eq!(
+        pixel_at(&e33_f0, 100, 75, 50),
+        [255, 0, 0, 255],
+        "layer 1 thisComp['layer'](2) must read converged layer 2 opacity=100 -> opaque red"
+    );
 }
 
 #[test]
@@ -5605,10 +9764,29 @@ fn lottie_round34_full_review_p1_p2_regressions() {
             {"ty":"tm","m":2,"s":{"k":30},"e":{"k":70},"o":{"k":0}}
         ]}]
     }"##;
-    let m2f_asset = CompiledAsset::decode(&compile_lottie_to_bytes(m2_flat_after, LottieOptions::default()).unwrap()).unwrap();
-    let m2f_f0 = rasterize_rgba(&m2f_asset, 320, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&m2f_f0, 320, 60, 20)[3], 0, "first 100px path must be completely trimmed out by m:2 [120..280] of 400px");
-    assert_eq!(pixel_at(&m2f_f0, 320, 100, 60), [0, 0, 255, 255], "second 300px path must be blue in trimmed range");
+    let m2f_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(m2_flat_after, LottieOptions::default()).unwrap())
+            .unwrap();
+    let m2f_f0 = rasterize_rgba(
+        &m2f_asset,
+        320,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&m2f_f0, 320, 60, 20)[3],
+        0,
+        "first 100px path must be completely trimmed out by m:2 [120..280] of 400px"
+    );
+    assert_eq!(
+        pixel_at(&m2f_f0, 320, 100, 60),
+        [0, 0, 255, 255],
+        "second 300px path must be blue in trimmed range"
+    );
 
     // 2. Subgroup with static `m:2` trim + 2x scale flattens so outer stroke stays 6px and outer gradient uses world coords.
     let sub_m2_grad = r##"{
@@ -5623,10 +9801,25 @@ fn lottie_round34_full_review_p1_p2_regressions() {
             {"ty":"gf","t":1,"s":{"k":[0,0]},"e":{"k":[100,0]},"g":{"p":2,"k":{"k":[0,1,0,0,1,0,0,1]}}}
         ]}]
     }"##;
-    let sm2_asset = CompiledAsset::decode(&compile_lottie_to_bytes(sub_m2_grad, LottieOptions::default()).unwrap()).unwrap();
-    let sm2_f0 = rasterize_rgba(&sm2_asset, 320, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let sm2_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sub_m2_grad, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sm2_f0 = rasterize_rgba(
+        &sm2_asset,
+        320,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Circle center at world (150, 50) -> x >= 100 -> gradient fill must be pure blue!
-    assert_eq!(pixel_at(&sm2_f0, 320, 150, 50), [0, 0, 255, 255], "outer gradient fill at world (150,50) must be pure blue, not local x=25 purple");
+    assert_eq!(
+        pixel_at(&sm2_f0, 320, 150, 50),
+        [0, 0, 255, 255],
+        "outer gradient fill at world (150,50) must be pure blue, not local x=25 purple"
+    );
 
     // 3. Nested subgroup with inner zero-span trim (`s=0, e=0`) stays empty despite outer `e=75` trim.
     let nested_zero_tm = r##"{
@@ -5644,9 +9837,23 @@ fn lottie_round34_full_review_p1_p2_regressions() {
             {"ty":"fl","c":{"k":[1,0,0,1]},"o":{"k":100}}
         ]}]
     }"##;
-    let nzt_asset = CompiledAsset::decode(&compile_lottie_to_bytes(nested_zero_tm, LottieOptions::default()).unwrap()).unwrap();
-    let nzt_f0 = rasterize_rgba(&nzt_asset, 100, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert!(nzt_f0.iter().all(|&b| b == 0), "inner zero-span trim must hide nested subgroup even under outer 75% trim");
+    let nzt_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(nested_zero_tm, LottieOptions::default()).unwrap())
+            .unwrap();
+    let nzt_f0 = rasterize_rgba(
+        &nzt_asset,
+        100,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        nzt_f0.iter().all(|&b| b == 0),
+        "inner zero-span trim must hide nested subgroup even under outer 75% trim"
+    );
 
     // 4. Multiple trims where `s` crosses `e` at frame 30 collapses to zero span at frame 30.
     let cross_tm = r##"{
@@ -5658,9 +9865,22 @@ fn lottie_round34_full_review_p1_p2_regressions() {
             {"ty":"st","c":{"k":[1,0,0,1]},"w":{"k":8}}
         ]}]
     }"##;
-    let ct_asset = CompiledAsset::decode(&compile_lottie_to_bytes(cross_tm, LottieOptions::default()).unwrap()).unwrap();
-    let ct_f30 = rasterize_rgba(&ct_asset, 120, 40, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert!(ct_f30.iter().all(|&b| b == 0), "crossing trim s=e=50% at frame 30 must produce empty stroke");
+    let ct_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(cross_tm, LottieOptions::default()).unwrap()).unwrap();
+    let ct_f30 = rasterize_rgba(
+        &ct_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        ct_f30.iter().all(|&b| b == 0),
+        "crossing trim s=e=50% at frame 30 must produce empty stroke"
+    );
 
     // 5. Time-remapped precomp with 23 brief sub-layers does not starve layer 23 out of visibility crossings.
     let mut sub_layers = Vec::new();
@@ -5678,12 +9898,39 @@ fn lottie_round34_full_review_p1_p2_regressions() {
         r##"{{"v":"5.12.2","w":100,"h":100,"fr":24,"ip":0,"op":480,"layers":[{{"ty":0,"ind":1,"refId":"A","ip":0,"op":480,"st":0,"sr":1,"ks":{{}},"tm":{{"a":1,"k":[{{"t":0,"s":[0]}},{{"t":240,"s":[10]}},{{"t":480,"s":[0]}}]}}}}],"assets":[{{"id":"A","layers":[{}]}}]}}"##,
         sub_layers.join(",")
     );
-    let mtm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(&many_tm, LottieOptions::default()).unwrap()).unwrap();
+    let mtm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(&many_tm, LottieOptions::default()).unwrap()).unwrap();
     // Layer 23 is [111,114) at 24fps -> frame 112.5 is 4687.5ms; reversed (366,369] -> frame 367.5 is 15312.5ms.
-    let mtm_fwd = rasterize_rgba(&mtm_asset, 40, 40, RenderOptions { time_ms: Some(4688), ..Default::default() }).unwrap();
-    let mtm_rev = rasterize_rgba(&mtm_asset, 40, 40, RenderOptions { time_ms: Some(15313), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&mtm_fwd, 40, 20, 20), [255, 0, 0, 255], "23rd brief sub-layer must be visible on forward pass");
-    assert_eq!(pixel_at(&mtm_rev, 40, 20, 20), [255, 0, 0, 255], "23rd brief sub-layer must be visible on reverse pass");
+    let mtm_fwd = rasterize_rgba(
+        &mtm_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(4688),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mtm_rev = rasterize_rgba(
+        &mtm_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(15313),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&mtm_fwd, 40, 20, 20),
+        [255, 0, 0, 255],
+        "23rd brief sub-layer must be visible on forward pass"
+    );
+    assert_eq!(
+        pixel_at(&mtm_rev, 40, 20, 20),
+        [255, 0, 0, 255],
+        "23rd brief sub-layer must be visible on reverse pass"
+    );
 
     // 6. `$bm_sum(vector, 0)` keeps `[100, 80]` AND global `velocityAtTime(time)` compiles & evaluates to 90.
     let expr_r34 = r##"{
@@ -5706,11 +9953,28 @@ fn lottie_round34_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let e34_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_r34, LottieOptions::default()).unwrap()).unwrap();
-    let e34_f15 = rasterize_rgba(&e34_asset, 200, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&e34_f15, 200, 100, 80), [255, 0, 0, 255], "$bm_sum([100,80], 0) must keep red rect at (100,80)");
+    let e34_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_r34, LottieOptions::default()).unwrap()).unwrap();
+    let e34_f15 = rasterize_rgba(
+        &e34_asset,
+        200,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&e34_f15, 200, 100, 80),
+        [255, 0, 0, 255],
+        "$bm_sum([100,80], 0) must keep red rect at (100,80)"
+    );
     let blue_vel = pixel_at(&e34_f15, 200, 40, 40);
-    assert!(blue_vel[2] > 200 && (i32::from(blue_vel[3]) - 230).abs() <= 6, "velocityAtTime(time) on 0->90 over 1s must yield ~90% alpha (~230): {blue_vel:?}");
+    assert!(
+        blue_vel[2] > 200 && (i32::from(blue_vel[3]) - 230).abs() <= 6,
+        "velocityAtTime(time) on 0->90 over 1s must yield ~90% alpha (~230): {blue_vel:?}"
+    );
 }
 
 #[test]
@@ -5731,11 +9995,30 @@ fn lottie_round35_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let m2_asset = CompiledAsset::decode(&compile_lottie_to_bytes(sub_m2_st, LottieOptions::default()).unwrap()).unwrap();
-    let m2_f0 = rasterize_rgba(&m2_asset, 300, 300, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let m2_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sub_m2_st, LottieOptions::default()).unwrap())
+            .unwrap();
+    let m2_f0 = rasterize_rgba(
+        &m2_asset,
+        300,
+        300,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Rect 1 scaled 200% has top edge at y=30 (x=30..110), 6px stroke spans y=27..33 (NOT 12px y=24..36).
-    assert_eq!(pixel_at(&m2_f0, 300, 70, 30), [255, 0, 0, 255], "top edge of scaled rect 1 must be stroked");
-    assert_eq!(pixel_at(&m2_f0, 300, 70, 25), [0, 0, 0, 0], "6px outer stroke must not expand to y=25 (which 12px scaled stroke would hit)");
+    assert_eq!(
+        pixel_at(&m2_f0, 300, 70, 30),
+        [255, 0, 0, 255],
+        "top edge of scaled rect 1 must be stroked"
+    );
+    assert_eq!(
+        pixel_at(&m2_f0, 300, 70, 25),
+        [0, 0, 0, 0],
+        "6px outer stroke must not expand to y=25 (which 12px scaled stroke would hit)"
+    );
 
     // 2. Semi-transparent subgroup (`o: 50`) with animated transform + outer `gf` keeps gradient in outer space.
     let semi_gf = r##"{
@@ -5751,10 +10034,23 @@ fn lottie_round35_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sg_asset = CompiledAsset::decode(&compile_lottie_to_bytes(semi_gf, LottieOptions::default()).unwrap()).unwrap();
-    let sg_f0 = rasterize_rgba(&sg_asset, 300, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let sg_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(semi_gf, LottieOptions::default()).unwrap()).unwrap();
+    let sg_f0 = rasterize_rgba(
+        &sg_asset,
+        300,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let px_right = pixel_at(&sg_f0, 300, 175, 50);
-    assert!(px_right[2] > px_right[0] * 2 && px_right[3] > 100 && px_right[3] < 160, "outer gradient at (175,50) must be blue-dominant at ~50% alpha: {px_right:?}");
+    assert!(
+        px_right[2] > px_right[0] * 2 && px_right[3] > 100 && px_right[3] < 160,
+        "outer gradient at (175,50) must be blue-dominant at ~50% alpha: {px_right:?}"
+    );
 
     // 3. Repeater (`ty: "rp"`, `c: 3`, `p: [50, 0]`) renders all 3 copies at x=20, 70, 120.
     let rep_json = r##"{
@@ -5768,12 +10064,21 @@ fn lottie_round35_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let rp_asset = CompiledAsset::decode(&compile_lottie_to_bytes(rep_json, LottieOptions::default()).unwrap()).unwrap();
+    let rp_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rep_json, LottieOptions::default()).unwrap()).unwrap();
     let rp_f0 = rasterize_rgba(&rp_asset, 160, 50, RenderOptions::default()).unwrap();
     for cx in [20, 70, 120] {
-        assert_eq!(pixel_at(&rp_f0, 160, cx, 25), [255, 0, 0, 255], "repeater copy at x={cx} must be rendered");
+        assert_eq!(
+            pixel_at(&rp_f0, 160, cx, 25),
+            [255, 0, 0, 255],
+            "repeater copy at x={cx} must be rendered"
+        );
     }
-    assert_eq!(pixel_at(&rp_f0, 160, 45, 25), [0, 0, 0, 0], "gap between repeater copies must be empty");
+    assert_eq!(
+        pixel_at(&rp_f0, 160, 45, 25),
+        [0, 0, 0, 0],
+        "gap between repeater copies must be empty"
+    );
 
     // 4. Auto-orient (`ao: 1`) on short spatial bezier segment `t=0..18` inside `op=1280`.
     let ao_short = r##"{
@@ -5793,11 +10098,29 @@ fn lottie_round35_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let ao_asset = CompiledAsset::decode(&compile_lottie_to_bytes(ao_short, LottieOptions::default()).unwrap()).unwrap();
+    let ao_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(ao_short, LottieOptions::default()).unwrap()).unwrap();
     // At frame 9 (t = 300ms), midpoint is (120, 100) with tangent ~+26.57 deg -> bar extends down-right toward (145, 112), NOT upward toward (120, 75).
-    let ao_f9 = rasterize_rgba(&ao_asset, 260, 200, RenderOptions { time_ms: Some(300), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ao_f9, 260, 145, 112), [255, 0, 0, 255], "auto-orient at frame 9 must rotate to ~26.57deg (down-right)");
-    assert_eq!(pixel_at(&ao_f9, 260, 120, 75), [0, 0, 0, 0], "auto-orient at frame 9 must not stay at -90deg (upward)");
+    let ao_f9 = rasterize_rgba(
+        &ao_asset,
+        260,
+        200,
+        RenderOptions {
+            time_ms: Some(300),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ao_f9, 260, 145, 112),
+        [255, 0, 0, 255],
+        "auto-orient at frame 9 must rotate to ~26.57deg (down-right)"
+    );
+    assert_eq!(
+        pixel_at(&ao_f9, 260, 120, 75),
+        [0, 0, 0, 0],
+        "auto-orient at frame 9 must not stay at -90deg (upward)"
+    );
 
     // 5. Two composed Trim Paths where first has full-cycle `o: 0 -> 360`.
     let dual_tm_off = r##"{
@@ -5812,11 +10135,30 @@ fn lottie_round35_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let dtm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(dual_tm_off, LottieOptions::default()).unwrap()).unwrap();
-    let dtm_f30 = rasterize_rgba(&dtm_asset, 120, 40, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let dtm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(dual_tm_off, LottieOptions::default()).unwrap())
+            .unwrap();
+    let dtm_f30 = rasterize_rgba(
+        &dtm_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At frame 30 (1000ms), visible span is [50%, 75%] of x=10..110 => x=60..85.
-    assert_eq!(pixel_at(&dtm_f30, 120, 72, 20), [255, 0, 0, 255], "composed dual trim offset at frame 30 must cover x=60..85");
-    assert_eq!(pixel_at(&dtm_f30, 120, 22, 20), [0, 0, 0, 0], "composed dual trim offset at frame 30 must not stay at x=10..35");
+    assert_eq!(
+        pixel_at(&dtm_f30, 120, 72, 20),
+        [255, 0, 0, 255],
+        "composed dual trim offset at frame 30 must cover x=60..85"
+    );
+    assert_eq!(
+        pixel_at(&dtm_f30, 120, 22, 20),
+        [0, 0, 0, 0],
+        "composed dual trim offset at frame 30 must not stay at x=10..35"
+    );
 
     // 6. Expression `effect('ADBE Slider Control')(1).value` matching by `mn` (matchName).
     let expr_mn = r##"{
@@ -5836,9 +10178,14 @@ fn lottie_round35_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let emn_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_mn, LottieOptions::default()).unwrap()).unwrap();
+    let emn_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_mn, LottieOptions::default()).unwrap()).unwrap();
     let emn_f0 = rasterize_rgba(&emn_asset, 60, 60, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&emn_f0, 60, 30, 30), [255, 0, 0, 255], "effect('ADBE Slider Control') must resolve via matchName `mn` to opacity 100");
+    assert_eq!(
+        pixel_at(&emn_f0, 60, 30, 30),
+        [255, 0, 0, 255],
+        "effect('ADBE Slider Control') must resolve via matchName `mn` to opacity 100"
+    );
 }
 
 #[test]
@@ -5855,9 +10202,14 @@ fn lottie_round36_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let r100_asset = CompiledAsset::decode(&compile_lottie_to_bytes(rep_100, LottieOptions::default()).unwrap()).unwrap();
+    let r100_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rep_100, LottieOptions::default()).unwrap()).unwrap();
     let r100_f0 = rasterize_rgba(&r100_asset, 400, 20, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&r100_f0, 400, 398, 10), [255, 0, 0, 255], "100th repeater copy at x=398 must be rendered");
+    assert_eq!(
+        pixel_at(&r100_f0, 400, 398, 10),
+        [255, 0, 0, 255],
+        "100th repeater copy at x=398 must be rendered"
+    );
 
     // 2. Trailing `tm` after `rp` trims all repeated copies to zero length.
     let rep_tm = r##"{
@@ -5872,9 +10224,13 @@ fn lottie_round36_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let rtm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(rep_tm, LottieOptions::default()).unwrap()).unwrap();
+    let rtm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rep_tm, LottieOptions::default()).unwrap()).unwrap();
     let rtm_f0 = rasterize_rgba(&rtm_asset, 100, 50, RenderOptions::default()).unwrap();
-    assert!(rtm_f0.as_chunks::<4>().0.iter().all(|px| px[3] == 0), "trailing zero trim after repeater must leave canvas empty");
+    assert!(
+        rtm_f0.as_chunks::<4>().0.iter().all(|px| px[3] == 0),
+        "trailing zero trim after repeater must leave canvas empty"
+    );
 
     // 3. Independent `gr` after `rp` paints underneath the repeated shapes (red on top of blue at (75,25)).
     let rep_order = r##"{
@@ -5893,9 +10249,15 @@ fn lottie_round36_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let ro_asset = CompiledAsset::decode(&compile_lottie_to_bytes(rep_order, LottieOptions::default()).unwrap()).unwrap();
+    let ro_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rep_order, LottieOptions::default()).unwrap())
+            .unwrap();
     let ro_f0 = rasterize_rgba(&ro_asset, 100, 50, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&ro_f0, 100, 75, 25), [255, 0, 0, 255], "repeated red rect must paint on top of later blue group at (75,25)");
+    assert_eq!(
+        pixel_at(&ro_f0, 100, 75, 25),
+        [255, 0, 0, 255],
+        "repeated red rect must paint on top of later blue group at (75,25)"
+    );
 
     // 4. Path expression shifting topology-changing hold keyframe via `valueAtTime(time - 0.5)`.
     let path_expr_topo = r##"{
@@ -5915,11 +10277,39 @@ fn lottie_round36_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let pet_asset = CompiledAsset::decode(&compile_lottie_to_bytes(path_expr_topo, LottieOptions::default()).unwrap()).unwrap();
-    let pet_f10 = rasterize_rgba(&pet_asset, 120, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    let pet_f30 = rasterize_rgba(&pet_asset, 120, 120, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&pet_f10, 120, 80, 80), [0, 0, 0, 0], "at frame 10 delayed path must still be triangle (empty at 80,80)");
-    assert_eq!(pixel_at(&pet_f30, 120, 80, 80), [255, 0, 0, 255], "at frame 30 delayed path must jump to square (filled at 80,80)");
+    let pet_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(path_expr_topo, LottieOptions::default()).unwrap())
+            .unwrap();
+    let pet_f10 = rasterize_rgba(
+        &pet_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let pet_f30 = rasterize_rgba(
+        &pet_asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&pet_f10, 120, 80, 80),
+        [0, 0, 0, 0],
+        "at frame 10 delayed path must still be triangle (empty at 80,80)"
+    );
+    assert_eq!(
+        pixel_at(&pet_f30, 120, 80, 80),
+        [255, 0, 0, 255],
+        "at frame 30 delayed path must jump to square (filled at 80,80)"
+    );
 
     // 5. Aliased `thisComp.layer.bind(thisComp)` dependency resolution regardless of layer array order.
     let bind_dep = r##"{
@@ -5937,9 +10327,14 @@ fn lottie_round36_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let bd_asset = CompiledAsset::decode(&compile_lottie_to_bytes(bind_dep, LottieOptions::default()).unwrap()).unwrap();
+    let bd_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(bind_dep, LottieOptions::default()).unwrap()).unwrap();
     let bd_f0 = rasterize_rgba(&bd_asset, 140, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&bd_f0, 140, 100, 50), [255, 0, 0, 255], "aliased thisComp.layer.bind must read Driver's evaluated opacity=100");
+    assert_eq!(
+        pixel_at(&bd_f0, 140, 100, 50),
+        [255, 0, 0, 255],
+        "aliased thisComp.layer.bind must read Driver's evaluated opacity=100"
+    );
 
     // 6. `wiggle(0, 100)` keeps constant noise offset across time (does not coerce freq=0 to 1 Hz).
     let wig_zero = r##"{
@@ -5950,9 +10345,28 @@ fn lottie_round36_full_review_p1_p2_regressions() {
             "shapes":[{"ty":"rc","p":{"k":[0,0]},"s":{"k":[20,20]},"r":{"k":0}},{"ty":"fl","c":{"k":[1,0,0,1]},"o":{"k":100}}]
         }]
     }"##;
-    let wz_asset = CompiledAsset::decode(&compile_lottie_to_bytes(wig_zero, LottieOptions::default()).unwrap()).unwrap();
-    let wz_f0 = rasterize_rgba(&wz_asset, 400, 400, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let wz_f30 = rasterize_rgba(&wz_asset, 400, 400, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let wz_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(wig_zero, LottieOptions::default()).unwrap()).unwrap();
+    let wz_f0 = rasterize_rgba(
+        &wz_asset,
+        400,
+        400,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let wz_f30 = rasterize_rgba(
+        &wz_asset,
+        400,
+        400,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(wz_f0, wz_f30, "wiggle(0, 100) must produce identical frames at t=0 and t=1s");
 }
 
@@ -5976,9 +10390,24 @@ fn lottie_round37_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let ro_asset = CompiledAsset::decode(&compile_lottie_to_bytes(rep_overshoot, LottieOptions::default()).unwrap()).unwrap();
-    let ro_f30 = rasterize_rgba(&ro_asset, 200, 40, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&ro_f30, 200, 130, 20), [255, 0, 0, 255], "cubic-bezier overshoot must render copy 12 at (130,20)");
+    let ro_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rep_overshoot, LottieOptions::default()).unwrap())
+            .unwrap();
+    let ro_f30 = rasterize_rgba(
+        &ro_asset,
+        200,
+        40,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&ro_f30, 200, 130, 20),
+        [255, 0, 0, 255],
+        "cubic-bezier overshoot must render copy 12 at (130,20)"
+    );
 
     // 2. Subgroup with `el` + `rp` + animated `tr` painted by outer `st` must render all 3 stroked circles.
     let sub_rp_outer_st = r##"{
@@ -5995,10 +10424,25 @@ fn lottie_round37_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sros_asset = CompiledAsset::decode(&compile_lottie_to_bytes(sub_rp_outer_st, LottieOptions::default()).unwrap()).unwrap();
-    let sros_f0 = rasterize_rgba(&sros_asset, 140, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let sros_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sub_rp_outer_st, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sros_f0 = rasterize_rgba(
+        &sros_asset,
+        140,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     for cx in [20u32, 50, 80] {
-        assert_eq!(pixel_at(&sros_f0, 140, cx + 8, 30), [255, 0, 0, 255], "stroked repeated circle at cx={cx} must be visible");
+        assert_eq!(
+            pixel_at(&sros_f0, 140, cx + 8, 30),
+            [255, 0, 0, 255],
+            "stroked repeated circle at cx={cx} must be visible"
+        );
     }
 
     // 3. Difference (`mode: "f"`) mask over identical `mode: "a"` mask cancels the overlap via even-odd fill.
@@ -6013,10 +10457,20 @@ fn lottie_round37_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let dm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(diff_mask, LottieOptions::default()).unwrap()).unwrap();
+    let dm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(diff_mask, LottieOptions::default()).unwrap())
+            .unwrap();
     let dm_f0 = rasterize_rgba(&dm_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&dm_f0, 100, 10, 10), [255, 0, 0, 255], "outer border outside difference mask must stay red");
-    assert_eq!(pixel_at(&dm_f0, 100, 50, 50)[3], 0, "inner region overlapped by mode=f mask must be transparent");
+    assert_eq!(
+        pixel_at(&dm_f0, 100, 10, 10),
+        [255, 0, 0, 255],
+        "outer border outside difference mask must stay red"
+    );
+    assert_eq!(
+        pixel_at(&dm_f0, 100, 50, 50)[3],
+        0,
+        "inner region overlapped by mode=f mask must be transparent"
+    );
 
     // 4. Time-remapped precomp with >128 `ks.o` keyframes must preserve opaque spike at local frame 135.
     let mut kfs = Vec::new();
@@ -6028,9 +10482,24 @@ fn lottie_round37_full_review_p1_p2_regressions() {
         r##"{{"w":40,"h":40,"fr":30,"ip":0,"op":70,"assets":[{{"id":"sub","layers":[{{"ty":1,"sw":40,"sh":40,"sc":"#ff0000","ip":0,"op":140,"ks":{{"o":{{"a":1,"k":[{}]}}}}}}]}}],"layers":[{{"ty":0,"refId":"sub","w":40,"h":40,"ip":0,"op":70,"tm":{{"a":1,"k":[{{"t":0,"s":[0]}},{{"t":70,"s":[4.6666667]}}]}}}}]}}"##,
         kfs.join(",")
     );
-    let mkt_asset = CompiledAsset::decode(&compile_lottie_to_bytes(&many_kf_tm, LottieOptions::default()).unwrap()).unwrap();
-    let mkt_spike = rasterize_rgba(&mkt_asset, 40, 40, RenderOptions { time_ms: Some(2258), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&mkt_spike, 40, 20, 20), [255, 0, 0, 255], "time-remapped precomp with 140 opacity keyframes must hit opaque spike at local frame 135");
+    let mkt_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(&many_kf_tm, LottieOptions::default()).unwrap())
+            .unwrap();
+    let mkt_spike = rasterize_rgba(
+        &mkt_asset,
+        40,
+        40,
+        RenderOptions {
+            time_ms: Some(2258),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&mkt_spike, 40, 20, 20),
+        [255, 0, 0, 255],
+        "time-remapped precomp with 140 opacity keyframes must hit opaque spike at local frame 135"
+    );
 
     // 5. Static time-remapped precomp (`tm: 0.5`) preserves `ao: 1` vertical motion tangent (90deg rotation).
     let static_tm_ao = r##"{
@@ -6051,10 +10520,20 @@ fn lottie_round37_full_review_p1_p2_regressions() {
             "tm":{"a":0,"k":0.5}
         }]
     }"##;
-    let sta_asset = CompiledAsset::decode(&compile_lottie_to_bytes(static_tm_ao, LottieOptions::default()).unwrap()).unwrap();
+    let sta_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(static_tm_ao, LottieOptions::default()).unwrap())
+            .unwrap();
     let sta_f0 = rasterize_rgba(&sta_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&sta_f0, 100, 50, 65), [255, 0, 0, 255], "static tm=0.5 with ao=1 must orient horizontal bar vertically to cover (50,65)");
-    assert_eq!(pixel_at(&sta_f0, 100, 65, 50)[3], 0, "static tm=0.5 with ao=1 must not stay horizontal at (65,50)");
+    assert_eq!(
+        pixel_at(&sta_f0, 100, 50, 65),
+        [255, 0, 0, 255],
+        "static tm=0.5 with ao=1 must orient horizontal bar vertically to cover (50,65)"
+    );
+    assert_eq!(
+        pixel_at(&sta_f0, 100, 65, 50)[3],
+        0,
+        "static tm=0.5 with ao=1 must not stay horizontal at (65,50)"
+    );
 
     // 6. `thisComp.layer(rotation.value).position.value` must evaluate same-layer `rotation` first.
     let dyn_layer_idx = r##"{
@@ -6075,10 +10554,20 @@ fn lottie_round37_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let dli_asset = CompiledAsset::decode(&compile_lottie_to_bytes(dyn_layer_idx, LottieOptions::default()).unwrap()).unwrap();
+    let dli_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(dyn_layer_idx, LottieOptions::default()).unwrap())
+            .unwrap();
     let dli_f0 = rasterize_rgba(&dli_asset, 100, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&dli_f0, 100, 75, 50), [255, 0, 0, 255], "thisComp.layer(rotation.value) must resolve L2 at (75,50)");
-    assert_eq!(pixel_at(&dli_f0, 100, 20, 50)[3], 0, "must not read stale base rotation=1 at (20,50)");
+    assert_eq!(
+        pixel_at(&dli_f0, 100, 75, 50),
+        [255, 0, 0, 255],
+        "thisComp.layer(rotation.value) must resolve L2 at (75,50)"
+    );
+    assert_eq!(
+        pixel_at(&dli_f0, 100, 20, 50)[3],
+        0,
+        "must not read stale base rotation=1 at (20,50)"
+    );
 
     // 7. Independent `p.x` and `p.y` calling `random(20, 180)` on the same layer must get distinct seeds (`x != y`).
     let sep_rand = r##"{
@@ -6095,7 +10584,8 @@ fn lottie_round37_full_review_p1_p2_regressions() {
             "shapes":[{"ty":"rc","p":{"k":[0,0]},"s":{"k":[10,10]},"r":{"k":0}},{"ty":"fl","c":{"k":[1,0,0,1]},"o":{"k":100}}]
         }]
     }"##;
-    let sr_asset = CompiledAsset::decode(&compile_lottie_to_bytes(sep_rand, LottieOptions::default()).unwrap()).unwrap();
+    let sr_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sep_rand, LottieOptions::default()).unwrap()).unwrap();
     let sr_f0 = rasterize_rgba(&sr_asset, 200, 200, RenderOptions::default()).unwrap();
     let mut sum_x = 0u64;
     let mut sum_y = 0u64;
@@ -6112,7 +10602,10 @@ fn lottie_round37_full_review_p1_p2_regressions() {
     assert!(cnt >= 50, "random box must be rendered");
     let cx = (sum_x / cnt) as i32;
     let cy = (sum_y / cnt) as i32;
-    assert!((cx - cy).abs() >= 3, "p.x and p.y random() must use distinct property seeds (cx={cx}, cy={cy})");
+    assert!(
+        (cx - cy).abs() >= 3,
+        "p.x and p.y random() must use distinct property seeds (cx={cx}, cy={cy})"
+    );
 }
 
 #[test]
@@ -6130,9 +10623,15 @@ fn lottie_round38_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let mad_asset = CompiledAsset::decode(&compile_lottie_to_bytes(multi_add_diff, LottieOptions::default()).unwrap()).unwrap();
+    let mad_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(multi_add_diff, LottieOptions::default()).unwrap())
+            .unwrap();
     let mad_f0 = rasterize_rgba(&mad_asset, 100, 50, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&mad_f0, 100, 20, 25)[3], 0, "left rect must be cancelled by Difference mask");
+    assert_eq!(
+        pixel_at(&mad_f0, 100, 20, 25)[3],
+        0,
+        "left rect must be cancelled by Difference mask"
+    );
     assert_eq!(pixel_at(&mad_f0, 100, 80, 25), [255, 0, 0, 255], "right rect must remain red");
 
     // 2. Outer solid fill `fl` over animated subgroup containing Repeater `rp` renders all 3 copies.
@@ -6150,10 +10649,25 @@ fn lottie_round38_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let srf_asset = CompiledAsset::decode(&compile_lottie_to_bytes(sub_rp_fl, LottieOptions::default()).unwrap()).unwrap();
-    let srf_f0 = rasterize_rgba(&srf_asset, 120, 40, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let srf_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sub_rp_fl, LottieOptions::default()).unwrap())
+            .unwrap();
+    let srf_f0 = rasterize_rgba(
+        &srf_asset,
+        120,
+        40,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     for cx in [15u32, 50, 85] {
-        assert_eq!(pixel_at(&srf_f0, 120, cx, 20), [255, 0, 0, 255], "repeated filled rect at cx={cx} must render");
+        assert_eq!(
+            pixel_at(&srf_f0, 120, cx, 20),
+            [255, 0, 0, 255],
+            "repeated filled rect at cx={cx} must render"
+        );
     }
 
     // 3. Single animated subgroup with 2 overlapping shapes under 50% outer stroke composites at ~50% alpha (not 75%).
@@ -6171,10 +10685,24 @@ fn lottie_round38_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sos_asset = CompiledAsset::decode(&compile_lottie_to_bytes(sub_overlap_st, LottieOptions::default()).unwrap()).unwrap();
-    let sos_f0 = rasterize_rgba(&sos_asset, 80, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let sos_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(sub_overlap_st, LottieOptions::default()).unwrap())
+            .unwrap();
+    let sos_f0 = rasterize_rgba(
+        &sos_asset,
+        80,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let sos_a = pixel_at(&sos_f0, 80, 30, 10)[3];
-    assert!((sos_a as i32 - 128).abs() <= 4, "single animated subgroup with 2 overlapping shapes under 50% outer stroke must composite once (~128), got {sos_a}");
+    assert!(
+        (sos_a as i32 - 128).abs() <= 4,
+        "single animated subgroup with 2 overlapping shapes under 50% outer stroke must composite once (~128), got {sos_a}"
+    );
 
     // 4. Merge Paths Intersect (`mm: 4`) fills only overlap `[40,50] x [10,50]`.
     let mm_intersect = r##"{
@@ -6189,11 +10717,25 @@ fn lottie_round38_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let mmi_asset = CompiledAsset::decode(&compile_lottie_to_bytes(mm_intersect, LottieOptions::default()).unwrap()).unwrap();
+    let mmi_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(mm_intersect, LottieOptions::default()).unwrap())
+            .unwrap();
     let mmi_f0 = rasterize_rgba(&mmi_asset, 100, 60, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&mmi_f0, 100, 45, 30), [255, 0, 0, 255], "intersect region (45,30) must be red");
-    assert_eq!(pixel_at(&mmi_f0, 100, 20, 30)[3], 0, "left non-overlap (20,30) must be transparent");
-    assert_eq!(pixel_at(&mmi_f0, 100, 70, 30)[3], 0, "right non-overlap (70,30) must be transparent");
+    assert_eq!(
+        pixel_at(&mmi_f0, 100, 45, 30),
+        [255, 0, 0, 255],
+        "intersect region (45,30) must be red"
+    );
+    assert_eq!(
+        pixel_at(&mmi_f0, 100, 20, 30)[3],
+        0,
+        "left non-overlap (20,30) must be transparent"
+    );
+    assert_eq!(
+        pixel_at(&mmi_f0, 100, 70, 30)[3],
+        0,
+        "right non-overlap (70,30) must be transparent"
+    );
 
     // 5. Crossing animated rect size `[20,200] -> [200,20]` with `r=100` reaches circle (`r=55`) at frame 5.
     let cross_rect = r##"{
@@ -6206,11 +10748,30 @@ fn lottie_round38_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let cr_asset = CompiledAsset::decode(&compile_lottie_to_bytes(cross_rect, LottieOptions::default()).unwrap()).unwrap();
-    let cr_f5 = rasterize_rgba(&cr_asset, 240, 240, RenderOptions { time_secs: Some(5.0 / 30.0), ..Default::default() }).unwrap();
+    let cr_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(cross_rect, LottieOptions::default()).unwrap())
+            .unwrap();
+    let cr_f5 = rasterize_rgba(
+        &cr_asset,
+        240,
+        240,
+        RenderOptions {
+            time_secs: Some(5.0 / 30.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At frame 5, 110x110 centered at (120,120) with r=55 is a circle: corner (72,72) is outside circle (dist ~67.9 > 55) whereas r=10 square covers it!
-    assert_eq!(pixel_at(&cr_f5, 240, 120, 120), [255, 0, 0, 255], "center of crossing rect at frame 5 must be red");
-    assert_eq!(pixel_at(&cr_f5, 240, 72, 72)[3], 0, "corner (72,72) must be rounded off by r=55 circle at frame 5");
+    assert_eq!(
+        pixel_at(&cr_f5, 240, 120, 120),
+        [255, 0, 0, 255],
+        "center of crossing rect at frame 5 must be red"
+    );
+    assert_eq!(
+        pixel_at(&cr_f5, 240, 72, 72)[3],
+        0,
+        "corner (72,72) must be rounded off by r=55 circle at frame 5"
+    );
 
     // 6. Static `tm: 1.0` freezing `ao: 1` layer AFTER motion ended (`t: 0..15`) preserves 90deg vertical orientation.
     let frozen_ao_after = r##"{
@@ -6228,10 +10789,20 @@ fn lottie_round38_full_review_p1_p2_regressions() {
         }],
         "layers":[{"ty":0,"refId":"A","w":200,"h":200,"ip":0,"op":60,"tm":{"a":0,"k":1}}]
     }"##;
-    let faa_asset = CompiledAsset::decode(&compile_lottie_to_bytes(frozen_ao_after, LottieOptions::default()).unwrap()).unwrap();
+    let faa_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(frozen_ao_after, LottieOptions::default()).unwrap())
+            .unwrap();
     let faa_f0 = rasterize_rgba(&faa_asset, 200, 200, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&faa_f0, 200, 100, 150), [255, 0, 0, 255], "frozen post-motion ao=1 must stay vertical at (100,150)");
-    assert_eq!(pixel_at(&faa_f0, 200, 130, 120)[3], 0, "frozen post-motion ao=1 must not revert to horizontal at (130,120)");
+    assert_eq!(
+        pixel_at(&faa_f0, 200, 100, 150),
+        [255, 0, 0, 255],
+        "frozen post-motion ao=1 must stay vertical at (100,150)"
+    );
+    assert_eq!(
+        pixel_at(&faa_f0, 200, 130, 120)[3],
+        0,
+        "frozen post-motion ao=1 must not revert to horizontal at (130,120)"
+    );
 
     // 7. `thisComp.layer(thisLayer.name).transform.opacity.value` sees same-layer evaluated `opacity = 100`.
     let self_name_expr = r##"{
@@ -6248,9 +10819,15 @@ fn lottie_round38_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let sne_asset = CompiledAsset::decode(&compile_lottie_to_bytes(self_name_expr, LottieOptions::default()).unwrap()).unwrap();
+    let sne_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(self_name_expr, LottieOptions::default()).unwrap())
+            .unwrap();
     let sne_f0 = rasterize_rgba(&sne_asset, 140, 100, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&sne_f0, 140, 100, 50), [255, 0, 0, 255], "thisComp.layer(thisLayer.name) must read evaluated opacity=100 -> (100,50)");
+    assert_eq!(
+        pixel_at(&sne_f0, 140, 100, 50),
+        [255, 0, 0, 255],
+        "thisComp.layer(thisLayer.name) must read evaluated opacity=100 -> (100,50)"
+    );
 }
 
 #[test]
@@ -6272,11 +10849,34 @@ fn lottie_round39_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let msa_asset = CompiledAsset::decode(&compile_lottie_to_bytes(mm_sub_and_after, LottieOptions::default()).unwrap()).unwrap();
-    let msa_f0 = rasterize_rgba(&msa_asset, 100, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&msa_f0, 100, 40, 30), [255, 0, 0, 255], "intersect region x=30..50 must be red");
-    assert_eq!(pixel_at(&msa_f0, 100, 20, 30)[3], 0, "left non-overlap x=20 must be transparent");
-    assert_eq!(pixel_at(&msa_f0, 100, 90, 30), [255, 0, 0, 255], "post-mm rect at x=90 must remain red");
+    let msa_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(mm_sub_and_after, LottieOptions::default()).unwrap())
+            .unwrap();
+    let msa_f0 = rasterize_rgba(
+        &msa_asset,
+        100,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&msa_f0, 100, 40, 30),
+        [255, 0, 0, 255],
+        "intersect region x=30..50 must be red"
+    );
+    assert_eq!(
+        pixel_at(&msa_f0, 100, 20, 30)[3],
+        0,
+        "left non-overlap x=20 must be transparent"
+    );
+    assert_eq!(
+        pixel_at(&msa_f0, 100, 90, 30),
+        [255, 0, 0, 255],
+        "post-mm rect at x=90 must remain red"
+    );
 
     let mm_add_rev = r##"{
         "w":100,"h":60,"fr":30,"ip":0,"op":30,
@@ -6290,9 +10890,15 @@ fn lottie_round39_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let mar_asset = CompiledAsset::decode(&compile_lottie_to_bytes(mm_add_rev, LottieOptions::default()).unwrap()).unwrap();
+    let mar_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(mm_add_rev, LottieOptions::default()).unwrap())
+            .unwrap();
     let mar_f0 = rasterize_rgba(&mar_asset, 100, 60, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&mar_f0, 100, 50, 30), [255, 0, 0, 255], "mm=2 Add union must fill center despite reversed inner winding");
+    assert_eq!(
+        pixel_at(&mar_f0, 100, 50, 30),
+        [255, 0, 0, 255],
+        "mm=2 Add union must fill center despite reversed inner winding"
+    );
 
     // 2. Animated opacity Add + Difference (`mode: "f"`) masks preserve both disjoint regions and animated opacity.
     let anim_diff_mask = r##"{
@@ -6306,12 +10912,43 @@ fn lottie_round39_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let adm_asset = CompiledAsset::decode(&compile_lottie_to_bytes(anim_diff_mask, LottieOptions::default()).unwrap()).unwrap();
-    let adm_f0 = rasterize_rgba(&adm_asset, 100, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let adm_f30 = rasterize_rgba(&adm_asset, 100, 60, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&adm_f0, 100, 75, 30), [255, 0, 0, 255], "disjoint Difference mask right rect must stay opaque at f0");
-    assert_eq!(pixel_at(&adm_f30, 100, 75, 30), [255, 0, 0, 255], "disjoint Difference mask right rect must stay opaque at f30");
-    assert!((pixel_at(&adm_f30, 100, 25, 30)[3] as i32 - 128).abs() <= 4, "animated Add mask left rect must be ~50% alpha at f30");
+    let adm_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(anim_diff_mask, LottieOptions::default()).unwrap())
+            .unwrap();
+    let adm_f0 = rasterize_rgba(
+        &adm_asset,
+        100,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let adm_f30 = rasterize_rgba(
+        &adm_asset,
+        100,
+        60,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&adm_f0, 100, 75, 30),
+        [255, 0, 0, 255],
+        "disjoint Difference mask right rect must stay opaque at f0"
+    );
+    assert_eq!(
+        pixel_at(&adm_f30, 100, 75, 30),
+        [255, 0, 0, 255],
+        "disjoint Difference mask right rect must stay opaque at f30"
+    );
+    assert!(
+        (pixel_at(&adm_f30, 100, 25, 30)[3] as i32 - 128).abs() <= 4,
+        "animated Add mask left rect must be ~50% alpha at f30"
+    );
 
     // 3. Outer stroke over subgroup containing Repeater with `so=100, eo=50` renders all 3 copies with decreasing opacity.
     let rp_eo_outer_st = r##"{
@@ -6328,11 +10965,31 @@ fn lottie_round39_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let reo_asset = CompiledAsset::decode(&compile_lottie_to_bytes(rp_eo_outer_st, LottieOptions::default()).unwrap()).unwrap();
-    let reo_f0 = rasterize_rgba(&reo_asset, 100, 60, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    assert!(pixel_at(&reo_f0, 100, 15, 20)[3] > 240, "copy 0 stroke at (15,20) must be opaque");
-    assert!((pixel_at(&reo_f0, 100, 45, 20)[3] as i32 - 191).abs() <= 10, "copy 1 stroke at (45,20) must be ~75% alpha");
-    assert!((pixel_at(&reo_f0, 100, 75, 20)[3] as i32 - 128).abs() <= 10, "copy 2 stroke at (75,20) must be ~50% alpha");
+    let reo_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(rp_eo_outer_st, LottieOptions::default()).unwrap())
+            .unwrap();
+    let reo_f0 = rasterize_rgba(
+        &reo_asset,
+        100,
+        60,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        pixel_at(&reo_f0, 100, 15, 20)[3] > 240,
+        "copy 0 stroke at (15,20) must be opaque"
+    );
+    assert!(
+        (pixel_at(&reo_f0, 100, 45, 20)[3] as i32 - 191).abs() <= 10,
+        "copy 1 stroke at (45,20) must be ~75% alpha"
+    );
+    assert!(
+        (pixel_at(&reo_f0, 100, 75, 20)[3] as i32 - 128).abs() <= 10,
+        "copy 2 stroke at (75,20) must be ~50% alpha"
+    );
 
     // 4. Decreasing polygon `pt: 5 -> 4` over [0, 20] renders 4-gon at frame 10 (covering bottom vertex `(100, 175)`).
     let dec_poly = r##"{
@@ -6345,9 +11002,23 @@ fn lottie_round39_full_review_p1_p2_regressions() {
             ]
         }]
     }"##;
-    let dp_asset = CompiledAsset::decode(&compile_lottie_to_bytes(dec_poly, LottieOptions::default()).unwrap()).unwrap();
-    let dp_f10 = rasterize_rgba(&dp_asset, 200, 200, RenderOptions { time_secs: Some(10.0 / 25.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&dp_f10, 200, 100, 175)[3], 255, "decreasing pt 5->4 at frame 10 must be 4-gon covering (100,175)");
+    let dp_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(dec_poly, LottieOptions::default()).unwrap()).unwrap();
+    let dp_f10 = rasterize_rgba(
+        &dp_asset,
+        200,
+        200,
+        RenderOptions {
+            time_secs: Some(10.0 / 25.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&dp_f10, 200, 100, 175)[3],
+        255,
+        "decreasing pt 5->4 at frame 10 must be 4-gon covering (100,175)"
+    );
 
     // 5. Dynamic `tm` preserves short spatial Bezier curve arc midpoint `(120, 200)` at main frame 2.
     let tm_short_curve = r##"{
@@ -6365,10 +11036,29 @@ fn lottie_round39_full_review_p1_p2_regressions() {
             "tm":{"a":1,"k":[{"t":0,"s":[0]},{"t":25,"s":[1]},{"t":50,"s":[0]}]}
         }]
     }"##;
-    let tsc_asset = CompiledAsset::decode(&compile_lottie_to_bytes(tm_short_curve, LottieOptions::default()).unwrap()).unwrap();
-    let tsc_f2 = rasterize_rgba(&tsc_asset, 240, 240, RenderOptions { time_secs: Some(2.0 / 25.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&tsc_f2, 240, 120, 200), [255, 0, 0, 255], "time-remapped short spatial Bezier must pass through midpoint (120,200)");
-    assert_eq!(pixel_at(&tsc_f2, 240, 120, 20)[3], 0, "must not flatten to straight chord (120,20)");
+    let tsc_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(tm_short_curve, LottieOptions::default()).unwrap())
+            .unwrap();
+    let tsc_f2 = rasterize_rgba(
+        &tsc_asset,
+        240,
+        240,
+        RenderOptions {
+            time_secs: Some(2.0 / 25.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&tsc_f2, 240, 120, 200),
+        [255, 0, 0, 255],
+        "time-remapped short spatial Bezier must pass through midpoint (120,200)"
+    );
+    assert_eq!(
+        pixel_at(&tsc_f2, 240, 120, 20)[3],
+        0,
+        "must not flatten to straight chord (120,20)"
+    );
 
     // 6. Static `tm: 1.0` freezing `ao: 1` at right-angle corner uses outgoing 90deg tangent (vertical, not 45deg).
     let frozen_ao_corner = r##"{
@@ -6383,10 +11073,20 @@ fn lottie_round39_full_review_p1_p2_regressions() {
         }],
         "layers":[{"ty":0,"refId":"A","w":200,"h":200,"ip":0,"op":75,"tm":{"a":0,"k":1}}]
     }"##;
-    let fac_asset = CompiledAsset::decode(&compile_lottie_to_bytes(frozen_ao_corner, LottieOptions::default()).unwrap()).unwrap();
+    let fac_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(frozen_ao_corner, LottieOptions::default()).unwrap())
+            .unwrap();
     let fac_f0 = rasterize_rgba(&fac_asset, 200, 200, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&fac_f0, 200, 120, 50), [255, 0, 0, 255], "frozen ao=1 at corner must orient vertically (90deg) covering (120,50)");
-    assert_eq!(pixel_at(&fac_f0, 200, 140, 40)[3], 0, "must not average to 45deg diagonal at (140,40)");
+    assert_eq!(
+        pixel_at(&fac_f0, 200, 120, 50),
+        [255, 0, 0, 255],
+        "frozen ao=1 at corner must orient vertically (90deg) covering (120,50)"
+    );
+    assert_eq!(
+        pixel_at(&fac_f0, 200, 140, 40)[3],
+        0,
+        "must not average to 45deg diagonal at (140,40)"
+    );
 
     // 7. Expression RDP simplification preserves quadratic slider `time*time/400` AND dynamic `transform[thisLayer.name]` reads evaluated opacity=100.
     let expr_rdp_and_dyn = r##"{
@@ -6408,11 +11108,30 @@ fn lottie_round39_full_review_p1_p2_regressions() {
             }
         ]
     }"##;
-    let erd_asset = CompiledAsset::decode(&compile_lottie_to_bytes(expr_rdp_and_dyn, LottieOptions::default()).unwrap()).unwrap();
-    let erd_f100 = rasterize_rgba(&erd_asset, 900, 120, RenderOptions { time_secs: Some(4.0), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&erd_f100, 900, 220, 20), [255, 0, 0, 255], "RDP simplified quadratic slider must keep red box at x=220 at t=4s");
+    let erd_asset =
+        CompiledAsset::decode(&compile_lottie_to_bytes(expr_rdp_and_dyn, LottieOptions::default()).unwrap())
+            .unwrap();
+    let erd_f100 = rasterize_rgba(
+        &erd_asset,
+        900,
+        120,
+        RenderOptions {
+            time_secs: Some(4.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&erd_f100, 900, 220, 20),
+        [255, 0, 0, 255],
+        "RDP simplified quadratic slider must keep red box at x=220 at t=4s"
+    );
     assert_eq!(pixel_at(&erd_f100, 900, 420, 20)[3], 0, "must not drift linearly to x=420");
-    assert_eq!(pixel_at(&erd_f100, 900, 220, 80), [0, 0, 255, 255], "thisLayer.transform[thisLayer.name] must read evaluated opacity=100 -> x=220");
+    assert_eq!(
+        pixel_at(&erd_f100, 900, 220, 80),
+        [0, 0, 255, 255],
+        "thisLayer.transform[thisLayer.name] must read evaluated opacity=100 -> x=220"
+    );
 }
 
 #[test]
@@ -6442,12 +11161,37 @@ fn lottie_real_asset_expression_and_mask_regressions() {
             ]
         }]
     }"##;
-    let bhc = CompiledAsset::decode(&compile_lottie_to_bytes(bm_helpers_and_comp, LottieOptions::default()).unwrap()).unwrap();
-    let bhc_0 = rasterize_rgba(&bhc, 200, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let bhc_mid = rasterize_rgba(&bhc, 200, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let bhc = CompiledAsset::decode(
+        &compile_lottie_to_bytes(bm_helpers_and_comp, LottieOptions::default()).unwrap(),
+    )
+    .unwrap();
+    let bhc_0 = rasterize_rgba(
+        &bhc,
+        200,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let bhc_mid = rasterize_rgba(
+        &bhc,
+        200,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Base x goes 20 -> 100 (omitted `"a"` keyframed!), + (-(-40)) = +40 => 60 -> 140 (100 at t=500ms); color from comp('_ctrl') is green.
     assert_eq!(pixel_at(&bhc_0, 200, 60, 60), [0, 255, 0, 255], "t=0 box must be green at x=60");
-    assert_eq!(pixel_at(&bhc_mid, 200, 100, 60), [0, 255, 0, 255], "t=500ms omitted-a keyframe + $bm_neg/mod must move box to x=100");
+    assert_eq!(
+        pixel_at(&bhc_mid, 200, 100, 60),
+        [0, 255, 0, 255],
+        "t=500ms omitted-a keyframe + $bm_neg/mod must move box to x=100"
+    );
 
     // 2. AE "Create Nulls From Paths" pattern: Layer Control (`ty: 10`), `createPath`, `points()`, `toComp()`, `fromCompToSurface()`.
     let nulls_from_path = r##"{
@@ -6480,9 +11224,15 @@ fn lottie_real_asset_expression_and_mask_regressions() {
             }
         ]
     }"##;
-    let nfp = CompiledAsset::decode(&compile_lottie_to_bytes(nulls_from_path, LottieOptions::default()).unwrap()).unwrap();
+    let nfp =
+        CompiledAsset::decode(&compile_lottie_to_bytes(nulls_from_path, LottieOptions::default()).unwrap())
+            .unwrap();
     let nfp_px = rasterize_rgba(&nfp, 120, 120, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&nfp_px, 120, 60, 60), [0, 0, 255, 255], "Layer Control + createPath must fill [20..100]^2 blue");
+    assert_eq!(
+        pixel_at(&nfp_px, 120, 60, 60),
+        [0, 0, 255, 255],
+        "Layer Control + createPath must fill [20..100]^2 blue"
+    );
     assert_eq!(pixel_at(&nfp_px, 120, 5, 5)[3], 0, "outside null quad must stay transparent");
 
     // 3. Shape group `Contents` accessor + `pointOnPath` + `parent`/`hasParent` + `propertyGroup(1)`.
@@ -6513,7 +11263,12 @@ fn lottie_real_asset_expression_and_mask_regressions() {
             }
         ]
     }"##;
-    let pf = CompiledAsset::decode(&compile_lottie_to_bytes(path_follow, LottieOptions::default()).unwrap()).unwrap();
+    let pf = CompiledAsset::decode(&compile_lottie_to_bytes(path_follow, LottieOptions::default()).unwrap())
+        .unwrap();
     let pf_px = rasterize_rgba(&pf, 120, 120, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&pf_px, 120, 60, 60), [255, 0, 0, 255], "pointOnPath(0.5) via Contents accessor must place red dot at (60,60)");
+    assert_eq!(
+        pixel_at(&pf_px, 120, 60, 60),
+        [255, 0, 0, 255],
+        "pointOnPath(0.5) via Contents accessor must place red dot at (60,60)"
+    );
 }

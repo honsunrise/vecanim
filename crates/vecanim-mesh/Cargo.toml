@@ -1,0 +1,21 @@
+[package]
+name = "vecanim-mesh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+description = "Pure-Rust no_std 2D textured triangle mesh rasterizer and unified rigged puppet renderer for vecanim"
+keywords = ["no-std", "embedded", "mesh", "inochi2d", "rasterizer"]
+categories = ["no-std", "embedded", "graphics", "rendering"]
+include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**"]
+
+[features]
+default = ["alloc"]
+alloc = ["vecanim/alloc", "vecanim-ir/alloc", "vecanim-rig/alloc"]
+
+[dependencies]
+vecanim = { workspace = true }
+vecanim-ir = { workspace = true }
+vecanim-rig = { workspace = true }

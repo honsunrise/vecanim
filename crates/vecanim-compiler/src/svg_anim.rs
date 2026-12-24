@@ -12,20 +12,19 @@ use std::fmt::Write as _;
 
 use roxmltree::{Document, Node, NodeId};
 
-use vecanim_ir::{AnimationSpec, PlaybackMode, RestAnchor, Rgb, solve_cubic_bezier};
 use crate::{
     css::{
         CssAnimName, CssNamespaces, CssSheetItem, CssShorthandToken, is_grouping_at_rule,
-        is_unconditional_media_prelude, keyframes_rule_name, parse_animation_name_token,
-        parse_css_decls, parse_namespace_rule, parse_stylesheet_items, selector_mentions_attr_ns,
+        is_unconditional_media_prelude, keyframes_rule_name, parse_animation_name_token, parse_css_decls,
+        parse_namespace_rule, parse_stylesheet_items, selector_mentions_attr_ns,
         selector_specificity_if_matches_hover_ns, selector_specificity_if_matches_ns,
         selector_specificity_if_matches_with_styles_ns, split_css_selector_list,
-        strip_css_comments_preserve_quotes, strip_important_from_style_text_for,
-        tokenize_css_shorthand,
+        strip_css_comments_preserve_quotes, strip_important_from_style_text_for, tokenize_css_shorthand,
     },
     smil_time::SmilTime,
     svg,
 };
+use vecanim_ir::{AnimationSpec, PlaybackMode, RestAnchor, Rgb, solve_cubic_bezier};
 
 const ANIMATION_TAGS: &[&str] = &[
     "animate",
@@ -172,7 +171,7 @@ impl CssEasing {
                                 seg_start + prev_step_boundary * seg_dur,
                                 seg_start + step_boundary * seg_dur,
                             )
-                    }
+                    },
                     Some((seg_start, seg_dur, true)) => {
                         let target = seg_start + (1.0 - step_boundary) * seg_dur;
                         let prev_t = seg_start + (1.0 - prev_step_boundary) * seg_dur;
@@ -183,11 +182,10 @@ impl CssEasing {
                             && time == (target as f32)
                             && (f64::from(time) - target).abs()
                                 <= f64::from(f32::EPSILON) * target.abs().max(1.0)
-                    }
+                    },
                     None => (nearest - product) <= 1e-4 && reached_unit_stop(x, step_boundary),
                 };
-                let snapped = if (nearest - product).abs()
-                    <= 4.0 * f64::EPSILON * nearest.abs().max(1.0)
+                let snapped = if (nearest - product).abs() <= 4.0 * f64::EPSILON * nearest.abs().max(1.0)
                     || (nearest > product && reached_step)
                 {
                     nearest
@@ -204,7 +202,7 @@ impl CssEasing {
                     StepPosition::JumpNone => (n - 1).max(1),
                 };
                 ((current_step.clamp(0, jumps) as f64) / (jumps as f64)) as f32
-            }
+            },
         }
     }
 }
@@ -328,10 +326,10 @@ impl CssAnimCascade {
             match op {
                 CssAnimOp::TransformOrigin(o) => {
                     self.transform_origin = Some(o.clone());
-                }
+                },
                 CssAnimOp::TransformBox(tb) => {
                     self.transform_box = *tb;
-                }
+                },
                 // Shorthand resets all animation longhands per CSS Animations cascade rules.
                 CssAnimOp::Shorthand(shorthand) => {
                     self.inherit_mask = 0;
@@ -352,42 +350,42 @@ impl CssAnimCascade {
                         })
                         .collect();
                     self.play_states = shorthand.iter().map(|(_, b)| b.paused).collect();
-                }
+                },
                 CssAnimOp::InheritMask(mask) => {
                     self.inherit_mask |= *mask;
-                }
+                },
                 CssAnimOp::Names(names) => {
                     self.names = names.clone();
                     self.inherit_mask &= !ANIM_INH_NAMES;
-                }
+                },
                 CssAnimOp::Durations(durs) => {
                     self.durations = durs.clone();
                     self.inherit_mask &= !ANIM_INH_DURATIONS;
-                }
+                },
                 CssAnimOp::Delays(delays) => {
                     self.delays = delays.clone();
                     self.inherit_mask &= !ANIM_INH_DELAYS;
-                }
+                },
                 CssAnimOp::Iterations(iters) => {
                     self.iterations = iters.clone();
                     self.inherit_mask &= !ANIM_INH_ITERATIONS;
-                }
+                },
                 CssAnimOp::Easings(easings) => {
                     self.easings = easings.clone();
                     self.inherit_mask &= !ANIM_INH_EASINGS;
-                }
+                },
                 CssAnimOp::Directions(dirs) => {
                     self.directions = dirs.clone();
                     self.inherit_mask &= !ANIM_INH_DIRECTIONS;
-                }
+                },
                 CssAnimOp::FillModes(fills) => {
                     self.fill_modes = fills.clone();
                     self.inherit_mask &= !ANIM_INH_FILL_MODES;
-                }
+                },
                 CssAnimOp::PlayStates(states) => {
                     self.play_states = states.clone();
                     self.inherit_mask &= !ANIM_INH_PLAY_STATES;
-                }
+                },
             }
         }
     }
@@ -491,7 +489,8 @@ pub fn inspect_svg_animation(raw_svg: &str) -> Option<AnimationSpec> {
             allow_dtd: true,
             ..Default::default()
         },
-    ).ok()?;
+    )
+    .ok()?;
     let css = parse_stylesheet(&doc);
     let schedule = collect_smil_schedule(&doc);
     inspect_parsed(&doc, &css, &schedule).map(|d| d.spec)
@@ -541,12 +540,8 @@ fn inspect_parsed(
                 loop_periods.push(period.as_secs_f32());
                 let mut cyclic_max_begin = 0.0_f32;
                 for iv in &track.timing.smil_intervals {
-                    let iv_is_periodic = iv.is_cyclic
-                        || track
-                            .timing
-                            .periodic_begins
-                            .iter()
-                            .any(|&(pb, _)| pb == iv.begin);
+                    let iv_is_periodic =
+                        iv.is_cyclic || track.timing.periodic_begins.iter().any(|&(pb, _)| pb == iv.begin);
                     if iv_is_periodic {
                         cyclic_max_begin = cyclic_max_begin.max(iv.begin.as_secs_f32());
                     } else {
@@ -625,8 +620,7 @@ fn inspect_parsed(
                         })
                         .or_else(|| node.parent_element());
                     if let Some(t_elem) = target_node
-                        && let Some(da_raw) =
-                            resolve_static_prop_value(t_elem, "stroke-dasharray", css)
+                        && let Some(da_raw) = resolve_static_prop_value(t_elem, "stroke-dasharray", css)
                     {
                         let nums = parse_number_list(&da_raw);
                         if !nums.is_empty() && nums.iter().all(|&v| v.is_finite() && v >= 0.0) {
@@ -635,10 +629,7 @@ fn inspect_parsed(
                                 dash_period *= 2.0;
                             }
                             let delta = f64::from(step_raw.abs()).rem_euclid(dash_period);
-                            if dash_period > 1e-4
-                                && delta > 1e-4
-                                && (dash_period - delta).abs() > 1e-4
-                            {
+                            if dash_period > 1e-4 && delta > 1e-4 && (dash_period - delta).abs() > 1e-4 {
                                 for k in 2..=360u32 {
                                     if period * f64::from(k) > 60.0 + 1e-6 {
                                         break;
@@ -736,11 +727,7 @@ fn inspect_parsed(
             } else {
                 for iv in &track.timing.smil_intervals {
                     if iv.end.is_finite() {
-                        let t_end = SmilTime::distinct_finite_end_f32(
-                            iv.begin,
-                            iv.active_dur,
-                            iv.end,
-                        );
+                        let t_end = SmilTime::distinct_finite_end_f32(iv.begin, iv.active_dur, iv.end);
                         if t_end > 0.0 {
                             has_finite_intro = true;
                         }
@@ -771,7 +758,7 @@ fn inspect_parsed(
                         let cycle_dur = match anim.direction {
                             CssDirection::Alternate | CssDirection::AlternateReverse => {
                                 (anim.dur * 2.0) as f32
-                            }
+                            },
                             CssDirection::Normal | CssDirection::Reverse => anim.dur as f32,
                         };
                         loop_periods.push(cycle_dur);
@@ -882,11 +869,11 @@ pub fn sample_svg_frames_with_bleed(
         Some(rgb) => {
             recolored = svg::recolor_adaptive(raw_svg, rgb);
             recolored.as_str()
-        }
+        },
         None => {
             resolved = svg::resolve_css_var_fallbacks(raw_svg);
             resolved.as_ref()
-        }
+        },
     };
 
     if frame_count == 0 {
@@ -947,7 +934,7 @@ pub fn sample_svg_frames_with_bleed(
                         render_node_at(root, time, &css, &schedule, view_box)
                     })
                     .collect()
-            }
+            },
             _ => {
                 let duration_secs = (details.spec.duration_ms() / 1000.0).max(0.05);
                 let loops = details.spec.loops();
@@ -963,7 +950,7 @@ pub fn sample_svg_frames_with_bleed(
                         render_node_at(root, time, &css, &schedule, view_box)
                     })
                     .collect()
-            }
+            },
         }
     };
 
@@ -1008,7 +995,7 @@ pub fn sample_svg_frames_with_bleed(
             } else {
                 0.0
             }
-        }
+        },
         None => 0.0,
     };
     (frames, bleed)
@@ -1022,11 +1009,11 @@ pub fn sample_svg_at(raw_svg: &str, time_secs: f32, color: Option<Rgb>) -> Strin
         Some(rgb) => {
             recolored = svg::recolor_adaptive(raw_svg, rgb);
             recolored.as_str()
-        }
+        },
         None => {
             resolved = svg::resolve_css_var_fallbacks(raw_svg);
             resolved.as_ref()
-        }
+        },
     };
     let Ok(doc) = Document::parse_with_options(
         source,
@@ -1046,11 +1033,7 @@ pub fn sample_svg_at(raw_svg: &str, time_secs: f32, color: Option<Rgb>) -> Strin
 
 // `RestAnchor` is defined in `vecanim_ir`.
 
-fn needs_mid_cycle_static_pose(
-    doc: &Document<'_>,
-    css: &CssStyleInfo,
-    schedule: &SmilSchedule,
-) -> bool {
+fn needs_mid_cycle_static_pose(doc: &Document<'_>, css: &CssStyleInfo, schedule: &SmilSchedule) -> bool {
     if !css.keyframes.is_empty() {
         return true;
     }
@@ -1074,42 +1057,30 @@ fn needs_mid_cycle_static_pose(
                             p.ancestors().any(|a| {
                                 a.is_element()
                                     && (a.attribute("stroke-dasharray").is_some()
-                                        || resolve_local_static_prop_value(
-                                            a,
-                                            "stroke-dasharray",
-                                            css,
-                                            false,
-                                        )
-                                        .is_some_and(|v| {
-                                            !v.trim().eq_ignore_ascii_case("none")
-                                                && !v.trim().eq_ignore_ascii_case("initial")
-                                        }))
+                                        || resolve_local_static_prop_value(a, "stroke-dasharray", css, false)
+                                            .is_some_and(|v| {
+                                                !v.trim().eq_ignore_ascii_case("none")
+                                                    && !v.trim().eq_ignore_ascii_case("initial")
+                                            }))
                             })
                         });
                         let has_solid_none = parent.is_some_and(|p| {
-                            smil_targets
-                                .get(&p.id())
-                                .into_iter()
-                                .flatten()
-                                .any(|&(_, c)| {
-                                    parse_smil_track(c, schedule).is_some_and(|st| {
-                                        st.attr == "stroke-dasharray"
-                                            && st
-                                                .values
-                                                .iter()
-                                                .any(|v| v.trim().eq_ignore_ascii_case("none"))
-                                    })
+                            smil_targets.get(&p.id()).into_iter().flatten().any(|&(_, c)| {
+                                parse_smil_track(c, schedule).is_some_and(|st| {
+                                    st.attr == "stroke-dasharray"
+                                        && st.values.iter().any(|v| v.trim().eq_ignore_ascii_case("none"))
                                 })
+                            })
                         });
                         !has_solid_none && (has_inherited_dash || t.attr == "stroke-dasharray")
-                    }
+                    },
                     "transform" => {
                         t.transform_type.as_deref() == Some("scale")
                             && t.values
                                 .first()
                                 .and_then(|v| parse_f32_prefix(v))
                                 .is_some_and(|s| s.abs() <= 0.05)
-                    }
+                    },
                     _ => false,
                 }
             })
@@ -1128,9 +1099,7 @@ fn is_draw_in_oneshot(doc: &Document<'_>, css: &CssStyleInfo, schedule: &SmilSch
             let last = t.values.last().and_then(|v| parse_f32_prefix(v));
             match (t.attr.as_str(), first, last) {
                 ("stroke-dashoffset", Some(a), Some(b)) => a.abs() > 0.5 && b.abs() <= 0.5,
-                ("opacity" | "fill-opacity" | "stroke-opacity", Some(a), Some(b)) => {
-                    a <= 0.05 && b >= 0.9
-                }
+                ("opacity" | "fill-opacity" | "stroke-opacity", Some(a), Some(b)) => a <= 0.05 && b >= 0.9,
                 _ => false,
             }
         })
@@ -1326,10 +1295,9 @@ fn has_displaced_freeze_end(
             if let Some(snode) = static_node {
                 let raw_static = snode.attribute(t.attr.as_str()).map(str::trim).unwrap_or("");
                 let default_static = match t.attr.as_str() {
-                    "x" | "y" | "cx" | "cy" | "rx" | "ry" | "r" | "x1" | "y1" | "x2" | "y2"
-                    | "dx" | "dy" | "stroke-dashoffset" => "0",
-                    "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity"
-                    | "stroke-width" => "1",
+                    "x" | "y" | "cx" | "cy" | "rx" | "ry" | "r" | "x1" | "y1" | "x2" | "y2" | "dx" | "dy"
+                    | "stroke-dashoffset" => "0",
+                    "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" | "stroke-width" => "1",
                     _ => "",
                 };
                 let static_val = if raw_static.is_empty() {
@@ -1433,7 +1401,8 @@ pub(crate) fn inspect_svg_animation_with_anchor(
             allow_dtd: true,
             ..Default::default()
         },
-    ).ok()?;
+    )
+    .ok()?;
     let css = parse_stylesheet(&doc);
     let schedule = collect_smil_schedule(&doc);
     let details = inspect_parsed(&doc, &css, &schedule)?;
@@ -1463,8 +1432,7 @@ pub(crate) fn inspect_svg_animation_with_anchor(
 /// Determines where the static resting pose aligns on an animated SVG's timeline.
 #[allow(dead_code)]
 pub fn inspect_svg_rest_anchor(raw_svg: &str, static_svg: Option<&str>) -> RestAnchor {
-    inspect_svg_animation_with_anchor(raw_svg, static_svg)
-        .map_or(RestAnchor::Start, |(_, anchor)| anchor)
+    inspect_svg_animation_with_anchor(raw_svg, static_svg).map_or(RestAnchor::Start, |(_, anchor)| anchor)
 }
 
 /// Samples a representative mid-cycle still pose for looping SVG animations
@@ -1482,11 +1450,11 @@ pub fn sample_static_pose(raw_svg: &str, color: Option<Rgb>) -> Option<String> {
         Some(rgb) => {
             recolored = svg::recolor_adaptive(raw_svg, rgb);
             recolored.as_str()
-        }
+        },
         None => {
             resolved = svg::resolve_css_var_fallbacks(raw_svg);
             resolved.as_ref()
-        }
+        },
     };
     let doc = Document::parse_with_options(
         source,
@@ -1494,7 +1462,8 @@ pub fn sample_static_pose(raw_svg: &str, color: Option<Rgb>) -> Option<String> {
             allow_dtd: true,
             ..Default::default()
         },
-    ).ok()?;
+    )
+    .ok()?;
     let css = parse_stylesheet(&doc);
     let schedule = collect_smil_schedule(&doc);
     let details = inspect_parsed(&doc, &css, &schedule)?;
@@ -1518,7 +1487,10 @@ fn parse_view_box(root: Node<'_, '_>) -> [f32; 4] {
         return v;
     }
     let w = root.attribute("width").and_then(parse_f32_prefix).unwrap_or(24.0);
-    let h = root.attribute("height").and_then(parse_f32_prefix).unwrap_or(24.0);
+    let h = root
+        .attribute("height")
+        .and_then(parse_f32_prefix)
+        .unwrap_or(24.0);
     [0.0, 0.0, w, h]
 }
 
@@ -1533,7 +1505,7 @@ fn reliable_view_box(root: Node<'_, '_>) -> Option<[f32; 4]> {
                 let w = root.attribute("width").and_then(parse_px_attr)?;
                 let h = root.attribute("height").and_then(parse_px_attr)?;
                 (w > 0.0 && h > 0.0).then_some([0.0, 0.0, w, h])
-            }
+            },
         };
     }
     let w = root.attribute("width").and_then(parse_px_attr)?;
@@ -1543,15 +1515,10 @@ fn reliable_view_box(root: Node<'_, '_>) -> Option<[f32; 4]> {
 
 #[inline]
 fn is_svg_ns_element(node: Node<'_, '_>) -> bool {
-    matches!(
-        node.tag_name().namespace(),
-        None | Some("http://www.w3.org/2000/svg")
-    )
+    matches!(node.tag_name().namespace(), None | Some("http://www.w3.org/2000/svg"))
 }
 
-fn collect_smil_targets<'a>(
-    doc: &'a Document<'a>,
-) -> HashMap<NodeId, Vec<(usize, Node<'a, 'a>)>> {
+fn collect_smil_targets<'a>(doc: &'a Document<'a>) -> HashMap<NodeId, Vec<(usize, Node<'a, 'a>)>> {
     let mut by_id: HashMap<&str, NodeId> = HashMap::new();
     for n in doc.descendants().filter(|n| n.is_element()) {
         if let Some(id) = n.attribute("id") {
@@ -1710,9 +1677,7 @@ fn resolve_element_css_cascade(node: Node<'_, '_>, css: &CssStyleInfo, depth: us
         let best_spec = rule
             .selectors
             .iter()
-            .filter_map(|sel| {
-                selector_specificity_if_matches_hover_ns(sel, node, rule.namespaces.as_ref())
-            })
+            .filter_map(|sel| selector_specificity_if_matches_hover_ns(sel, node, rule.namespaces.as_ref()))
             .max();
         if let Some(spec) = best_spec {
             matched.push((spec, rule_idx, rule));
@@ -1824,16 +1789,11 @@ fn node_has_important_stylesheet_prop_with_styles(
 ) -> bool {
     for rule in &css.static_rules {
         let matches_rule = rule.selectors.iter().any(|s| match emitted_styles {
-            Some(overrides) => selector_specificity_if_matches_with_styles_ns(
-                s,
-                node,
-                overrides,
-                rule.namespaces.as_ref(),
-            )
-            .is_some(),
-            None => {
-                selector_specificity_if_matches_ns(s, node, rule.namespaces.as_ref()).is_some()
-            }
+            Some(overrides) => {
+                selector_specificity_if_matches_with_styles_ns(s, node, overrides, rule.namespaces.as_ref())
+                    .is_some()
+            },
+            None => selector_specificity_if_matches_ns(s, node, rule.namespaces.as_ref()).is_some(),
         });
         if !matches_rule {
             continue;
@@ -1888,11 +1848,7 @@ fn parse_discard_begin_time(node: Node<'_, '_>, schedule: &SmilSchedule) -> Opti
             is_cyclic: false,
         }]
     };
-    begins
-        .into_iter()
-        .map(|b| b.time)
-        .filter(|t| t.is_finite())
-        .min()
+    begins.into_iter().map(|b| b.time).filter(|t| t.is_finite()).min()
 }
 
 fn is_discarded_at_smil(
@@ -1913,13 +1869,7 @@ fn is_discarded_at_smil(
             && child.tag_name().name() == "discard"
             && parse_discard_begin_time(child, schedule).is_some_and(|bt| {
                 bt <= time
-                    && !is_node_or_ancestor_discarded_at_smil(
-                        child,
-                        bt,
-                        smil_targets,
-                        schedule,
-                        depth + 1,
-                    )
+                    && !is_node_or_ancestor_discarded_at_smil(child, bt, smil_targets, schedule, depth + 1)
             })
     })
 }
@@ -2023,9 +1973,7 @@ fn write_element(
             "g".to_owned()
         }
     });
-    if let (Some(wrapper_t), Some(g_qname)) =
-        (&state.root_wrapper_transform, &root_wrapper_g_qname)
-    {
+    if let (Some(wrapper_t), Some(g_qname)) = (&state.root_wrapper_transform, &root_wrapper_g_qname) {
         out.push('<');
         out.push_str(g_qname);
         push_attr(out, "transform", wrapper_t);
@@ -2107,8 +2055,7 @@ fn write_element_open(
         let mut cleaned = strip_animation_css(&raw_style, node.document(), css, time);
         if strip_dash_important {
             cleaned = strip_important_from_style_text_for(&cleaned, |p| {
-                p.eq_ignore_ascii_case("stroke-dasharray")
-                    || p.eq_ignore_ascii_case("stroke-dashoffset")
+                p.eq_ignore_ascii_case("stroke-dasharray") || p.eq_ignore_ascii_case("stroke-dashoffset")
             });
         }
         if !cleaned.trim().is_empty() {
@@ -2161,14 +2108,7 @@ fn write_element_open(
             }
             if let Some(track) = parse_smil_track(child, schedule) {
                 if let Some(path_d) = &track.motion_path {
-                    let live_mpath_d = resolve_mpath_d_at(
-                        child,
-                        time,
-                        css,
-                        smil_targets,
-                        schedule,
-                        view_box,
-                    );
+                    let live_mpath_d = resolve_mpath_d_at(child, time, css, smil_targets, schedule, view_box);
                     let eff_path_d = live_mpath_d.as_deref().unwrap_or(path_d.as_str());
                     if let Some((is_active, started_at, t, cycle_idx)) =
                         track.timing.eval_smil_with_cycle(time)
@@ -2177,8 +2117,7 @@ fn write_element_open(
                     {
                         if track.accumulate_sum
                             && cycle_idx > 0
-                            && let Some((ex, ey, _)) =
-                                sample_motion_track_at(&track, eff_path_d, 1.0)
+                            && let Some((ex, ey, _)) = sample_motion_track_at(&track, eff_path_d, 1.0)
                         {
                             x += ex * cycle_idx as f32;
                             y += ey * cycle_idx as f32;
@@ -2204,9 +2143,7 @@ fn write_element_open(
                                 to_only_progress: Some(prog),
                                 value: format_smil_transform(kind, &track.values[1]),
                             });
-                        } else if let Some(attr_key) =
-                            canonical_smil_attr_key(node, child, &track.attr)
-                        {
+                        } else if let Some(attr_key) = canonical_smil_attr_key(node, child, &track.attr) {
                             smil_attr_contribs
                                 .entry(attr_key)
                                 .or_default()
@@ -2252,8 +2189,7 @@ fn write_element_open(
                             to_only_progress: None,
                             value: val,
                         });
-                    } else if let Some(attr_key) = canonical_smil_attr_key(node, child, &track.attr)
-                    {
+                    } else if let Some(attr_key) = canonical_smil_attr_key(node, child, &track.attr) {
                         smil_attr_contribs
                             .entry(attr_key)
                             .or_default()
@@ -2306,8 +2242,7 @@ fn write_element_open(
     let mut animated_css_origin = false;
     let (css_anims, mut css_origin, css_tbox) = resolve_element_css(node, css);
     let mut css_anim_base_overrides = if !css_anims.is_empty() {
-        let pre_anim_stroke =
-            resolve_node_inherited_stroke(node, css, &attr_overrides, inherited_stroke);
+        let pre_anim_stroke = resolve_node_inherited_stroke(node, css, &attr_overrides, inherited_stroke);
         Some(build_ref_box_overrides(&attr_overrides, &pre_anim_stroke))
     } else {
         None
@@ -2318,16 +2253,7 @@ fn write_element_open(
         };
         let base_ov = css_anim_base_overrides.as_ref().unwrap_or(&attr_overrides);
         let evaluated = evaluate_css_animation_pass(
-            anim,
-            frames,
-            time,
-            node,
-            css,
-            css_tbox,
-            view_box,
-            base_ov,
-            None,
-            false,
+            anim, frames, time, node, css, css_tbox, view_box, base_ov, None, false,
         );
         for (prop, value) in evaluated {
             if prop == "transform-origin" || prop == "-webkit-transform-origin" {
@@ -2350,8 +2276,7 @@ fn write_element_open(
             }
         }
     }
-    let next_inherited_stroke =
-        resolve_node_inherited_stroke(node, css, &attr_overrides, inherited_stroke);
+    let next_inherited_stroke = resolve_node_inherited_stroke(node, css, &attr_overrides, inherited_stroke);
     let transform_blocked_by_important = node_has_important_css_prop(node, "transform", css)
         || node_has_important_css_prop(node, "-webkit-transform", css);
     let has_smil_transform = replaced_transform.is_some() || !transform_extra.is_empty();
@@ -2362,8 +2287,7 @@ fn write_element_open(
             None
         };
     let tf_overrides = ref_box_overrides.as_ref().unwrap_or(&attr_overrides);
-    let cached_ref_box = if ((!transform_blocked_by_important && !css_anims.is_empty())
-        || has_smil_transform)
+    let cached_ref_box = if ((!transform_blocked_by_important && !css_anims.is_empty()) || has_smil_transform)
         && matches!(css_tbox, CssTransformBox::FillBox | CssTransformBox::StrokeBox)
     {
         let anim_ctx = AnimRefBoxCtx {
@@ -2537,12 +2461,13 @@ fn write_element_open(
             };
             let has_shared_static_css_tf = css.static_rules.iter().any(|rule| {
                 let ns = rule.namespaces.as_ref();
-                rule.decls.iter().any(|(p, _, imp)| {
-                    !imp && (p == "transform" || p == "-webkit-transform")
-                }) && rule.selectors.iter().any(|s| {
-                    selector_specificity_if_matches_ns(s, node, ns).is_some()
-                        && selector_has_static_target(s, ns)
-                })
+                rule.decls
+                    .iter()
+                    .any(|(p, _, imp)| !imp && (p == "transform" || p == "-webkit-transform"))
+                    && rule.selectors.iter().any(|s| {
+                        selector_specificity_if_matches_ns(s, node, ns).is_some()
+                            && selector_has_static_target(s, ns)
+                    })
             });
             let sheet_has_surviving_static_tf = css.static_rules.iter().any(|rule| {
                 let ns = rule.namespaces.as_ref();
@@ -2598,9 +2523,8 @@ fn write_element_open(
                     // R36-09: Neutralize surviving standalone shared `transform-origin` /
                     // `transform-box` rules so CSS Transforms renderers never double-apply the
                     // origin already baked into the sampled SVG `transform` attribute.
-                    inline_transform_override = Some(format!(
-                        "transform-origin:0 0{origin_imp};transform-box:view-box{box_imp}"
-                    ));
+                    inline_transform_override =
+                        Some(format!("transform-origin:0 0{origin_imp};transform-box:view-box{box_imp}"));
                 }
             }
             if let Some(t) = final_transform {
@@ -2616,42 +2540,32 @@ fn write_element_open(
     // Track effective dash values top-down so animated parent `<g>` dashes flow into
     // child `pathLength` elements at `time`, and bake winning `<style> !important`
     // dashes onto non-`pathLength` siblings whenever `<style>` `!important` is stripped.
-    let node_reliable_vb =
-        child_reliable_view_box(node, parent_reliable_vb, Some(&attr_overrides));
-    let resolve_effective_dash = |prop: &str,
-                                  local: Option<(&str, bool)>,
-                                  inherited: Option<&str>|
-     -> (Option<String>, bool) {
-        let initial = if prop == "stroke-dasharray" { "none" } else { "0" };
-        if let Some(ov) = attr_overrides.get(prop) {
-            let trimmed = ov.trim();
-            if trimmed.eq_ignore_ascii_case("inherit") {
-                return (Some(inherited.unwrap_or(initial).to_owned()), false);
+    let node_reliable_vb = child_reliable_view_box(node, parent_reliable_vb, Some(&attr_overrides));
+    let resolve_effective_dash =
+        |prop: &str, local: Option<(&str, bool)>, inherited: Option<&str>| -> (Option<String>, bool) {
+            let initial = if prop == "stroke-dasharray" { "none" } else { "0" };
+            if let Some(ov) = attr_overrides.get(prop) {
+                let trimmed = ov.trim();
+                if trimmed.eq_ignore_ascii_case("inherit") {
+                    return (Some(inherited.unwrap_or(initial).to_owned()), false);
+                }
+                return (Some(trimmed.to_owned()), true);
             }
-            return (Some(trimmed.to_owned()), true);
-        }
-        if let Some((val, from_local)) = local {
-            if val.eq_ignore_ascii_case("inherit") {
-                return (Some(inherited.unwrap_or(initial).to_owned()), false);
+            if let Some((val, from_local)) = local {
+                if val.eq_ignore_ascii_case("inherit") {
+                    return (Some(inherited.unwrap_or(initial).to_owned()), false);
+                }
+                return (Some(val.to_owned()), from_local);
             }
-            return (Some(val.to_owned()), from_local);
-        }
-        (inherited.map(str::to_owned), false)
-    };
-    let (eff_da, eff_da_local) = resolve_effective_dash(
-        "stroke-dasharray",
-        local_dash.dasharray,
-        inherited_dash.0.as_deref(),
-    );
-    let (eff_do, eff_do_local) = resolve_effective_dash(
-        "stroke-dashoffset",
-        local_dash.dashoffset,
-        inherited_dash.1.as_deref(),
-    );
+            (inherited.map(str::to_owned), false)
+        };
+    let (eff_da, eff_da_local) =
+        resolve_effective_dash("stroke-dasharray", local_dash.dasharray, inherited_dash.0.as_deref());
+    let (eff_do, eff_do_local) =
+        resolve_effective_dash("stroke-dashoffset", local_dash.dashoffset, inherited_dash.1.as_deref());
     let next_inherited_dash = (eff_da.clone(), eff_do.clone());
     let has_any_dash = eff_da.is_some() || eff_do.is_some();
-    let keep_xml_dash_attrs =
-        allow_pl_rewrite && pl_attr_css.is_some_and(|c| c.has_dash_attr_selector);
+    let keep_xml_dash_attrs = allow_pl_rewrite && pl_attr_css.is_some_and(|c| c.has_dash_attr_selector);
     let has_pl_selector = pl_attr_css.is_some_and(|c| c.has_path_length_selector);
     let path_length_scale = if allow_pl_rewrite {
         path_length_dash_scale(node, &attr_overrides, has_any_dash, node_reliable_vb)
@@ -2659,9 +2573,7 @@ fn write_element_open(
     } else {
         None
     };
-    let pl_dep_styles: Vec<String> = if allow_pl_rewrite
-        && let Some(attr_css) = pl_attr_css
-    {
+    let pl_dep_styles: Vec<String> = if allow_pl_rewrite && let Some(attr_css) = pl_attr_css {
         crate::svg::resolve_path_length_dependent_styles(node, attr_css)
             .into_iter()
             .filter(|(prop, _, _)| {
@@ -2694,8 +2606,7 @@ fn write_element_open(
                 if let Some(scaled) = scale_dash_array_value(val, scale) {
                     injected_dash_styles.push(("stroke-dasharray", scaled));
                     replace_inline_da = true;
-                } else if (strip_dash_important && local_dash.has_css_important) || has_pl_selector
-                {
+                } else if (strip_dash_important && local_dash.has_css_important) || has_pl_selector {
                     injected_dash_styles.push(("stroke-dasharray", val.to_owned()));
                     replace_inline_da = true;
                 }
@@ -2713,8 +2624,7 @@ fn write_element_open(
                 if let Some(scaled) = scale_dash_offset_value(val, scale) {
                     injected_dash_styles.push(("stroke-dashoffset", scaled));
                     replace_inline_do = true;
-                } else if (strip_dash_important && local_dash.has_css_important) || has_pl_selector
-                {
+                } else if (strip_dash_important && local_dash.has_css_important) || has_pl_selector {
                     injected_dash_styles.push(("stroke-dashoffset", val.to_owned()));
                     replace_inline_do = true;
                 }
@@ -2752,9 +2662,7 @@ fn write_element_open(
     }
     if is_root
         && node.attribute("viewBox").is_none()
-        && !attr_overrides
-            .keys()
-            .any(|k| k.eq_ignore_ascii_case("viewBox"))
+        && !attr_overrides.keys().any(|k| k.eq_ignore_ascii_case("viewBox"))
         && let (Some(w), Some(h)) = (
             attr_overrides
                 .get("width")
@@ -2766,31 +2674,30 @@ fn write_element_open(
                 .map(String::as_str)
                 .or_else(|| node.attribute("height"))
                 .and_then(parse_px_attr),
-        ) {
-            let vb = format!("0 0 {} {}", fmt_viewbox_num(w), fmt_viewbox_num(h));
-            push_attr(out, "viewBox", &vb);
-            written_attrs.push("viewBox".to_owned());
-        }
+        )
+    {
+        let vb = format!("0 0 {} {}", fmt_viewbox_num(w), fmt_viewbox_num(h));
+        push_attr(out, "viewBox", &vb);
+        written_attrs.push("viewBox".to_owned());
+    }
 
     let transform_overridden = has_animated_transform;
-    let css_inline_overrides: Vec<(&str, &str)> =
-        if !css.static_css_props.is_empty() || keep_xml_dash_attrs {
-            let mut list: Vec<(&str, &str)> = attr_overrides
-                .iter()
-                .filter(|(k, _)| {
-                    (is_css_presentation_prop(k)
-                        && css.static_css_props.contains(&k.to_ascii_lowercase()))
-                        || (keep_xml_dash_attrs
-                            && (k.eq_ignore_ascii_case("stroke-dasharray")
-                                || k.eq_ignore_ascii_case("stroke-dashoffset")))
-                })
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .collect();
-            list.sort_by_key(|(k, _)| *k);
-            list
-        } else {
-            Vec::new()
-        };
+    let css_inline_overrides: Vec<(&str, &str)> = if !css.static_css_props.is_empty() || keep_xml_dash_attrs {
+        let mut list: Vec<(&str, &str)> = attr_overrides
+            .iter()
+            .filter(|(k, _)| {
+                (is_css_presentation_prop(k) && css.static_css_props.contains(&k.to_ascii_lowercase()))
+                    || (keep_xml_dash_attrs
+                        && (k.eq_ignore_ascii_case("stroke-dasharray")
+                            || k.eq_ignore_ascii_case("stroke-dashoffset")))
+            })
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        list.sort_by_key(|(k, _)| *k);
+        list
+    } else {
+        Vec::new()
+    };
 
     let mut wrote_style_attr = false;
     for attr in node.attributes() {
@@ -2806,16 +2713,14 @@ fn write_element_open(
                 } else {
                     name.to_owned()
                 }
-            }
+            },
             None => name.to_owned(),
         };
         if path_length_scale.is_some() && qualified == "pathLength" {
             written_attrs.push(qualified);
             continue;
         }
-        if baked_smil_origin
-            && (qualified == "transform-origin" || qualified == "transform-box")
-        {
+        if baked_smil_origin && (qualified == "transform-origin" || qualified == "transform-box") {
             written_attrs.push(qualified);
             continue;
         }
@@ -2885,16 +2790,12 @@ fn write_element_open(
         let keep_as_xml = keep_xml_dash_attrs
             && (qualified.eq_ignore_ascii_case("stroke-dasharray")
                 || qualified.eq_ignore_ascii_case("stroke-dashoffset"));
-        if !keep_as_xml
-            && let Some(override_val) = attr_overrides.get(&qualified)
-        {
+        if !keep_as_xml && let Some(override_val) = attr_overrides.get(&qualified) {
             push_attr(out, &qualified, override_val);
             written_attrs.push(qualified);
             continue;
         }
-        if !keep_xml_dash_attrs
-            && let Some(scale) = path_length_scale
-        {
+        if !keep_xml_dash_attrs && let Some(scale) = path_length_scale {
             if qualified.eq_ignore_ascii_case("stroke-dasharray")
                 && let Some(scaled) = scale_dash_array_value(attr.value(), scale)
             {
@@ -3004,8 +2905,13 @@ fn write_element_open(
             !(is_svg_ns_element(c) && ANIMATION_TAGS.contains(&c.tag_name().name()))
         } else {
             c.is_text()
-                && c.text()
-                    .is_some_and(|t| if keep_ws { !t.is_empty() } else { !t.trim().is_empty() })
+                && c.text().is_some_and(|t| {
+                    if keep_ws {
+                        !t.is_empty()
+                    } else {
+                        !t.trim().is_empty()
+                    }
+                })
         }
     });
 
@@ -3080,7 +2986,7 @@ fn smil_percent_ref_span(attr: &str, view_box: [f32; 4]) -> Option<f32> {
         "y" | "height" | "cy" | "fy" | "ry" | "y1" | "y2" => Some(view_box[3]),
         "r" | "fr" | "stroke-width" | "stroke-dashoffset" => {
             Some(view_box[2].d_hypot(view_box[3]) / std::f32::consts::SQRT_2)
-        }
+        },
         _ => None,
     }
 }
@@ -3105,8 +3011,7 @@ fn add_smil_attr_value(attr: &str, base: &str, delta: &str, view_box: [f32; 4]) 
         if ua.eq_ignore_ascii_case(ub) {
             return format!("{}{}", fmt_num(va + vb), ua);
         }
-        if let (Some(pa), Some(pb)) = (parse_css_abs_length_px(base), parse_css_abs_length_px(delta))
-        {
+        if let (Some(pa), Some(pb)) = (parse_css_abs_length_px(base), parse_css_abs_length_px(delta)) {
             return fmt_num(pa + pb);
         }
         if let Some(span) = smil_percent_ref_span(attr, view_box) {
@@ -3128,10 +3033,7 @@ fn add_smil_attr_value(attr: &str, base: &str, delta: &str, view_box: [f32; 4]) 
             return format!("{}{}", fmt_num(va), ua);
         }
     }
-    if let (Ok(ca), Ok(cb)) = (
-        base.parse::<svgtypes::Color>(),
-        delta.parse::<svgtypes::Color>(),
-    ) {
+    if let (Ok(ca), Ok(cb)) = (base.parse::<svgtypes::Color>(), delta.parse::<svgtypes::Color>()) {
         let r = ca.red.saturating_add(cb.red);
         let g = ca.green.saturating_add(cb.green);
         let b = ca.blue.saturating_add(cb.blue);
@@ -3166,23 +3068,14 @@ fn add_smil_transform_value(tf_type: &str, base: &str, delta: &str) -> String {
             let acy = na.get(2).copied().unwrap_or(0.0);
             let bcx = nb.get(1).copied().unwrap_or(0.0);
             let bcy = nb.get(2).copied().unwrap_or(0.0);
-            return format!(
-                "{} {} {}",
-                fmt_num(aa + ba),
-                fmt_num(acx + bcx),
-                fmt_num(acy + bcy)
-            );
+            return format!("{} {} {}", fmt_num(aa + ba), fmt_num(acx + bcx), fmt_num(acy + bcy));
         }
         return fmt_num(aa + ba);
     }
     add_smil_attr_value("transform", base, delta, [0.0, 0.0, 100.0, 100.0])
 }
 
-fn scale_smil_value_for_accumulate(
-    track: &SmilTrack,
-    end_val: &str,
-    cycle_idx: u64,
-) -> Option<String> {
+fn scale_smil_value_for_accumulate(track: &SmilTrack, end_val: &str, cycle_idx: u64) -> Option<String> {
     if cycle_idx == 0 {
         return None;
     }
@@ -3464,20 +3357,17 @@ fn escape_xml_text(out: &mut String, text: &str) {
     }
 }
 
-fn compose_transforms(
-    base: Option<String>,
-    replaced: Option<String>,
-    extra: &[String],
-) -> Option<String> {
+fn compose_transforms(base: Option<String>, replaced: Option<String>, extra: &[String]) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     if let Some(rep) = replaced {
         if !rep.trim().is_empty() {
             parts.push(rep);
         }
     } else if let Some(b) = base
-        && !b.trim().is_empty() {
-            parts.push(b);
-        }
+        && !b.trim().is_empty()
+    {
+        parts.push(b);
+    }
     for e in extra {
         if !e.trim().is_empty() {
             parts.push(e.clone());
@@ -3558,11 +3448,7 @@ fn smil_base_durations(node: Node<'_, '_>) -> (SmilTime, SmilTime) {
     (dur, apply_repeat(dur))
 }
 
-fn canonical_smil_attr_key(
-    node: Node<'_, '_>,
-    anim: Node<'_, '_>,
-    raw_attr: &str,
-) -> Option<String> {
+fn canonical_smil_attr_key(node: Node<'_, '_>, anim: Node<'_, '_>, raw_attr: &str) -> Option<String> {
     let Some((prefix, local)) = raw_attr.split_once(':') else {
         return Some(raw_attr.to_owned());
     };
@@ -3794,10 +3680,7 @@ fn compute_smil_intervals(
                 && prev.end > b
             {
                 prev.end = b;
-                prev.active_dur = b
-                    .sub_finite(prev.begin)
-                    .unwrap_or(SmilTime::ZERO)
-                    .non_negative();
+                prev.active_dur = b.sub_finite(prev.begin).unwrap_or(SmilTime::ZERO).non_negative();
             }
             last_explicit_end = used_explicit_end.filter(|&e| e == end);
             intervals.push(iv);
@@ -3834,9 +3717,10 @@ fn collect_smil_schedule(doc: &Document<'_>) -> SmilSchedule {
         };
         for tok in raw_begin.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             if let Some(ref_id) = extract_syncbase_id(tok)
-                && let Some(&src_node) = id_to_node.get(ref_id) {
-                    dependents.entry(src_node).or_default().push(node.id());
-                }
+                && let Some(&src_node) = id_to_node.get(ref_id)
+            {
+                dependents.entry(src_node).or_default().push(node.id());
+            }
         }
     }
 
@@ -3886,11 +3770,7 @@ fn collect_smil_schedule(doc: &Document<'_>) -> SmilSchedule {
             let raw_begin = node.attribute("begin").map(str::trim).filter(|s| !s.is_empty());
             let begins: Vec<SmilBegin> = if let Some(rb) = raw_begin {
                 let mut list = Vec::new();
-                let toks: Vec<&str> = rb
-                    .split(';')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .collect();
+                let toks: Vec<&str> = rb.split(';').map(str::trim).filter(|s| !s.is_empty()).collect();
                 let has_non_cyclic_seed = toks.iter().any(|&tok| {
                     !extract_syncbase_id(tok)
                         .and_then(|ref_id| id_to_node.get(ref_id).copied())
@@ -3960,10 +3840,7 @@ fn collect_smil_schedule(doc: &Document<'_>) -> SmilSchedule {
         let has_cycle_end_ref = raw.split(';').any(|tok| {
             extract_syncbase_id(tok)
                 .and_then(|rid| id_to_node.get(rid).copied())
-                .is_some_and(|src| {
-                    reaches(n.id(), src)
-                        || cyclic_nodes.is_some_and(|set| set.contains(&src))
-                })
+                .is_some_and(|src| reaches(n.id(), src) || cyclic_nodes.is_some_and(|set| set.contains(&src)))
         });
         if has_cycle_end_ref {
             return false;
@@ -4204,11 +4081,7 @@ fn collect_smil_schedule(doc: &Document<'_>) -> SmilSchedule {
                 let raw_begin = node.attribute("begin").map(str::trim).filter(|s| !s.is_empty());
                 let mut begins: Vec<SmilBegin> = if let Some(rb) = raw_begin {
                     let mut list = Vec::new();
-                    let toks: Vec<&str> = rb
-                        .split(';')
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .collect();
+                    let toks: Vec<&str> = rb.split(';').map(str::trim).filter(|s| !s.is_empty()).collect();
                     let has_non_cyclic_seed = toks.iter().any(|&tok| {
                         !extract_syncbase_id(tok)
                             .and_then(|ref_id| id_to_node.get(ref_id).copied())
@@ -4246,8 +4119,7 @@ fn collect_smil_schedule(doc: &Document<'_>) -> SmilSchedule {
                         b.is_cyclic = true;
                     }
                 } else if !node_cycle_periods.contains_key(&node.id())
-                    && let Some(raw_end) =
-                        node.attribute("end").map(str::trim).filter(|s| !s.is_empty())
+                    && let Some(raw_end) = node.attribute("end").map(str::trim).filter(|s| !s.is_empty())
                     && !raw_end
                         .split(';')
                         .any(|tok| tok.trim().eq_ignore_ascii_case("indefinite"))
@@ -4299,7 +4171,10 @@ fn collect_smil_schedule(doc: &Document<'_>) -> SmilSchedule {
                     let t = r.trim();
                     t.eq_ignore_ascii_case("never") || t.eq_ignore_ascii_case("whenNotActive")
                 });
-                let self_cyc_period = node_cycle_periods.get(&node.id()).copied().filter(|p| p.is_positive());
+                let self_cyc_period = node_cycle_periods
+                    .get(&node.id())
+                    .copied()
+                    .filter(|p| p.is_positive());
                 let entries: Vec<SmilIdEntry> =
                     compute_smil_intervals(node, &begins, &map, Some(&cyclic_id_periods))
                         .into_iter()
@@ -4380,10 +4255,7 @@ fn extract_syncbase_id(token: &str) -> Option<&str> {
 
 fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilTrack> {
     let tag = node.tag_name().name();
-    if !matches!(
-        tag,
-        "animate" | "animateColor" | "animateTransform" | "animateMotion" | "set"
-    ) {
+    if !matches!(tag, "animate" | "animateColor" | "animateTransform" | "animateMotion" | "set") {
         return None;
     }
 
@@ -4403,13 +4275,13 @@ fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilT
                 }
                 sort_and_dedup_smil_begins(&mut list);
                 if list.is_empty() {
-                    vec![parse_begin_first(Some(raw_b), &schedule.id_timings).unwrap_or(
-                        SmilBegin {
+                    vec![
+                        parse_begin_first(Some(raw_b), &schedule.id_timings).unwrap_or(SmilBegin {
                             time: SmilTime::ZERO,
                             strict_after: None,
                             is_cyclic: false,
-                        },
-                    )]
+                        }),
+                    ]
                 } else {
                     list
                 }
@@ -4582,15 +4454,13 @@ fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilT
             p.children().any(|c| {
                 c.is_element()
                     && matches!(c.tag_name().name(), "animate" | "set")
-                    && c.attribute("attributeName")
-                        .is_some_and(|a| a.trim() == "d")
+                    && c.attribute("attributeName").is_some_and(|a| a.trim() == "d")
             }) || pid.is_some_and(|id| {
                 let target_hash = format!("#{id}");
                 node.document().descendants().any(|c| {
                     c.is_element()
                         && matches!(c.tag_name().name(), "animate" | "set")
-                        && c.attribute("attributeName")
-                            .is_some_and(|a| a.trim() == "d")
+                        && c.attribute("attributeName").is_some_and(|a| a.trim() == "d")
                         && c.attribute("href")
                             .or_else(|| c.attribute(("http://www.w3.org/1999/xlink", "href")))
                             .is_some_and(|h| h.trim() == target_hash)
@@ -4747,12 +4617,11 @@ fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilT
                     .collect()
             })
             .unwrap_or_default();
-        let force_additive_motion_by =
-            !has_mpath
-                && node.attribute("from").is_none()
-                && node.attribute("values").is_none()
-                && node.attribute("path").is_none()
-                && node.attribute("by").is_some();
+        let force_additive_motion_by = !has_mpath
+            && node.attribute("from").is_none()
+            && node.attribute("values").is_none()
+            && node.attribute("path").is_none()
+            && node.attribute("by").is_some();
         let additive_sum = force_additive_motion_by
             || node
                 .attribute("additive")
@@ -4858,8 +4727,7 @@ fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilT
     }
 
     let raw_dur = node.attribute("dur").map(str::trim);
-    let dur_indefinite =
-        raw_dur.is_none() || raw_dur.is_some_and(|s| s.eq_ignore_ascii_case("indefinite"));
+    let dur_indefinite = raw_dur.is_none() || raw_dur.is_some_and(|s| s.eq_ignore_ascii_case("indefinite"));
     let dur_time = if dur_indefinite {
         SmilTime::Indefinite
     } else {
@@ -4869,12 +4737,8 @@ fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilT
         }
         d
     };
-    let smil_intervals = compute_smil_intervals(
-        node,
-        &smil_begins,
-        &schedule.id_timings,
-        Some(&schedule.cyclic_id_periods),
-    );
+    let smil_intervals =
+        compute_smil_intervals(node, &smil_begins, &schedule.id_timings, Some(&schedule.cyclic_id_periods));
     if smil_intervals.is_empty() {
         return None;
     }
@@ -4944,8 +4808,7 @@ fn parse_smil_track(node: Node<'_, '_>, schedule: &SmilSchedule) -> Option<SmilT
         let vb = if is_obb_server {
             [0.0, 0.0, 1.0, 1.0]
         } else {
-            let vb_anchor = if target_tag == "svg"
-                && matches!(attr.as_str(), "x" | "y" | "width" | "height")
+            let vb_anchor = if target_tag == "svg" && matches!(attr.as_str(), "x" | "y" | "width" | "height")
             {
                 target_node.parent_element().unwrap_or(target_node)
             } else {
@@ -5263,11 +5126,9 @@ fn reached_stop_at(
         return true;
     }
     match cycle_map {
-        Some((cycle_start, dur, false)) => reached_distinct_time_boundary(
-            time,
-            cycle_start + prev_stop * dur,
-            cycle_start + stop * dur,
-        ),
+        Some((cycle_start, dur, false)) => {
+            reached_distinct_time_boundary(time, cycle_start + prev_stop * dur, cycle_start + stop * dur)
+        },
         Some((cycle_start, dur, true)) => {
             let target = cycle_start + (1.0 - stop) * dur;
             let prev_t = cycle_start + (1.0 - prev_stop) * dur;
@@ -5275,9 +5136,8 @@ fn reached_stop_at(
                 && prev_t.is_finite()
                 && (target as f32) < (prev_t as f32)
                 && time == (target as f32)
-                && (f64::from(time) - target).abs()
-                    <= f64::from(f32::EPSILON) * target.abs().max(1.0)
-        }
+                && (f64::from(time) - target).abs() <= f64::from(f32::EPSILON) * target.abs().max(1.0)
+        },
         None => reached_unit_stop(t, stop),
     }
 }
@@ -5402,18 +5262,11 @@ fn smil_segment_progress(track: &SmilTrack, t: f64) -> f32 {
             } else {
                 0.5
             };
-            if t_clamped + 1e-12 >= threshold {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        CalcMode::Spline => track
-            .key_splines
-            .first()
-            .map_or(t_clamped as f32, |s| {
-                solve_cubic_bezier(t_clamped as f32, s[0], s[1], s[2], s[3])
-            }),
+            if t_clamped + 1e-12 >= threshold { 1.0 } else { 0.0 }
+        },
+        CalcMode::Spline => track.key_splines.first().map_or(t_clamped as f32, |s| {
+            solve_cubic_bezier(t_clamped as f32, s[0], s[1], s[2], s[3])
+        }),
         CalcMode::Linear | CalcMode::Paced => t_clamped as f32,
     }
 }
@@ -5535,7 +5388,7 @@ fn interpolate_smil_value(track: &SmilTrack, t: f64, base_attr: Option<&str>) ->
             } else {
                 interpolate_value(get_val(seg), get_val(seg + 1), raw_frac)
             }
-        }
+        },
         CalcMode::Spline => {
             let eased = track
                 .key_splines
@@ -5546,7 +5399,7 @@ fn interpolate_smil_value(track: &SmilTrack, t: f64, base_attr: Option<&str>) ->
             } else {
                 interpolate_value(get_val(seg), get_val(seg + 1), eased)
             }
-        }
+        },
     }
 }
 
@@ -5591,8 +5444,7 @@ impl Timing {
                 let b = SmilTime::from_secs_f64(self.begins.first().copied().unwrap_or(0.0))
                     .unwrap_or(SmilTime::ZERO);
                 let sd = SmilTime::from_secs_f64(dur64).unwrap_or(SmilTime::ZERO);
-                let ad = SmilTime::from_secs_f64(dur64 * self.repeat_count)
-                    .unwrap_or(SmilTime::Indefinite);
+                let ad = SmilTime::from_secs_f64(dur64 * self.repeat_count).unwrap_or(SmilTime::Indefinite);
                 fallback_iv = [SmilInterval {
                     begin: b,
                     strict_after: None,
@@ -5610,12 +5462,10 @@ impl Timing {
                 let wrapped = SmilTime::elapsed_secs_f64(time, started_at);
                 let end = started_at.add(iv.active_dur);
                 if !reached_finite_end_smil(time, started_at, wrapped, iv.active_dur, end) {
-                    let (cyc_idx, cycle) =
-                        SmilTime::active_cycle_progress(time, started_at, iv.simple_dur);
+                    let (cyc_idx, cycle) = SmilTime::active_cycle_progress(time, started_at, iv.simple_dur);
                     Some((true, started_at, cycle.clamp(0.0, 1.0), cyc_idx as u64))
                 } else if self.fill_forwards {
-                    let (cyc_idx, final_progress) =
-                        SmilTime::frozen_progress(iv.active_dur, iv.simple_dur);
+                    let (cyc_idx, final_progress) = SmilTime::frozen_progress(iv.active_dur, iv.simple_dur);
                     Some((false, started_at, final_progress, cyc_idx as u64))
                 } else {
                     None
@@ -5667,9 +5517,7 @@ impl Timing {
                         let mut sa = iv.begin.add(eff_period.mul_i128(k));
                         for _ in 0..2 {
                             let next_start = iv.begin.add(eff_period.mul_i128(k + 1));
-                            if next_start > sa
-                                && SmilTime::reached_distinct_by_f32(time, sa, next_start)
-                            {
+                            if next_start > sa && SmilTime::reached_distinct_by_f32(time, sa, next_start) {
                                 k += 1;
                                 sa = next_start;
                             } else {
@@ -5707,14 +5555,12 @@ impl Timing {
             .find(|iv| reached_interval_begin(time, iv))?;
         let elapsed = SmilTime::elapsed_secs_f64(time, iv.begin);
         if iv.end.is_indefinite() {
-            let (cyc_idx, progress) =
-                SmilTime::active_cycle_progress(time, iv.begin, iv.simple_dur);
+            let (cyc_idx, progress) = SmilTime::active_cycle_progress(time, iv.begin, iv.simple_dur);
             return Some((true, iv.begin, progress.clamp(0.0, 1.0), cyc_idx as u64));
         }
         if reached_finite_end_smil(time, iv.begin, elapsed, iv.active_dur, iv.end) {
             if self.fill_forwards {
-                let (cyc_idx, final_progress) =
-                    SmilTime::frozen_progress(iv.active_dur, iv.simple_dur);
+                let (cyc_idx, final_progress) = SmilTime::frozen_progress(iv.active_dur, iv.simple_dur);
                 return Some((false, iv.begin, final_progress, cyc_idx as u64));
             }
             return None;
@@ -5799,24 +5645,18 @@ fn format_smil_transform(kind: &str, value: &str) -> String {
 fn format_motion_transform(x: f32, y: f32, tangent_deg: f32, rotate: MotionRotate) -> String {
     match rotate {
         MotionRotate::None => format!("translate({} {})", fmt_num(x), fmt_num(y)),
-        MotionRotate::Auto => format!(
-            "translate({} {}) rotate({})",
-            fmt_num(x),
-            fmt_num(y),
-            fmt_num(tangent_deg)
-        ),
+        MotionRotate::Auto => {
+            format!("translate({} {}) rotate({})", fmt_num(x), fmt_num(y), fmt_num(tangent_deg))
+        },
         MotionRotate::AutoReverse => format!(
             "translate({} {}) rotate({})",
             fmt_num(x),
             fmt_num(y),
             fmt_num(tangent_deg + 180.0)
         ),
-        MotionRotate::Angle(deg) => format!(
-            "translate({} {}) rotate({})",
-            fmt_num(x),
-            fmt_num(y),
-            fmt_num(deg)
-        ),
+        MotionRotate::Angle(deg) => {
+            format!("translate({} {}) rotate({})", fmt_num(x), fmt_num(y), fmt_num(deg))
+        },
     }
 }
 
@@ -5884,11 +5724,7 @@ fn resolve_mpath_d_at(
     (!resolved.trim().is_empty()).then_some(resolved)
 }
 
-fn sample_motion_track_at(
-    track: &SmilTrack,
-    path_d: &str,
-    t: f64,
-) -> Option<(f32, f32, f32)> {
+fn sample_motion_track_at(track: &SmilTrack, path_d: &str, t: f64) -> Option<(f32, f32, f32)> {
     let eff_t = eval_motion_progress(track, t);
     if track.key_points.is_empty() {
         match track.calc_mode {
@@ -5918,7 +5754,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 sub_start = cur;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::LineTo { abs, x, y } => {
                 let next = if abs {
                     (x as f32, y as f32)
@@ -5929,21 +5765,21 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::HorizontalLineTo { abs, x } => {
                 let next = (if abs { x as f32 } else { cur.0 + x as f32 }, cur.1);
                 cmd_segs.push(vec![cur, next]);
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::VerticalLineTo { abs, y } => {
                 let next = (cur.0, if abs { y as f32 } else { cur.1 + y as f32 });
                 cmd_segs.push(vec![cur, next]);
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::Quadratic { abs, x1, y1, x, y } => {
                 let c1 = if abs {
                     (x1 as f32, y1 as f32)
@@ -5968,7 +5804,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 cur = next;
                 last_q1 = Some(c1);
                 last_c2 = None;
-            }
+            },
             svgtypes::PathSegment::SmoothQuadratic { abs, x, y } => {
                 let c1 = match last_q1 {
                     Some(prev) => (2.0 * cur.0 - prev.0, 2.0 * cur.1 - prev.1),
@@ -5992,7 +5828,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 cur = next;
                 last_q1 = Some(c1);
                 last_c2 = None;
-            }
+            },
             svgtypes::PathSegment::CurveTo {
                 abs,
                 x1,
@@ -6036,7 +5872,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 cur = next;
                 last_c2 = Some(c2);
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::SmoothCurveTo { abs, x2, y2, x, y } => {
                 let c1 = match last_c2 {
                     Some(prev) => (2.0 * cur.0 - prev.0, 2.0 * cur.1 - prev.1),
@@ -6071,7 +5907,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 cur = next;
                 last_c2 = Some(c2);
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::EllipticalArc {
                 abs,
                 rx,
@@ -6104,7 +5940,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::ClosePath { .. } => {
                 if (sub_start.0 - cur.0).d_hypot(sub_start.1 - cur.1) > 1e-6 {
                     cmd_segs.push(vec![cur, sub_start]);
@@ -6112,7 +5948,7 @@ fn sample_motion_path_by_segment(path_d: &str, t: f32) -> Option<(f32, f32, f32)
                 cur = sub_start;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
         }
     }
     if cmd_segs.is_empty() {
@@ -6238,7 +6074,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 push_anchor(&mut anchors, cur, None, d);
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::LineTo { abs, x, y } => {
                 let next = if abs {
                     (x as f32, y as f32)
@@ -6250,7 +6086,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::HorizontalLineTo { abs, x } => {
                 let next = (if abs { x as f32 } else { cur.0 + x as f32 }, cur.1);
                 let d = tangent_deg(cur, next);
@@ -6258,7 +6094,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::VerticalLineTo { abs, y } => {
                 let next = (cur.0, if abs { y as f32 } else { cur.1 + y as f32 });
                 let d = tangent_deg(cur, next);
@@ -6266,7 +6102,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::Quadratic { abs, x1, y1, x, y } => {
                 let c1 = if abs {
                     (x1 as f32, y1 as f32)
@@ -6284,7 +6120,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_q1 = Some(c1);
                 last_c2 = None;
-            }
+            },
             svgtypes::PathSegment::SmoothQuadratic { abs, x, y } => {
                 let c1 = match last_q1 {
                     Some(q) => (2.0 * cur.0 - q.0, 2.0 * cur.1 - q.1),
@@ -6301,7 +6137,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_q1 = Some(c1);
                 last_c2 = None;
-            }
+            },
             svgtypes::PathSegment::CurveTo {
                 abs,
                 x1,
@@ -6336,7 +6172,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_c2 = Some(c2);
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::SmoothCurveTo { abs, x2, y2, x, y } => {
                 let c1 = match last_c2 {
                     Some(c) => (2.0 * cur.0 - c.0, 2.0 * cur.1 - c.1),
@@ -6362,7 +6198,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_c2 = Some(c2);
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::EllipticalArc {
                 abs,
                 rx,
@@ -6402,7 +6238,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = next;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
             svgtypes::PathSegment::ClosePath { .. } => {
                 if (sub_start.0 - cur.0).d_hypot(sub_start.1 - cur.1) > 1e-6 {
                     let d = tangent_deg(cur, sub_start);
@@ -6411,7 +6247,7 @@ fn sample_motion_path_discrete(path_d: &str, t: f32) -> Option<(f32, f32, f32)> 
                 cur = sub_start;
                 last_c2 = None;
                 last_q1 = None;
-            }
+            },
         }
     }
     if anchors.is_empty() {
@@ -6480,14 +6316,14 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 b'.' if !has_dot && !has_exp => {
                     has_dot = true;
                     *p += 1;
-                }
+                },
                 b'e' | b'E' if !has_exp => {
                     has_exp = true;
                     *p += 1;
                     if *p < bytes.len() && matches!(bytes[*p], b'+' | b'-') {
                         *p += 1;
                     }
-                }
+                },
                 _ => break,
             }
         }
@@ -6506,11 +6342,11 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
             b'0' => {
                 *p += 1;
                 Some(false)
-            }
+            },
             b'1' => {
                 *p += 1;
                 Some(true)
-            }
+            },
             _ => None,
         }
     };
@@ -6533,9 +6369,17 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
         }
         match cmd {
             b'M' | b'm' => {
-                let Some(x) = read_num(&mut pos) else { break };
-                let Some(y) = read_num(&mut pos) else { break };
-                cur = if cmd == b'm' { (cur.0 + x, cur.1 + y) } else { (x, y) };
+                let Some(x) = read_num(&mut pos) else {
+                    break;
+                };
+                let Some(y) = read_num(&mut pos) else {
+                    break;
+                };
+                cur = if cmd == b'm' {
+                    (cur.0 + x, cur.1 + y)
+                } else {
+                    (x, y)
+                };
                 start = cur;
                 if !out.is_empty() {
                     subpaths.push((std::mem::take(&mut out), false));
@@ -6544,29 +6388,41 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 last_cubic_ctrl = None;
                 last_quad_ctrl = None;
                 cmd = if cmd == b'm' { b'l' } else { b'L' };
-            }
+            },
             b'L' | b'l' => {
-                let Some(x) = read_num(&mut pos) else { break };
-                let Some(y) = read_num(&mut pos) else { break };
-                cur = if cmd == b'l' { (cur.0 + x, cur.1 + y) } else { (x, y) };
+                let Some(x) = read_num(&mut pos) else {
+                    break;
+                };
+                let Some(y) = read_num(&mut pos) else {
+                    break;
+                };
+                cur = if cmd == b'l' {
+                    (cur.0 + x, cur.1 + y)
+                } else {
+                    (x, y)
+                };
                 out.push(cur);
                 last_cubic_ctrl = None;
                 last_quad_ctrl = None;
-            }
+            },
             b'H' | b'h' => {
-                let Some(x) = read_num(&mut pos) else { break };
+                let Some(x) = read_num(&mut pos) else {
+                    break;
+                };
                 cur.0 = if cmd == b'h' { cur.0 + x } else { x };
                 out.push(cur);
                 last_cubic_ctrl = None;
                 last_quad_ctrl = None;
-            }
+            },
             b'V' | b'v' => {
-                let Some(y) = read_num(&mut pos) else { break };
+                let Some(y) = read_num(&mut pos) else {
+                    break;
+                };
                 cur.1 = if cmd == b'v' { cur.1 + y } else { y };
                 out.push(cur);
                 last_cubic_ctrl = None;
                 last_quad_ctrl = None;
-            }
+            },
             b'C' | b'c' => {
                 let (Some(x1), Some(y1), Some(x2), Some(y2), Some(x), Some(y)) = (
                     read_num(&mut pos),
@@ -6587,14 +6443,11 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 last_cubic_ctrl = Some(p2);
                 last_quad_ctrl = None;
                 cur = p3;
-            }
+            },
             b'S' | b's' => {
-                let (Some(x2), Some(y2), Some(x), Some(y)) = (
-                    read_num(&mut pos),
-                    read_num(&mut pos),
-                    read_num(&mut pos),
-                    read_num(&mut pos),
-                ) else {
+                let (Some(x2), Some(y2), Some(x), Some(y)) =
+                    (read_num(&mut pos), read_num(&mut pos), read_num(&mut pos), read_num(&mut pos))
+                else {
                     break;
                 };
                 let p1 = match last_cubic_ctrl {
@@ -6610,14 +6463,11 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 last_cubic_ctrl = Some(p2);
                 last_quad_ctrl = None;
                 cur = p3;
-            }
+            },
             b'Q' | b'q' => {
-                let (Some(x1), Some(y1), Some(x), Some(y)) = (
-                    read_num(&mut pos),
-                    read_num(&mut pos),
-                    read_num(&mut pos),
-                    read_num(&mut pos),
-                ) else {
+                let (Some(x1), Some(y1), Some(x), Some(y)) =
+                    (read_num(&mut pos), read_num(&mut pos), read_num(&mut pos), read_num(&mut pos))
+                else {
                     break;
                 };
                 let (p1, p2) = if cmd == b'q' {
@@ -6629,7 +6479,7 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 last_quad_ctrl = Some(p1);
                 last_cubic_ctrl = None;
                 cur = p2;
-            }
+            },
             b'T' | b't' => {
                 let (Some(x), Some(y)) = (read_num(&mut pos), read_num(&mut pos)) else {
                     break;
@@ -6647,7 +6497,7 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 last_quad_ctrl = Some(p1);
                 last_cubic_ctrl = None;
                 cur = p2;
-            }
+            },
             b'A' | b'a' => {
                 let (Some(rx), Some(ry), Some(rot), Some(large_arc), Some(sweep), Some(x), Some(y)) = (
                     read_num(&mut pos),
@@ -6669,7 +6519,7 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 last_cubic_ctrl = None;
                 last_quad_ctrl = None;
                 cur = end;
-            }
+            },
             b'Z' | b'z' => {
                 if !out.is_empty() {
                     if (cur.0 - start.0).abs() > 1e-4 || (cur.1 - start.1).abs() > 1e-4 {
@@ -6682,10 +6532,10 @@ fn flatten_svg_subpaths_with_closed(d: &str) -> Vec<(Vec<(f32, f32)>, bool)> {
                 last_quad_ctrl = None;
                 // Require an explicit new command after subpath close.
                 cmd = 0;
-            }
+            },
             _ => {
                 break;
-            }
+            },
         }
         if pos == iter_start {
             break;
@@ -6702,7 +6552,10 @@ fn attr_or_override<'a>(
     overrides: &'a HashMap<String, String>,
     name: &str,
 ) -> Option<&'a str> {
-    overrides.get(name).map(String::as_str).or_else(|| node.attribute(name))
+    overrides
+        .get(name)
+        .map(String::as_str)
+        .or_else(|| node.attribute(name))
 }
 
 fn ellipse_perimeter(rx: f32, ry: f32) -> f32 {
@@ -6770,16 +6623,16 @@ fn element_geometric_length(
             let x2 = resolve_svg_coord_attr(node, overrides, "x2", vb_w, true, Some(0.0))?;
             let y2 = resolve_svg_coord_attr(node, overrides, "y2", vb_h, true, Some(0.0))?;
             (x2 - x1).d_hypot(y2 - y1)
-        }
+        },
         "circle" => {
             let r = resolve_svg_coord_attr(node, overrides, "r", vb_diag, false, Some(0.0))?;
             std::f32::consts::TAU * r
-        }
+        },
         "ellipse" => {
             let rx = resolve_svg_coord_attr(node, overrides, "rx", vb_w, false, None)?;
             let ry = resolve_svg_coord_attr(node, overrides, "ry", vb_h, false, None)?;
             ellipse_perimeter(rx, ry)
-        }
+        },
         "rect" => {
             let w = resolve_svg_coord_attr(node, overrides, "width", vb_w, false, None)?;
             let h = resolve_svg_coord_attr(node, overrides, "height", vb_h, false, None)?;
@@ -6801,7 +6654,7 @@ fn element_geometric_length(
                 ry = 0.0;
             }
             2.0 * (w - 2.0 * rx) + 2.0 * (h - 2.0 * ry) + ellipse_perimeter(rx, ry)
-        }
+        },
         "polyline" | "polygon" => {
             let pts = parse_number_list(attr_or_override(node, overrides, "points")?);
             if pts.len() < 4 {
@@ -6816,7 +6669,7 @@ fn element_geometric_length(
                 total += (pts[0] - pts[(count - 1) * 2]).d_hypot(pts[1] - pts[(count - 1) * 2 + 1]);
             }
             total
-        }
+        },
         _ => return None,
     };
     (len.is_finite() && len > 1e-5).then_some(len)
@@ -6930,10 +6783,7 @@ fn can_scale_effective_dashes(eff_da: Option<&str>, eff_do: Option<&str>, scale:
 
 fn scale_dash_array_value(raw: &str, scale: f32) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.eq_ignore_ascii_case("none")
-        || trimmed.eq_ignore_ascii_case("inherit")
-    {
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") || trimmed.eq_ignore_ascii_case("inherit") {
         return None;
     }
     let mut parts: Vec<String> = Vec::new();
@@ -7079,7 +6929,7 @@ fn child_reliable_view_box(
         match parse_strict_viewbox_str(vb) {
             ParsedViewBox::Valid(v) => return Some(v),
             ParsedViewBox::ZeroDisabled => return None,
-            ParsedViewBox::Missing | ParsedViewBox::Invalid => {}
+            ParsedViewBox::Missing | ParsedViewBox::Invalid => {},
         }
     }
     let pw = parent_vb.map(|vb| vb[2]);
@@ -7115,11 +6965,7 @@ fn scan_static_path_length_rewrite(
     let rd = crate::svg::resolve_node_dash_props(node, dash_rules);
     let has_dash = rd.dasharray.is_some() || rd.dashoffset.is_some();
     if path_length_dash_scale(node, empty_overrides, has_dash, node_vb).is_some_and(|scale| {
-        can_scale_effective_dashes(
-            rd.dasharray.map(|(v, _)| v),
-            rd.dashoffset.map(|(v, _)| v),
-            scale,
-        )
+        can_scale_effective_dashes(rd.dasharray.map(|(v, _)| v), rd.dashoffset.map(|(v, _)| v), scale)
     }) {
         *needs_rewrite = true;
         if rd.has_css_important {
@@ -7244,9 +7090,7 @@ fn emit_static_with_resolved_path_length(
                 if let Some(scaled) = scale_dash_array_value(val, s) {
                     injected_dash_styles.push(("stroke-dasharray", scaled));
                     replace_inline_da = true;
-                } else if (strip_dash_important && resolved_dash.has_css_important)
-                    || has_pl_selector
-                {
+                } else if (strip_dash_important && resolved_dash.has_css_important) || has_pl_selector {
                     injected_dash_styles.push(("stroke-dasharray", val.to_owned()));
                     replace_inline_da = true;
                 }
@@ -7262,9 +7106,7 @@ fn emit_static_with_resolved_path_length(
                 if let Some(scaled) = scale_dash_offset_value(val, s) {
                     injected_dash_styles.push(("stroke-dashoffset", scaled));
                     replace_inline_do = true;
-                } else if (strip_dash_important && resolved_dash.has_css_important)
-                    || has_pl_selector
-                {
+                } else if (strip_dash_important && resolved_dash.has_css_important) || has_pl_selector {
                     injected_dash_styles.push(("stroke-dashoffset", val.to_owned()));
                     replace_inline_do = true;
                 }
@@ -7312,12 +7154,8 @@ fn emit_static_with_resolved_path_length(
                 || !injected_dash_styles.is_empty())
         {
             wrote_style = true;
-            let mut scaled = rewrite_inline_style_dashes(
-                attr.value(),
-                scale,
-                replace_inline_da,
-                replace_inline_do,
-            );
+            let mut scaled =
+                rewrite_inline_style_dashes(attr.value(), scale, replace_inline_da, replace_inline_do);
             if !pl_dep_styles.is_empty() {
                 let prefix = pl_dep_styles.join(";");
                 if scaled.is_empty() {
@@ -7361,8 +7199,7 @@ fn emit_static_with_resolved_path_length(
         }
         out.push('>');
         let stripped = strip_important_from_style_text_for(&combined, |p| {
-            p.eq_ignore_ascii_case("stroke-dasharray")
-                || p.eq_ignore_ascii_case("stroke-dashoffset")
+            p.eq_ignore_ascii_case("stroke-dasharray") || p.eq_ignore_ascii_case("stroke-dashoffset")
         });
         escape_xml_text(out, &stripped);
         out.push_str("</");
@@ -7402,14 +7239,10 @@ fn push_cubic(out: &mut Vec<(f32, f32)>, p0: (f32, f32), p1: (f32, f32), p2: (f3
     for step in 1..=16 {
         let u = step as f32 / 16.0;
         let inv = 1.0 - u;
-        let px = inv * inv * inv * p0.0
-            + 3.0 * inv * inv * u * p1.0
-            + 3.0 * inv * u * u * p2.0
-            + u * u * u * p3.0;
-        let py = inv * inv * inv * p0.1
-            + 3.0 * inv * inv * u * p1.1
-            + 3.0 * inv * u * u * p2.1
-            + u * u * u * p3.1;
+        let px =
+            inv * inv * inv * p0.0 + 3.0 * inv * inv * u * p1.0 + 3.0 * inv * u * u * p2.0 + u * u * u * p3.0;
+        let py =
+            inv * inv * inv * p0.1 + 3.0 * inv * inv * u * p1.1 + 3.0 * inv * u * u * p2.1 + u * u * u * p3.1;
         out.push((px, py));
     }
 }
@@ -7532,20 +7365,18 @@ fn parse_stylesheet_items_recursive(
                         match prefix {
                             Some(p) => {
                                 namespaces.prefixes.insert(p, uri);
-                            }
+                            },
                             None => {
                                 namespaces.default_ns = Some(uri);
-                            }
+                            },
                         }
                         continue;
                     }
-                    if !name.eq_ignore_ascii_case("charset")
-                        && !name.eq_ignore_ascii_case("import")
-                    {
+                    if !name.eq_ignore_ascii_case("charset") && !name.eq_ignore_ascii_case("import") {
                         seen_non_ns = true;
                     }
                 }
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 prelude,
@@ -7557,12 +7388,10 @@ fn parse_stylesheet_items_recursive(
                     // Per CSS Animations §3, a later `@keyframes` rule with the same name
                     // overrides any earlier rule even when its block is empty.
                     info.keyframes.insert(kf_name, frames);
-                } else if name.eq_ignore_ascii_case("media")
-                    && is_unconditional_media_prelude(prelude)
-                {
+                } else if name.eq_ignore_ascii_case("media") && is_unconditional_media_prelude(prelude) {
                     parse_stylesheet_items_recursive(body, false, namespaces, info, depth + 1);
                 }
-            }
+            },
             CssSheetItem::QualifiedRule {
                 prelude: sel_str,
                 body,
@@ -7604,15 +7433,7 @@ fn parse_stylesheet_items_recursive(
                         || (decl.important
                             && matches!(
                                 decl.name.as_str(),
-                                "x" | "y"
-                                    | "width"
-                                    | "height"
-                                    | "rx"
-                                    | "ry"
-                                    | "cx"
-                                    | "cy"
-                                    | "r"
-                                    | "d"
+                                "x" | "y" | "width" | "height" | "rx" | "ry" | "cx" | "cy" | "r" | "d"
                             ))
                         || keep_for_style_rule
                     {
@@ -7629,7 +7450,7 @@ fn parse_stylesheet_items_recursive(
                 if let Some(rule) = parse_css_rule(sel_str, body, ns_snapshot) {
                     info.rules.push(rule);
                 }
-            }
+            },
         }
     }
 }
@@ -7762,7 +7583,7 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::Shorthand(list), *imp));
                     }
                 }
-            }
+            },
             "animation-name" | "-webkit-animation-name" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
@@ -7780,21 +7601,17 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::Names(list), *imp));
                     }
                 }
-            }
+            },
             "animation-duration" | "-webkit-animation-duration" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
                     out.ops.push((CssAnimOp::Durations(vec![0.0]), *imp));
                 } else if vt.eq_ignore_ascii_case("inherit") {
-                    out.ops
-                        .push((CssAnimOp::InheritMask(ANIM_INH_DURATIONS), *imp));
+                    out.ops.push((CssAnimOp::InheritMask(ANIM_INH_DURATIONS), *imp));
                 } else {
                     let list: Option<Vec<f64>> = split_top_level_commas(v)
                         .into_iter()
-                        .map(|s| {
-                            parse_duration_f64(Some(s.trim()))
-                                .filter(|&d| d.is_finite() && d >= 0.0)
-                        })
+                        .map(|s| parse_duration_f64(Some(s.trim())).filter(|&d| d.is_finite() && d >= 0.0))
                         .collect();
                     if let Some(list) = list
                         && !list.is_empty()
@@ -7802,14 +7619,13 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::Durations(list), *imp));
                     }
                 }
-            }
+            },
             "animation-delay" | "-webkit-animation-delay" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
                     out.ops.push((CssAnimOp::Delays(vec![0.0]), *imp));
                 } else if vt.eq_ignore_ascii_case("inherit") {
-                    out.ops
-                        .push((CssAnimOp::InheritMask(ANIM_INH_DELAYS), *imp));
+                    out.ops.push((CssAnimOp::InheritMask(ANIM_INH_DELAYS), *imp));
                 } else {
                     let list: Option<Vec<f64>> = split_top_level_commas(v)
                         .into_iter()
@@ -7821,15 +7637,13 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::Delays(list), *imp));
                     }
                 }
-            }
+            },
             "animation-iteration-count" | "-webkit-animation-iteration-count" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
-                    out.ops
-                        .push((CssAnimOp::Iterations(vec![(false, 1.0)]), *imp));
+                    out.ops.push((CssAnimOp::Iterations(vec![(false, 1.0)]), *imp));
                 } else if vt.eq_ignore_ascii_case("inherit") {
-                    out.ops
-                        .push((CssAnimOp::InheritMask(ANIM_INH_ITERATIONS), *imp));
+                    out.ops.push((CssAnimOp::InheritMask(ANIM_INH_ITERATIONS), *imp));
                 } else {
                     let list: Option<Vec<(bool, f64)>> = split_top_level_commas(v)
                         .into_iter()
@@ -7851,15 +7665,14 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::Iterations(list), *imp));
                     }
                 }
-            }
+            },
             "animation-timing-function" | "-webkit-animation-timing-function" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
                     out.ops
                         .push((CssAnimOp::Easings(vec![CssEasing::default()]), *imp));
                 } else if vt.eq_ignore_ascii_case("inherit") {
-                    out.ops
-                        .push((CssAnimOp::InheritMask(ANIM_INH_EASINGS), *imp));
+                    out.ops.push((CssAnimOp::InheritMask(ANIM_INH_EASINGS), *imp));
                 } else {
                     let list: Option<Vec<CssEasing>> = split_top_level_commas(v)
                         .into_iter()
@@ -7871,15 +7684,14 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::Easings(list), *imp));
                     }
                 }
-            }
+            },
             "animation-direction" | "-webkit-animation-direction" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
                     out.ops
                         .push((CssAnimOp::Directions(vec![CssDirection::Normal]), *imp));
                 } else if vt.eq_ignore_ascii_case("inherit") {
-                    out.ops
-                        .push((CssAnimOp::InheritMask(ANIM_INH_DIRECTIONS), *imp));
+                    out.ops.push((CssAnimOp::InheritMask(ANIM_INH_DIRECTIONS), *imp));
                 } else {
                     let list: Option<Vec<CssDirection>> = split_top_level_commas(v)
                         .into_iter()
@@ -7891,7 +7703,7 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::Directions(list), *imp));
                     }
                 }
-            }
+            },
             "animation-fill-mode" | "-webkit-animation-fill-mode" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
@@ -7903,8 +7715,7 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         *imp,
                     ));
                 } else if vt.eq_ignore_ascii_case("inherit") {
-                    out.ops
-                        .push((CssAnimOp::InheritMask(ANIM_INH_FILL_MODES), *imp));
+                    out.ops.push((CssAnimOp::InheritMask(ANIM_INH_FILL_MODES), *imp));
                 } else {
                     let list: Option<Vec<CssFillMode>> = split_top_level_commas(v)
                         .into_iter()
@@ -7916,14 +7727,13 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::FillModes(list), *imp));
                     }
                 }
-            }
+            },
             "animation-play-state" | "-webkit-animation-play-state" => {
                 let vt = v.trim();
                 if vt.eq_ignore_ascii_case("initial") || vt.eq_ignore_ascii_case("unset") {
                     out.ops.push((CssAnimOp::PlayStates(vec![false]), *imp));
                 } else if vt.eq_ignore_ascii_case("inherit") {
-                    out.ops
-                        .push((CssAnimOp::InheritMask(ANIM_INH_PLAY_STATES), *imp));
+                    out.ops.push((CssAnimOp::InheritMask(ANIM_INH_PLAY_STATES), *imp));
                 } else {
                     let list: Option<Vec<bool>> = split_top_level_commas(v)
                         .into_iter()
@@ -7939,36 +7749,32 @@ fn parse_css_anim_decl(decls: &[(String, String, bool)]) -> CssAnimDecl {
                         out.ops.push((CssAnimOp::PlayStates(list), *imp));
                     }
                 }
-            }
+            },
             "transform-origin" | "-webkit-transform-origin" => {
                 out.ops.push((CssAnimOp::TransformOrigin(v.clone()), *imp));
-            }
+            },
             "transform-box" => match v.trim().to_ascii_lowercase().as_str() {
                 "fill-box" | "content-box" => {
                     out.ops
                         .push((CssAnimOp::TransformBox(CssTransformBox::FillBox), *imp));
-                }
+                },
                 "stroke-box" | "border-box" => {
                     out.ops
                         .push((CssAnimOp::TransformBox(CssTransformBox::StrokeBox), *imp));
-                }
+                },
                 "view-box" => {
                     out.ops
                         .push((CssAnimOp::TransformBox(CssTransformBox::ViewBox), *imp));
-                }
-                _ => {}
+                },
+                _ => {},
             },
-            _ => {}
+            _ => {},
         }
     }
     out
 }
 
-fn parse_css_rule(
-    selectors_raw: &str,
-    body: &str,
-    namespaces: Option<CssNamespaces>,
-) -> Option<CssRule> {
+fn parse_css_rule(selectors_raw: &str, body: &str, namespaces: Option<CssNamespaces>) -> Option<CssRule> {
     let selectors: Vec<String> = split_css_selector_list(selectors_raw)
         .into_iter()
         .map(str::to_owned)
@@ -8045,7 +7851,7 @@ fn parse_animation_shorthand(shorthand: &str) -> Option<(CssAnimName, CssAnimBin
                 }
                 name = Some(CssAnimName::Named(s));
                 saw_any_valid = true;
-            }
+            },
             CssShorthandToken::Ident(tok) => {
                 let lower = tok.to_ascii_lowercase();
                 if lower == "infinite" && !saw_iter {
@@ -8090,7 +7896,7 @@ fn parse_animation_shorthand(shorthand: &str) -> Option<(CssAnimName, CssAnimBin
                 } else {
                     return None;
                 }
-            }
+            },
             CssShorthandToken::Raw(tok) => {
                 let lower = tok.to_ascii_lowercase();
                 if !saw_easing && let Some(e) = parse_css_easing(&tok) {
@@ -8116,7 +7922,7 @@ fn parse_animation_shorthand(shorthand: &str) -> Option<(CssAnimName, CssAnimBin
                 } else {
                     return None;
                 }
-            }
+            },
         }
     }
 
@@ -8165,7 +7971,16 @@ fn evaluate_css_animation(
     overrides: &HashMap<String, String>,
 ) -> HashMap<String, String> {
     let mut out = evaluate_css_animation_pass(
-        anim, frames, time, node, css, transform_box, view_box, overrides, None, false,
+        anim,
+        frames,
+        time,
+        node,
+        css,
+        transform_box,
+        view_box,
+        overrides,
+        None,
+        false,
     );
     let merged_owned;
     let eff_overrides = if out.is_empty() {
@@ -8225,8 +8040,7 @@ fn evaluate_css_animation_pass(
         periodic_begins: Vec::new(),
         restart_when_not_active: false,
     };
-    let Some((t, cycle_map)) = timing.local_progress_directed_with_cycle(eval_time, anim.direction)
-    else {
+    let Some((t, cycle_map)) = timing.local_progress_directed_with_cycle(eval_time, anim.direction) else {
         return out;
     };
     let before_active = !reached_time_boundary(eval_time, anim.delay);
@@ -8273,13 +8087,7 @@ fn evaluate_css_animation_pass(
             out.insert(prop.clone(), stops[0].1.clone());
             continue;
         }
-        if reached_stop_at(
-            t,
-            stops[stops.len() - 2].0,
-            stops[stops.len() - 1].0,
-            eval_time,
-            cycle_map,
-        ) {
+        if reached_stop_at(t, stops[stops.len() - 2].0, stops[stops.len() - 1].0, eval_time, cycle_map) {
             out.insert(prop.clone(), stops[stops.len() - 1].1.clone());
             continue;
         }
@@ -8298,11 +8106,7 @@ fn evaluate_css_animation_pass(
         };
         let seg_time_map = cycle_map.map(|(cs, dur, rev)| {
             let seg_dur = (t1 - t0) * dur;
-            let seg_start = if rev {
-                cs + (1.0 - t1) * dur
-            } else {
-                cs + t0 * dur
-            };
+            let seg_start = if rev { cs + (1.0 - t1) * dur } else { cs + t0 * dur };
             (seg_start, seg_dur, rev)
         });
         let eased = seg_easing
@@ -8402,9 +8206,7 @@ fn resolve_local_static_prop_value_with_styles(
             best = Some((t.to_owned(), prio));
         }
     };
-    if include_xml_attr
-        && let Some(attr_val) = node.attribute(prop)
-    {
+    if include_xml_attr && let Some(attr_val) = node.attribute(prop) {
         assign(
             attr_val,
             Prio {
@@ -8477,8 +8279,7 @@ fn resolve_local_static_prop_value(
     css: &CssStyleInfo,
     include_xml_attr: bool,
 ) -> Option<String> {
-    resolve_local_static_prop_value_with_styles(node, prop, css, include_xml_attr, None)
-        .map(|(v, _)| v)
+    resolve_local_static_prop_value_with_styles(node, prop, css, include_xml_attr, None).map(|(v, _)| v)
 }
 
 fn resolve_static_prop_value_with_styles(
@@ -8531,8 +8332,9 @@ fn resolve_static_prop_value(node: Node<'_, '_>, prop: &str, css: &CssStyleInfo)
 
 fn svg_initial_attr_value(attr: &str) -> &'static str {
     match attr.to_ascii_lowercase().as_str() {
-        "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" | "flood-opacity"
-        | "stroke-width" => "1",
+        "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" | "flood-opacity" | "stroke-width" => {
+            "1"
+        },
         "stroke-miterlimit" => "4",
         "fill" | "stop-color" | "flood-color" => "#000000",
         "stroke" | "stroke-dasharray" => "none",
@@ -8541,8 +8343,7 @@ fn svg_initial_attr_value(attr: &str) -> &'static str {
 }
 
 fn smil_base_attr_value(node: Node<'_, '_>, attr: &str, css: &CssStyleInfo) -> String {
-    resolve_static_prop_value(node, attr, css)
-        .unwrap_or_else(|| svg_initial_attr_value(attr).to_owned())
+    resolve_static_prop_value(node, attr, css).unwrap_or_else(|| svg_initial_attr_value(attr).to_owned())
 }
 
 fn is_css_none_transform_keyword(val: &str) -> bool {
@@ -8557,12 +8358,13 @@ fn svg_initial_css_prop_value(prop: &str) -> &'static str {
     match prop.to_ascii_lowercase().as_str() {
         "display" => "inline",
         "visibility" => "visible",
-        "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" | "flood-opacity"
-        | "stroke-width" => "1",
+        "opacity" | "fill-opacity" | "stroke-opacity" | "stop-opacity" | "flood-opacity" | "stroke-width" => {
+            "1"
+        },
         "stroke-miterlimit" => "4",
         "fill" | "stop-color" | "flood-color" => "#000000",
-        "stroke" | "transform" | "-webkit-transform" | "stroke-dasharray" | "clip-path"
-        | "mask" | "filter" => "none",
+        "stroke" | "transform" | "-webkit-transform" | "stroke-dasharray" | "clip-path" | "mask"
+        | "filter" => "none",
         "stroke-dashoffset" => "0",
         "stroke-linecap" => "butt",
         "stroke-linejoin" => "miter",
@@ -8623,9 +8425,7 @@ fn compensate_newly_activated_style_rules(
             let prev_spec = rule
                 .selectors
                 .iter()
-                .filter_map(|s| {
-                    selector_specificity_if_matches_ns(s, node, rule.namespaces.as_ref())
-                })
+                .filter_map(|s| selector_specificity_if_matches_ns(s, node, rule.namespaces.as_ref()))
                 .max();
             let now_spec = rule
                 .selectors
@@ -8647,9 +8447,7 @@ fn compensate_newly_activated_style_rules(
                 let is_animated_prop = if is_tf {
                     attr_overrides.contains_key("transform")
                 } else {
-                    attr_overrides
-                        .keys()
-                        .any(|k| k.eq_ignore_ascii_case(prop))
+                    attr_overrides.keys().any(|k| k.eq_ignore_ascii_case(prop))
                 };
                 if is_animated_prop {
                     // Never clobber an active animation override with a pre-edit static value;
@@ -8662,9 +8460,8 @@ fn compensate_newly_activated_style_rules(
                                 changed = true;
                             }
                         } else if !is_tf
-                            && let Some((_, anim_val)) = attr_overrides
-                                .iter()
-                                .find(|(k, _)| k.eq_ignore_ascii_case(prop))
+                            && let Some((_, anim_val)) =
+                                attr_overrides.iter().find(|(k, _)| k.eq_ignore_ascii_case(prop))
                         {
                             decls.push((prop.clone(), anim_val.clone(), true));
                             changed = true;
@@ -8677,9 +8474,7 @@ fn compensate_newly_activated_style_rules(
                 // a losing inline declaration to `!important`.
                 let orig_eff = if is_tf {
                     resolve_local_static_prop_value(node, "transform", css, false)
-                        .or_else(|| {
-                            resolve_local_static_prop_value(node, "-webkit-transform", css, false)
-                        })
+                        .or_else(|| resolve_local_static_prop_value(node, "-webkit-transform", css, false))
                         .or_else(|| node.attribute("transform").map(str::to_owned))
                         .unwrap_or_else(|| "none".to_owned())
                 } else {
@@ -8716,24 +8511,13 @@ fn compensate_newly_activated_style_rules(
                 if orig_eff.trim() == cur_eff.trim() {
                     continue;
                 }
-                let need_imp = node_has_important_stylesheet_prop_with_styles(
-                    node,
-                    prop,
-                    css,
-                    Some(emitted_styles),
-                );
+                let need_imp =
+                    node_has_important_stylesheet_prop_with_styles(node, prop, css, Some(emitted_styles));
                 if is_tf {
                     let (tf_val, add_origin_box) = if let Some(css_tf) =
-                        resolve_local_static_prop_value(node, "transform", css, false).or_else(
-                            || {
-                                resolve_local_static_prop_value(
-                                    node,
-                                    "-webkit-transform",
-                                    css,
-                                    false,
-                                )
-                            },
-                        ) {
+                        resolve_local_static_prop_value(node, "transform", css, false).or_else(|| {
+                            resolve_local_static_prop_value(node, "-webkit-transform", css, false)
+                        }) {
                         (css_tf, false)
                     } else if let Some(xml_tf) = node
                         .attribute("transform")
@@ -8807,12 +8591,7 @@ fn compensate_newly_activated_style_rules(
     final_style
 }
 
-fn neutral_css_value(
-    prop: &str,
-    sample_val: &str,
-    node: Node<'_, '_>,
-    css: &CssStyleInfo,
-) -> String {
+fn neutral_css_value(prop: &str, sample_val: &str, node: Node<'_, '_>, css: &CssStyleInfo) -> String {
     if prop == "transform" {
         if let Some(tf) = resolve_local_static_prop_value(node, "transform", css, true)
             .or_else(|| resolve_local_static_prop_value(node, "-webkit-transform", css, false))
@@ -8822,8 +8601,7 @@ fn neutral_css_value(
         }
         return identity_css_transform_like(sample_val);
     }
-    resolve_static_prop_value(node, prop, css)
-        .unwrap_or_else(|| svg_initial_attr_value(prop).to_owned())
+    resolve_static_prop_value(node, prop, css).unwrap_or_else(|| svg_initial_attr_value(prop).to_owned())
 }
 
 fn identity_css_transform_like(sample: &str) -> String {
@@ -8835,8 +8613,7 @@ fn identity_css_transform_like(sample: &str) -> String {
     for (name, args) in funcs {
         let formatted: Vec<String> = (0..args.len().max(1))
             .map(|i| {
-                let unit = if ((name == "rotate" || name == "rotatez") && i == 0)
-                    || name.starts_with("skew")
+                let unit = if ((name == "rotate" || name == "rotatez") && i == 0) || name.starts_with("skew")
                 {
                     "deg"
                 } else if args.get(i).is_some_and(|a| a.is_percent) {
@@ -8909,13 +8686,9 @@ fn resolve_stroke_box_inflation(
             } else {
                 parse_css_abs_length_px(trimmed).unwrap_or(0.0)
             }
-        }
+        },
     };
-    if sw.is_finite() && sw > 0.0 {
-        sw * 0.5
-    } else {
-        0.0
-    }
+    if sw.is_finite() && sw > 0.0 { sw * 0.5 } else { 0.0 }
 }
 
 fn segment_stroke_box_transformed(
@@ -9066,10 +8839,7 @@ fn open_polyline_points(
             .and_then(|s| parse_geom_len(s, view_box[3]))
             .unwrap_or(0.0);
         if w > 0.0 && h > 0.0 && rx <= 0.0 && ry <= 0.0 {
-            return Some(vec![(
-                vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)],
-                true,
-            )]);
+            return Some(vec![(vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)], true)]);
         }
         return None;
     }
@@ -9141,15 +8911,7 @@ fn open_polyline_stroke_box_transformed(
         return segment_stroke_box_transformed(p.0, p.1, p.0, p.1, cap, pad, mat);
     }
     if !closed && clean.len() == 2 {
-        return segment_stroke_box_transformed(
-            clean[0].0,
-            clean[0].1,
-            clean[1].0,
-            clean[1].1,
-            cap,
-            pad,
-            mat,
-        );
+        return segment_stroke_box_transformed(clean[0].0, clean[0].1, clean[1].0, clean[1].1, cap, pad, mat);
     }
 
     let mut b = BBox::empty();
@@ -9219,12 +8981,7 @@ fn open_polyline_stroke_box_transformed(
             }
         };
         include_cap(&mut b, clean[0], (-dirs[0].0.0, -dirs[0].0.1), dirs[0].1);
-        include_cap(
-            &mut b,
-            clean[seg_count],
-            dirs[seg_count - 1].0,
-            dirs[seg_count - 1].1,
-        );
+        include_cap(&mut b, clean[seg_count], dirs[seg_count - 1].0, dirs[seg_count - 1].1);
     }
 
     // Interior (and closing) joins: `bevel` is already bounded by the adjacent segment corners above.
@@ -9251,12 +9008,7 @@ fn open_polyline_stroke_box_transformed(
             // Exact extrema of the transformed outer circular arc of radius `pad` around `v`.
             let ax = mat[2].d_atan2(mat[0]);
             let ay = mat[3].d_atan2(mat[1]);
-            let candidates = [
-                ax,
-                ax + std::f32::consts::PI,
-                ay,
-                ay + std::f32::consts::PI,
-            ];
+            let candidates = [ax, ax + std::f32::consts::PI, ay, ay + std::f32::consts::PI];
             let (s_outer, foldback) = if cross.abs() <= 1e-6 {
                 (0.0, true)
             } else if cross > 0.0 {
@@ -9391,10 +9143,7 @@ fn parse_strict_viewbox_str(raw: &str) -> ParsedViewBox {
     ParsedViewBox::Valid(nums)
 }
 
-fn parse_node_viewbox(
-    node: Node<'_, '_>,
-    overrides: Option<&HashMap<String, String>>,
-) -> ParsedViewBox {
+fn parse_node_viewbox(node: Node<'_, '_>, overrides: Option<&HashMap<String, String>>) -> ParsedViewBox {
     let Some(vb_raw) = overrides
         .and_then(|ov| ov.get("viewBox").map(String::as_str))
         .or_else(|| node.attribute("viewBox"))
@@ -9404,12 +9153,7 @@ fn parse_node_viewbox(
     parse_strict_viewbox_str(vb_raw)
 }
 
-fn compute_viewport_viewbox_matrix(
-    vb: [f32; 4],
-    vp_w: f32,
-    vp_h: f32,
-    par: Option<&str>,
-) -> [f32; 6] {
+fn compute_viewport_viewbox_matrix(vb: [f32; 4], vp_w: f32, vp_h: f32, par: Option<&str>) -> [f32; 6] {
     let [vx, vy, vw, vh] = vb;
     if vw <= 0.0 || vh <= 0.0 || vp_w <= 0.0 || vp_h <= 0.0 {
         return [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -9493,16 +9237,8 @@ fn resolve_node_inherited_stroke(
     InheritedStroke {
         stroke: resolve_one("stroke", inherited_stroke.stroke.as_deref(), "none"),
         stroke_width: resolve_one("stroke-width", inherited_stroke.stroke_width.as_deref(), "1"),
-        stroke_linecap: resolve_one(
-            "stroke-linecap",
-            inherited_stroke.stroke_linecap.as_deref(),
-            "butt",
-        ),
-        stroke_linejoin: resolve_one(
-            "stroke-linejoin",
-            inherited_stroke.stroke_linejoin.as_deref(),
-            "miter",
-        ),
+        stroke_linecap: resolve_one("stroke-linecap", inherited_stroke.stroke_linecap.as_deref(), "butt"),
+        stroke_linejoin: resolve_one("stroke-linejoin", inherited_stroke.stroke_linejoin.as_deref(), "miter"),
         stroke_miterlimit: resolve_one(
             "stroke-miterlimit",
             inherited_stroke.stroke_miterlimit.as_deref(),
@@ -9535,10 +9271,7 @@ fn build_ref_box_overrides(
 }
 
 fn is_leaf_shape_tag(tag: &str) -> bool {
-    matches!(
-        tag,
-        "path" | "circle" | "ellipse" | "rect" | "line" | "polyline" | "polygon"
-    )
+    matches!(tag, "path" | "circle" | "ellipse" | "rect" | "line" | "polyline" | "polygon")
 }
 
 fn resolve_use_href_target<'a, 'input>(
@@ -9584,9 +9317,7 @@ fn node_passes_conditional_processing(node: Node<'_, '_>) -> bool {
         !v.split(',').any(|lang| {
             let t = lang.trim();
             t.eq_ignore_ascii_case("en")
-                || (t.len() >= 3
-                    && t.as_bytes()[..2].eq_ignore_ascii_case(b"en")
-                    && t.as_bytes()[2] == b'-')
+                || (t.len() >= 3 && t.as_bytes()[..2].eq_ignore_ascii_case(b"en") && t.as_bytes()[2] == b'-')
         })
     }) {
         return false;
@@ -9641,9 +9372,7 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
                 let pad = resolve_stroke_box_inflation(node, css, view_box, ov);
                 if pad > 0.0 {
                     if tag == "line" {
-                        return Some(line_stroke_box_transformed(
-                            node, css, pad, acc_mat, view_box, ov,
-                        ));
+                        return Some(line_stroke_box_transformed(node, css, pad, acc_mat, view_box, ov));
                     }
                     if let Some(subpaths) = open_polyline_points(node, ov, view_box) {
                         let cap = ov
@@ -9710,10 +9439,8 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
             } else {
                 acc_mat
             };
-            let use_w = attr_or_override(node, ov, "width")
-                .and_then(|s| parse_geom_len(s, view_box[2]));
-            let use_h = attr_or_override(node, ov, "height")
-                .and_then(|s| parse_geom_len(s, view_box[3]));
+            let use_w = attr_or_override(node, ov, "width").and_then(|s| parse_geom_len(s, view_box[2]));
+            let use_h = attr_or_override(node, ov, "height").and_then(|s| parse_geom_len(s, view_box[3]));
             let shadow_stroke = InheritedStroke {
                 stroke: Some(
                     inherited_stroke
@@ -9784,16 +9511,10 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
             }
             let (use_w, use_h) = use_vp_override.unwrap_or((None, None));
             let vp_w = use_w
-                .or_else(|| {
-                    attr_or_override(node, ov, "width")
-                        .and_then(|s| parse_geom_len(s, view_box[2]))
-                })
+                .or_else(|| attr_or_override(node, ov, "width").and_then(|s| parse_geom_len(s, view_box[2])))
                 .unwrap_or(view_box[2]);
             let vp_h = use_h
-                .or_else(|| {
-                    attr_or_override(node, ov, "height")
-                        .and_then(|s| parse_geom_len(s, view_box[3]))
-                })
+                .or_else(|| attr_or_override(node, ov, "height").and_then(|s| parse_geom_len(s, view_box[3])))
                 .unwrap_or(view_box[3]);
             if vp_w <= 0.0 || vp_h <= 0.0 {
                 return None;
@@ -9809,19 +9530,18 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
                     );
                     container_mat = mat_mul(container_mat, vp_mat);
                     child_vb = vb;
-                }
+                },
                 ParsedViewBox::Missing | ParsedViewBox::Invalid => {
                     child_vb = [0.0, 0.0, vp_w, vp_h];
-                }
+                },
             }
         }
         let mut union = BBox::empty();
         for child in node.children().filter(|c| c.is_element()) {
             if tag == "switch"
                 && (!node_passes_conditional_processing(child)
-                    || anim_ctx.is_some_and(|ctx| {
-                        is_discarded_at(child, ctx.time, ctx.smil_targets, ctx.schedule)
-                    }))
+                    || anim_ctx
+                        .is_some_and(|ctx| is_discarded_at(child, ctx.time, ctx.smil_targets, ctx.schedule)))
             {
                 continue;
             }
@@ -9868,14 +9588,8 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
             }
             if let Some(track) = parse_smil_track(child, ctx.schedule) {
                 if let Some(path_d) = &track.motion_path {
-                    let live_mpath_d = resolve_mpath_d_at(
-                        child,
-                        ctx.time,
-                        css,
-                        ctx.smil_targets,
-                        ctx.schedule,
-                        view_box,
-                    );
+                    let live_mpath_d =
+                        resolve_mpath_d_at(child, ctx.time, css, ctx.smil_targets, ctx.schedule, view_box);
                     let eff_path_d = live_mpath_d.as_deref().unwrap_or(path_d.as_str());
                     if let Some((is_active, started_at, t, cycle_idx)) =
                         track.timing.eval_smil_with_cycle(ctx.time)
@@ -9884,8 +9598,7 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
                     {
                         if track.accumulate_sum
                             && cycle_idx > 0
-                            && let Some((ex, ey, _)) =
-                                sample_motion_track_at(&track, eff_path_d, 1.0)
+                            && let Some((ex, ey, _)) = sample_motion_track_at(&track, eff_path_d, 1.0)
                         {
                             x += ex * cycle_idx as f32;
                             y += ey * cycle_idx as f32;
@@ -9912,17 +9625,16 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
                                 value: format_smil_transform(kind, &track.values[1]),
                             });
                         } else {
-                            smil_attr_contribs
-                                .entry(track.attr.clone())
-                                .or_default()
-                                .push(SmilTransformContrib {
+                            smil_attr_contribs.entry(track.attr.clone()).or_default().push(
+                                SmilTransformContrib {
                                     is_active,
                                     started_at,
                                     doc_order,
                                     additive_sum: false,
                                     to_only_progress: Some(prog),
                                     value: track.values[1].clone(),
-                                });
+                                },
+                            );
                         }
                     }
                 } else if let Some((is_active, started_at, val)) = {
@@ -9949,17 +9661,16 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
                             value: formatted,
                         });
                     } else {
-                        smil_attr_contribs
-                            .entry(track.attr.clone())
-                            .or_default()
-                            .push(SmilTransformContrib {
+                        smil_attr_contribs.entry(track.attr.clone()).or_default().push(
+                            SmilTransformContrib {
                                 is_active,
                                 started_at,
                                 doc_order,
                                 additive_sum: track.additive_sum,
                                 to_only_progress: None,
                                 value: val,
-                            });
+                            },
+                        );
                     }
                 }
             }
@@ -9979,8 +9690,7 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
         .collect();
     let (css_anims, mut css_origin, css_tbox) = resolve_element_css(node, css);
     if let Some(ctx) = anim_ctx {
-        let pre_anim_stroke =
-            resolve_node_inherited_stroke(node, css, &child_overrides, inherited_stroke);
+        let pre_anim_stroke = resolve_node_inherited_stroke(node, css, &child_overrides, inherited_stroke);
         let mut anim_base_overrides = build_ref_box_overrides(&child_overrides, &pre_anim_stroke);
         for anim in &css_anims {
             let Some(frames) = css.keyframes.get(&anim.name) else {
@@ -10042,66 +9752,63 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
     }
     transform_extra.extend(motion_extra);
     let mut css_tf: Option<String> = None;
-    let compute_child_own_ref_box =
-        |visited: &mut HashSet<NodeId>,
-         cache: &mut HashMap<RefBoxCacheKey, (f32, f32, f32, f32)>|
-         -> (f32, f32, f32, f32) {
-            match css_tbox {
-                CssTransformBox::ViewBox => (view_box[0], view_box[1], view_box[2], view_box[3]),
-                CssTransformBox::FillBox | CssTransformBox::StrokeBox => {
-                    let inc_stroke = matches!(css_tbox, CssTransformBox::StrokeBox);
-                    let cache_key = RefBoxCacheKey {
-                        node: node.id(),
-                        include_stroke: inc_stroke,
-                        view_box: [
-                            view_box[0].to_bits(),
-                            view_box[1].to_bits(),
-                            view_box[2].to_bits(),
-                            view_box[3].to_bits(),
-                        ],
-                        stroke: inc_stroke.then(|| next_stroke.clone()),
-                        use_vp: use_vp_override.map(|(w, h)| (w.map(f32::to_bits), h.map(f32::to_bits))),
-                    };
-                    if let Some(&cached) = cache.get(&cache_key) {
-                        return cached;
-                    }
-                    let computed = eval_node_bbox_for_ref_box(
-                        node,
-                        css,
-                        view_box,
-                        identity,
-                        inc_stroke,
-                        false,
-                        Some(&child_ref_overrides),
-                        &next_stroke,
-                        anim_ctx,
-                        visited,
-                        use_vp_override,
-                        cache,
-                        depth + 1,
-                    )
-                    .map_or(
-                        (view_box[0], view_box[1], view_box[2], view_box[3]),
-                        |b| (b.min_x, b.min_y, b.max_x - b.min_x, b.max_y - b.min_y),
-                    );
-                    cache.insert(cache_key, computed);
-                    computed
+    let compute_child_own_ref_box = |visited: &mut HashSet<NodeId>,
+                                     cache: &mut HashMap<RefBoxCacheKey, (f32, f32, f32, f32)>|
+     -> (f32, f32, f32, f32) {
+        match css_tbox {
+            CssTransformBox::ViewBox => (view_box[0], view_box[1], view_box[2], view_box[3]),
+            CssTransformBox::FillBox | CssTransformBox::StrokeBox => {
+                let inc_stroke = matches!(css_tbox, CssTransformBox::StrokeBox);
+                let cache_key = RefBoxCacheKey {
+                    node: node.id(),
+                    include_stroke: inc_stroke,
+                    view_box: [
+                        view_box[0].to_bits(),
+                        view_box[1].to_bits(),
+                        view_box[2].to_bits(),
+                        view_box[3].to_bits(),
+                    ],
+                    stroke: inc_stroke.then(|| next_stroke.clone()),
+                    use_vp: use_vp_override.map(|(w, h)| (w.map(f32::to_bits), h.map(f32::to_bits))),
+                };
+                if let Some(&cached) = cache.get(&cache_key) {
+                    return cached;
                 }
-            }
-        };
+                let computed = eval_node_bbox_for_ref_box(
+                    node,
+                    css,
+                    view_box,
+                    identity,
+                    inc_stroke,
+                    false,
+                    Some(&child_ref_overrides),
+                    &next_stroke,
+                    anim_ctx,
+                    visited,
+                    use_vp_override,
+                    cache,
+                    depth + 1,
+                )
+                .map_or((view_box[0], view_box[1], view_box[2], view_box[3]), |b| {
+                    (b.min_x, b.min_y, b.max_x - b.min_x, b.max_y - b.min_y)
+                });
+                cache.insert(cache_key, computed);
+                computed
+            },
+        }
+    };
     let mut cached_own_rb: Option<(f32, f32, f32, f32)> = None;
     if let Some(ctx) = anim_ctx
         && !tf_blocked
         && !css_anims.is_empty()
     {
-        let own_rb = *cached_own_rb
-            .get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
-        let mut stacked_tf_overrides: Option<HashMap<String, String>> =
-            replaced_tf.as_ref().map(|smil_tf| {
-                let mut m = child_ref_overrides.clone();
-                m.insert("transform".to_owned(), smil_tf.clone());
-                m
-            });
+        let own_rb =
+            *cached_own_rb.get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
+        let mut stacked_tf_overrides: Option<HashMap<String, String>> = replaced_tf.as_ref().map(|smil_tf| {
+            let mut m = child_ref_overrides.clone();
+            m.insert("transform".to_owned(), smil_tf.clone());
+            m
+        });
         for anim in &css_anims {
             let Some(frames) = css.keyframes.get(&anim.name) else {
                 continue;
@@ -10133,8 +9840,8 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
         if is_css_none_transform_keyword(ct.trim()) {
             replaced_tf = Some(String::new());
         } else {
-            let own_rb = *cached_own_rb
-                .get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
+            let own_rb =
+                *cached_own_rb.get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
             if let Some(svg_t) = css_transform_to_svg(
                 &ct,
                 css_origin.as_deref(),
@@ -10155,8 +9862,8 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
         if is_css_none_transform_keyword(static_css_tf.trim()) {
             replaced_tf = Some(String::new());
         } else {
-            let own_rb = *cached_own_rb
-                .get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
+            let own_rb =
+                *cached_own_rb.get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
             if let Some(svg_t) = css_transform_to_svg(
                 &static_css_tf,
                 css_origin.as_deref(),
@@ -10175,8 +9882,8 @@ fn eval_node_bbox_for_ref_box<'a, 'input>(
         && let Some(xml_tf) = node.attribute("transform")
         && !xml_tf.trim().is_empty()
     {
-        let own_rb = *cached_own_rb
-            .get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
+        let own_rb =
+            *cached_own_rb.get_or_insert_with(|| compute_child_own_ref_box(use_visited, own_rb_cache));
         if let Some(svg_t) = css_transform_to_svg(
             xml_tf,
             css_origin.as_deref(),
@@ -10276,7 +9983,7 @@ fn resolve_transform_reference_box_with_ctx<'a, 'input>(
             } else {
                 (view_box[0], view_box[1], view_box[2], view_box[3])
             }
-        }
+        },
     }
 }
 
@@ -10310,9 +10017,8 @@ fn css_transform_to_svg(
         return None;
     }
 
-    let ref_box = override_ref_box.unwrap_or_else(|| {
-        resolve_transform_reference_box(transform_box, node, css, view_box, overrides)
-    });
+    let ref_box = override_ref_box
+        .unwrap_or_else(|| resolve_transform_reference_box(transform_box, node, css, view_box, overrides));
     let (_, _, ref_w, ref_h) = ref_box;
     let resolve_x = |a: TransformArg| {
         if a.is_percent {
@@ -10343,7 +10049,7 @@ fn css_transform_to_svg(
                 } else if let Some(deg) = args.first() {
                     ops.push(format!("rotate({})", fmt_num(deg.value)));
                 }
-            }
+            },
             "scale" | "scale3d" => {
                 if args.len() == 1 {
                     ops.push(format!("scale({})", fmt_scale_num(args[0].value)));
@@ -10360,32 +10066,32 @@ fn css_transform_to_svg(
                         ));
                     }
                 }
-            }
+            },
             "scalex" => {
                 if let Some(sx) = args.first() {
                     ops.push(format!("scale({} 1)", fmt_scale_num(sx.value)));
                 }
-            }
+            },
             "scaley" => {
                 if let Some(sy) = args.first() {
                     ops.push(format!("scale(1 {})", fmt_scale_num(sy.value)));
                 }
-            }
+            },
             "translate" | "translate3d" => {
                 let x = args.first().copied().map_or(0.0, resolve_x);
                 let y = args.get(1).copied().map_or(0.0, resolve_y);
                 ops.push(format!("translate({} {})", fmt_num(x), fmt_num(y)));
-            }
+            },
             "translatex" => {
                 if let Some(&x) = args.first() {
                     ops.push(format!("translate({} 0)", fmt_num(resolve_x(x))));
                 }
-            }
+            },
             "translatey" => {
                 if let Some(&y) = args.first() {
                     ops.push(format!("translate(0 {})", fmt_num(resolve_y(y))));
                 }
-            }
+            },
             "skew" => {
                 if let Some(ax) = args.first() {
                     if let Some(ay) = args.get(1) {
@@ -10398,45 +10104,37 @@ fn css_transform_to_svg(
                         ops.push(format!("skewX({})", fmt_num(ax.value)));
                     }
                 }
-            }
+            },
             "skewx" => {
                 if let Some(a) = args.first() {
                     ops.push(format!("skewX({})", fmt_num(a.value)));
                 }
-            }
+            },
             "skewy" => {
                 if let Some(a) = args.first() {
                     ops.push(format!("skewY({})", fmt_num(a.value)));
                 }
-            }
-            "matrix"
-                if args.len() >= 6 => {
-                    ops.push(format!(
-                        "matrix({} {} {} {} {} {})",
-                        fmt_matrix_num(args[0].value),
-                        fmt_matrix_num(args[1].value),
-                        fmt_matrix_num(args[2].value),
-                        fmt_matrix_num(args[3].value),
-                        fmt_matrix_num(args[4].value),
-                        fmt_matrix_num(args[5].value),
-                    ));
-                }
-            _ => {}
+            },
+            "matrix" if args.len() >= 6 => {
+                ops.push(format!(
+                    "matrix({} {} {} {} {} {})",
+                    fmt_matrix_num(args[0].value),
+                    fmt_matrix_num(args[1].value),
+                    fmt_matrix_num(args[2].value),
+                    fmt_matrix_num(args[3].value),
+                    fmt_matrix_num(args[4].value),
+                    fmt_matrix_num(args[5].value),
+                ));
+            },
+            _ => {},
         }
     }
     if ops.is_empty() {
         return None;
     }
 
-    let (ox, oy) = resolve_transform_origin(
-        origin,
-        transform_box,
-        node,
-        css,
-        view_box,
-        overrides,
-        Some(ref_box),
-    );
+    let (ox, oy) =
+        resolve_transform_origin(origin, transform_box, node, css, view_box, overrides, Some(ref_box));
     let inner = ops.join(" ");
     if ox.abs() > 1e-4 || oy.abs() > 1e-4 {
         Some(format!(
@@ -10458,11 +10156,11 @@ fn sanitize_svg_attr_value(prop: &str, value: String) -> String {
     if matches!(
         prop,
         "x" | "y" | "cx" | "cy" | "r" | "rx" | "ry" | "width" | "height" | "x1" | "y1" | "x2" | "y2"
-    )
-        && let Some((num, unit)) = parse_num_with_unit(&value)
-            && (unit.is_empty() || unit.eq_ignore_ascii_case("px")) {
-                return fmt_num(num);
-            }
+    ) && let Some((num, unit)) = parse_num_with_unit(&value)
+        && (unit.is_empty() || unit.eq_ignore_ascii_case("px"))
+    {
+        return fmt_num(num);
+    }
     value
 }
 
@@ -10476,9 +10174,8 @@ fn resolve_transform_origin(
     overrides: &HashMap<String, String>,
     override_ref_box: Option<(f32, f32, f32, f32)>,
 ) -> (f32, f32) {
-    let (ref_x, ref_y, ref_w, ref_h) = override_ref_box.unwrap_or_else(|| {
-        resolve_transform_reference_box(transform_box, node, css, view_box, overrides)
-    });
+    let (ref_x, ref_y, ref_w, ref_h) = override_ref_box
+        .unwrap_or_else(|| resolve_transform_reference_box(transform_box, node, css, view_box, overrides));
     let Some(raw) = origin else {
         return if matches!(transform_box, CssTransformBox::ViewBox) {
             (0.0, 0.0)
@@ -10505,7 +10202,7 @@ fn resolve_transform_origin(
             s if s.ends_with('%') => {
                 let pct = s[..s.len() - 1].parse::<f32>().unwrap_or(50.0) / 100.0;
                 min + span * pct
-            }
+            },
             s => {
                 if let Some((val, used_pct)) = crate::css::eval_css_calc_px(s, Some(span)) {
                     if used_pct || !matches!(transform_box, CssTransformBox::ViewBox) {
@@ -10515,14 +10212,12 @@ fn resolve_transform_origin(
                     }
                 } else {
                     match parse_css_abs_length_px(s) {
-                        Some(val) if !matches!(transform_box, CssTransformBox::ViewBox) => {
-                            min + val
-                        }
+                        Some(val) if !matches!(transform_box, CssTransformBox::ViewBox) => min + val,
                         Some(val) => val,
                         None => center,
                     }
                 }
-            }
+            },
         }
     };
 
@@ -10545,10 +10240,7 @@ fn resolve_transform_origin(
         }
     };
 
-    (
-        parse_axis(x_tok, ref_x, ref_w, cx),
-        parse_axis(y_tok, ref_y, ref_h, cy),
-    )
+    (parse_axis(x_tok, ref_x, ref_w, cx), parse_axis(y_tok, ref_y, ref_h, cy))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -10672,7 +10364,7 @@ fn parse_svg_transform_matrix(raw: &str) -> [f32; 6] {
         let next = match fn_name.as_str() {
             "translate" | "translate3d" if !args.is_empty() => {
                 Some([1.0, 0.0, 0.0, 1.0, args[0], args.get(1).copied().unwrap_or(0.0)])
-            }
+            },
             "scale" | "scale3d" if !args.is_empty() => Some([
                 args[0],
                 0.0,
@@ -10693,17 +10385,15 @@ fn parse_svg_transform_matrix(raw: &str) -> [f32; 6] {
                 } else {
                     Some([c, s, -s, c, 0.0, 0.0])
                 }
-            }
+            },
             "skew" if !args.is_empty() => {
                 let tx = args[0].to_radians().d_tan();
                 let ty = args.get(1).copied().unwrap_or(0.0).to_radians().d_tan();
                 Some([1.0, ty, tx, 1.0, 0.0, 0.0])
-            }
+            },
             "skewx" if !args.is_empty() => Some([1.0, 0.0, args[0].to_radians().d_tan(), 1.0, 0.0, 0.0]),
             "skewy" if !args.is_empty() => Some([1.0, args[0].to_radians().d_tan(), 0.0, 1.0, 0.0, 0.0]),
-            "matrix" if args.len() >= 6 => {
-                Some([args[0], args[1], args[2], args[3], args[4], args[5]])
-            }
+            "matrix" if args.len() >= 6 => Some([args[0], args[1], args[2], args[3], args[4], args[5]]),
             "matrix3d" if args.len() == 16 => {
                 let planar = args[2].abs() <= 1e-6
                     && args[3].abs() <= 1e-6
@@ -10716,7 +10406,7 @@ fn parse_svg_transform_matrix(raw: &str) -> [f32; 6] {
                     && args[14].abs() <= 1e-6
                     && (args[15] - 1.0).abs() <= 1e-6;
                 planar.then_some([args[0], args[1], args[4], args[5], args[12], args[13]])
-            }
+            },
             _ => None,
         };
         if let Some(m) = next {
@@ -10737,10 +10427,7 @@ fn include_cubic_1d(p0: f32, p1: f32, p2: f32, p3: f32, mut record: impl FnMut(f
     let mut eval = |t: f64| {
         if t > 0.0 && t < 1.0 {
             let mt = 1.0 - t;
-            let val = mt * mt * mt * p0d
-                + 3.0 * mt * mt * t * p1d
-                + 3.0 * mt * t * t * p2d
-                + t * t * t * p3d;
+            let val = mt * mt * mt * p0d + 3.0 * mt * mt * t * p1d + 3.0 * mt * t * t * p2d + t * t * t * p3d;
             record(val as f32);
         }
     };
@@ -10839,12 +10526,7 @@ fn include_arc_bbox(
         cross.d_atan2(dot)
     };
     let theta1 = angle_between(1.0, 0.0, (x1p - cxp) / rx, (y1p - cyp) / ry);
-    let mut dtheta = angle_between(
-        (x1p - cxp) / rx,
-        (y1p - cyp) / ry,
-        (-x1p - cxp) / rx,
-        (-y1p - cyp) / ry,
-    );
+    let mut dtheta = angle_between((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
     if !sweep && dtheta > 0.0 {
         dtheta -= std::f64::consts::TAU;
     }
@@ -10894,7 +10576,7 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
             Some(PathTok::Num(v)) => {
                 *idx += 1;
                 Some(*v)
-            }
+            },
             _ => None,
         }
     };
@@ -10928,7 +10610,7 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 sy = cy;
                 last_cmd = cmd;
                 cmd = if rel { 'l' } else { 'L' };
-            }
+            },
             'L' => {
                 let (Some(x), Some(y)) = (next_num(&mut i), next_num(&mut i)) else {
                     break;
@@ -10942,9 +10624,11 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 cx = nx;
                 cy = ny;
                 last_cmd = cmd;
-            }
+            },
             'H' => {
-                let Some(x) = next_num(&mut i) else { break };
+                let Some(x) = next_num(&mut i) else {
+                    break;
+                };
                 let nx = if rel { cx + x } else { x };
                 let (wx0, wy0) = mat_point(mat, cx, cy);
                 let (wx1, wy1) = mat_point(mat, nx, cy);
@@ -10952,9 +10636,11 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 b.include_point(wx1, wy1);
                 cx = nx;
                 last_cmd = cmd;
-            }
+            },
             'V' => {
-                let Some(y) = next_num(&mut i) else { break };
+                let Some(y) = next_num(&mut i) else {
+                    break;
+                };
                 let ny = if rel { cy + y } else { y };
                 let (wx0, wy0) = mat_point(mat, cx, cy);
                 let (wx1, wy1) = mat_point(mat, cx, ny);
@@ -10962,7 +10648,7 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 b.include_point(wx1, wy1);
                 cy = ny;
                 last_cmd = cmd;
-            }
+            },
             'C' => {
                 let (Some(x1), Some(y1), Some(x2), Some(y2), Some(x), Some(y)) = (
                     next_num(&mut i),
@@ -10989,14 +10675,11 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 cx = ax;
                 cy = ay;
                 last_cmd = cmd;
-            }
+            },
             'S' => {
-                let (Some(x2), Some(y2), Some(x), Some(y)) = (
-                    next_num(&mut i),
-                    next_num(&mut i),
-                    next_num(&mut i),
-                    next_num(&mut i),
-                ) else {
+                let (Some(x2), Some(y2), Some(x), Some(y)) =
+                    (next_num(&mut i), next_num(&mut i), next_num(&mut i), next_num(&mut i))
+                else {
                     break;
                 };
                 let (ax1, ay1) = if matches!(last_cmd, 'C' | 'c' | 'S' | 's') {
@@ -11018,14 +10701,11 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 cx = ax;
                 cy = ay;
                 last_cmd = cmd;
-            }
+            },
             'Q' => {
-                let (Some(x1), Some(y1), Some(x), Some(y)) = (
-                    next_num(&mut i),
-                    next_num(&mut i),
-                    next_num(&mut i),
-                    next_num(&mut i),
-                ) else {
+                let (Some(x1), Some(y1), Some(x), Some(y)) =
+                    (next_num(&mut i), next_num(&mut i), next_num(&mut i), next_num(&mut i))
+                else {
                     break;
                 };
                 let (ax1, ay1) = if rel { (cx + x1, cy + y1) } else { (x1, y1) };
@@ -11041,7 +10721,7 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 cx = ax;
                 cy = ay;
                 last_cmd = cmd;
-            }
+            },
             'T' => {
                 let (Some(x), Some(y)) = (next_num(&mut i), next_num(&mut i)) else {
                     break;
@@ -11063,7 +10743,7 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                 cx = ax;
                 cy = ay;
                 last_cmd = cmd;
-            }
+            },
             'A' => {
                 let (Some(rx), Some(ry), Some(rot), Some(large), Some(sweep), Some(x), Some(y)) = (
                     next_num(&mut i),
@@ -11077,23 +10757,11 @@ fn path_bbox(d: &str, mat: [f32; 6]) -> Option<BBox> {
                     break;
                 };
                 let (ax, ay) = if rel { (cx + x, cy + y) } else { (x, y) };
-                include_arc_bbox(
-                    &mut b,
-                    mat,
-                    cx,
-                    cy,
-                    rx,
-                    ry,
-                    rot,
-                    large >= 0.5,
-                    sweep >= 0.5,
-                    ax,
-                    ay,
-                );
+                include_arc_bbox(&mut b, mat, cx, cy, rx, ry, rot, large >= 0.5, sweep >= 0.5, ax, ay);
                 cx = ax;
                 cy = ay;
                 last_cmd = cmd;
-            }
+            },
             _ => break,
         }
     }
@@ -11130,12 +10798,8 @@ fn shape_world_bbox_with_overrides(
     match node.tag_name().name() {
         "path" => attr("d").and_then(|d| path_bbox(d, mat)),
         "circle" => {
-            let cx = attr("cx")
-                .and_then(|s| parse_geom_len(s, vw))
-                .unwrap_or(0.0);
-            let cy = attr("cy")
-                .and_then(|s| parse_geom_len(s, vh))
-                .unwrap_or(0.0);
+            let cx = attr("cx").and_then(|s| parse_geom_len(s, vw)).unwrap_or(0.0);
+            let cy = attr("cy").and_then(|s| parse_geom_len(s, vh)).unwrap_or(0.0);
             let r = attr("r")
                 .and_then(|s| parse_geom_len(s, vdiag))
                 .unwrap_or(0.0)
@@ -11149,14 +10813,10 @@ fn shape_world_bbox_with_overrides(
                 max_x: tx + hx,
                 max_y: ty + hy,
             })
-        }
+        },
         "ellipse" => {
-            let cx = attr("cx")
-                .and_then(|s| parse_geom_len(s, vw))
-                .unwrap_or(0.0);
-            let cy = attr("cy")
-                .and_then(|s| parse_geom_len(s, vh))
-                .unwrap_or(0.0);
+            let cx = attr("cx").and_then(|s| parse_geom_len(s, vw)).unwrap_or(0.0);
+            let cy = attr("cy").and_then(|s| parse_geom_len(s, vh)).unwrap_or(0.0);
             let rx = attr("rx")
                 .and_then(|s| parse_geom_len(s, vw))
                 .unwrap_or(0.0)
@@ -11174,14 +10834,10 @@ fn shape_world_bbox_with_overrides(
                 max_x: tx + hx,
                 max_y: ty + hy,
             })
-        }
+        },
         "rect" => {
-            let x = attr("x")
-                .and_then(|s| parse_geom_len(s, vw))
-                .unwrap_or(0.0);
-            let y = attr("y")
-                .and_then(|s| parse_geom_len(s, vh))
-                .unwrap_or(0.0);
+            let x = attr("x").and_then(|s| parse_geom_len(s, vw)).unwrap_or(0.0);
+            let y = attr("y").and_then(|s| parse_geom_len(s, vh)).unwrap_or(0.0);
             let w = attr("width")
                 .and_then(|s| parse_geom_len(s, vw))
                 .unwrap_or(0.0)
@@ -11198,27 +10854,19 @@ fn shape_world_bbox_with_overrides(
                 }
             }
             b.is_valid().then_some(b)
-        }
+        },
         "line" => {
-            let x1 = attr("x1")
-                .and_then(|s| parse_geom_len(s, vw))
-                .unwrap_or(0.0);
-            let y1 = attr("y1")
-                .and_then(|s| parse_geom_len(s, vh))
-                .unwrap_or(0.0);
-            let x2 = attr("x2")
-                .and_then(|s| parse_geom_len(s, vw))
-                .unwrap_or(0.0);
-            let y2 = attr("y2")
-                .and_then(|s| parse_geom_len(s, vh))
-                .unwrap_or(0.0);
+            let x1 = attr("x1").and_then(|s| parse_geom_len(s, vw)).unwrap_or(0.0);
+            let y1 = attr("y1").and_then(|s| parse_geom_len(s, vh)).unwrap_or(0.0);
+            let x2 = attr("x2").and_then(|s| parse_geom_len(s, vw)).unwrap_or(0.0);
+            let y2 = attr("y2").and_then(|s| parse_geom_len(s, vh)).unwrap_or(0.0);
             let (wx1, wy1) = mat_point(mat, x1, y1);
             let (wx2, wy2) = mat_point(mat, x2, y2);
             let mut b = BBox::empty();
             b.include_point(wx1, wy1);
             b.include_point(wx2, wy2);
             b.is_valid().then_some(b)
-        }
+        },
         "polyline" | "polygon" => {
             let mut b = BBox::empty();
             if let Some(pts_raw) = attr("points") {
@@ -11228,7 +10876,7 @@ fn shape_world_bbox_with_overrides(
                 }
             }
             b.is_valid().then_some(b)
-        }
+        },
         _ => None,
     }
 }
@@ -11331,17 +10979,13 @@ fn has_percent_geometry(doc: &Document<'_>) -> bool {
         if !matches!(node.tag_name().name(), "rect" | "circle" | "ellipse" | "line") {
             continue;
         }
-        if node
-            .ancestors()
-            .any(|a| a.is_element() && matches!(a.tag_name().name(), "defs" | "clipPath" | "mask" | "pattern"))
-        {
+        if node.ancestors().any(|a| {
+            a.is_element() && matches!(a.tag_name().name(), "defs" | "clipPath" | "mask" | "pattern")
+        }) {
             continue;
         }
         for attr in GEOM_ATTRS {
-            if node
-                .attribute(*attr)
-                .is_some_and(|v| v.trim().ends_with('%'))
-            {
+            if node.attribute(*attr).is_some_and(|v| v.trim().ends_with('%')) {
                 return true;
             }
         }
@@ -11354,10 +10998,9 @@ fn has_percent_viewport_dependent_attr(doc: &Document<'_>) -> bool {
         return true;
     }
     for node in doc.descendants().filter(|n| n.is_element()) {
-        if node
-            .ancestors()
-            .any(|a| a.is_element() && matches!(a.tag_name().name(), "defs" | "clipPath" | "mask" | "pattern"))
-        {
+        if node.ancestors().any(|a| {
+            a.is_element() && matches!(a.tag_name().name(), "defs" | "clipPath" | "mask" | "pattern")
+        }) {
             continue;
         }
         if node
@@ -11540,32 +11183,33 @@ fn measure_node_visual_bounds(
 
     let mut clip = inh.clip;
     if let Some(cp) = node.attribute("clip-path").and_then(parse_url_ref_id)
-        && let Some(&cdef) = clips.get(cp) {
-            let resolved_local = if cdef.object_bounding_box {
-                node_local_bbox(node, false, view_box).map(|eb| {
-                    let ew = eb.max_x - eb.min_x;
-                    let eh = eb.max_y - eb.min_y;
-                    BBox {
-                        min_x: eb.min_x + cdef.bbox.min_x * ew,
-                        min_y: eb.min_y + cdef.bbox.min_y * eh,
-                        max_x: eb.min_x + cdef.bbox.max_x * ew,
-                        max_y: eb.min_y + cdef.bbox.max_y * eh,
-                    }
-                })
-            } else {
-                Some(cdef.bbox)
-            };
-            if let Some(cb) = resolved_local {
-                let world_cb = cb.transform(mat);
-                clip = match clip {
-                    Some(existing) => existing.intersect(world_cb),
-                    None => Some(world_cb),
-                };
-                if clip.is_none() {
-                    return;
+        && let Some(&cdef) = clips.get(cp)
+    {
+        let resolved_local = if cdef.object_bounding_box {
+            node_local_bbox(node, false, view_box).map(|eb| {
+                let ew = eb.max_x - eb.min_x;
+                let eh = eb.max_y - eb.min_y;
+                BBox {
+                    min_x: eb.min_x + cdef.bbox.min_x * ew,
+                    min_y: eb.min_y + cdef.bbox.min_y * eh,
+                    max_x: eb.min_x + cdef.bbox.max_x * ew,
+                    max_y: eb.min_y + cdef.bbox.max_y * eh,
                 }
+            })
+        } else {
+            Some(cdef.bbox)
+        };
+        if let Some(cb) = resolved_local {
+            let world_cb = cb.transform(mat);
+            clip = match clip {
+                Some(existing) => existing.intersect(world_cb),
+                None => Some(world_cb),
+            };
+            if clip.is_none() {
+                return;
             }
         }
+    }
 
     if let Some(mut world) = shape_world_bbox(node, mat, view_box) {
         let tag = node.tag_name().name();
@@ -11576,7 +11220,7 @@ fn measure_node_visual_bounds(
                     .and_then(|s| parse_geom_len(s, vdiag))
                     .unwrap_or(0.0)
                     <= 0.0
-            }
+            },
             "ellipse" => {
                 let rx = node
                     .attribute("rx")
@@ -11587,7 +11231,7 @@ fn measure_node_visual_bounds(
                     .and_then(|s| parse_geom_len(s, view_box[3]))
                     .unwrap_or(0.0);
                 rx <= 0.0 || ry <= 0.0
-            }
+            },
             "rect" => {
                 let w = node
                     .attribute("width")
@@ -11598,7 +11242,7 @@ fn measure_node_visual_bounds(
                     .and_then(|s| parse_geom_len(s, view_box[3]))
                     .unwrap_or(0.0);
                 w <= 0.0 || h <= 0.0
-            }
+            },
             _ => false,
         };
         if zero_dim_unrendered {
@@ -11750,8 +11394,7 @@ fn measure_node_visual_bounds(
                     let Some((k, v)) = decl.split_once(':') else {
                         return false;
                     };
-                    k.trim().eq_ignore_ascii_case("overflow")
-                        && v.trim().eq_ignore_ascii_case("visible")
+                    k.trim().eq_ignore_ascii_case("overflow") && v.trim().eq_ignore_ascii_case("visible")
                 })
             });
         if !overflow_visible {
@@ -11778,12 +11421,7 @@ fn measure_node_visual_bounds(
                     let sx_raw = w / inner_vb[2];
                     let sy_raw = h / inner_vb[3];
                     let (sx, sy, tx, ty) = if par.trim().eq_ignore_ascii_case("none") {
-                        (
-                            sx_raw,
-                            sy_raw,
-                            x - inner_vb[0] * sx_raw,
-                            y - inner_vb[1] * sy_raw,
-                        )
+                        (sx_raw, sy_raw, x - inner_vb[0] * sx_raw, y - inner_vb[1] * sy_raw)
                     } else {
                         let s = if par.contains("slice") {
                             sx_raw.max(sy_raw)
@@ -11813,13 +11451,13 @@ fn measure_node_visual_bounds(
                     };
                     child_mat = mat_mul(mat, [sx, 0.0, 0.0, sy, tx, ty]);
                     child_vb = inner_vb;
-                }
+                },
                 ParsedViewBox::Missing | ParsedViewBox::Invalid => {
                     if x != 0.0 || y != 0.0 {
                         child_mat = mat_mul(mat, [1.0, 0.0, 0.0, 1.0, x, y]);
                     }
                     child_vb = [0.0, 0.0, w, h];
-                }
+                },
             }
         } else if x != 0.0 || y != 0.0 {
             child_mat = mat_mul(mat, [1.0, 0.0, 0.0, 1.0, x, y]);
@@ -11965,9 +11603,7 @@ fn find_attr_value_span(tag: &str, attr_name: &str) -> Option<(usize, usize)> {
     let bytes = tag.as_bytes();
     let name_bytes = attr_name.as_bytes();
     let mut i = 1; // skip '<' and full tag name (e.g. "svg" or "s:svg")
-    while i < bytes.len()
-        && !matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/')
-    {
+    while i < bytes.len() && !matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
         i += 1;
     }
     while i < bytes.len() {
@@ -11978,9 +11614,7 @@ fn find_attr_value_span(tag: &str, attr_name: &str) -> Option<(usize, usize)> {
             break;
         }
         let name_start = i;
-        while i < bytes.len()
-            && !matches!(bytes[i], b'=' | b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/')
-        {
+        while i < bytes.len() && !matches!(bytes[i], b'=' | b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
             i += 1;
         }
         let name_end = i;
@@ -12073,16 +11707,18 @@ fn interpolate_value(a: &str, b: &str, t: f32) -> String {
 
     // Pure numeric list (covers scalar floats, coordinates, stroke-dasharray, rotate/translate values).
     if let (Some(na), Some(nb)) = (parse_pure_numbers(a), parse_pure_numbers(b))
-        && na.len() == nb.len() && !na.is_empty() {
-            let mut out = String::new();
-            for (i, (va, vb)) in na.iter().zip(nb.iter()).enumerate() {
-                if i > 0 {
-                    out.push(' ');
-                }
-                let _ = write!(out, "{}", fmt_num(va + (vb - va) * t));
+        && na.len() == nb.len()
+        && !na.is_empty()
+    {
+        let mut out = String::new();
+        for (i, (va, vb)) in na.iter().zip(nb.iter()).enumerate() {
+            if i > 0 {
+                out.push(' ');
             }
-            return out;
+            let _ = write!(out, "{}", fmt_num(va + (vb - va) * t));
         }
+        return out;
+    }
 
     // Single numeric value with optional unit (e.g. `12px`, `180deg`, or `0` paired with `11px`).
     if let (Some((va, ua)), Some((vb, ub))) = (parse_num_opt_unit(a), parse_num_opt_unit(b)) {
@@ -12108,8 +11744,7 @@ fn interpolate_value(a: &str, b: &str, t: f32) -> String {
         let mut out_parts: Vec<String> = Vec::with_capacity(toks_a.len());
         let mut all_ok = true;
         for (&ta, &tb) in toks_a.iter().zip(toks_b.iter()) {
-            if let (Some((va, ua)), Some((vb, ub))) = (parse_num_opt_unit(ta), parse_num_opt_unit(tb))
-            {
+            if let (Some((va, ua)), Some((vb, ub))) = (parse_num_opt_unit(ta), parse_num_opt_unit(tb)) {
                 if ua.eq_ignore_ascii_case(ub) {
                     out_parts.push(format!("{}{}", fmt_num(va + (vb - va) * t), ua));
                 } else if (ua.is_empty() && ub.eq_ignore_ascii_case("px"))
@@ -12254,9 +11889,7 @@ fn ir_track_value_distance(
         Some(sum_sq.sqrt())
     };
     match (a, b) {
-        (IrTrackValue::Scalar(x), IrTrackValue::Scalar(y)) => {
-            Some((f64::from(*y) - f64::from(*x)).abs())
-        }
+        (IrTrackValue::Scalar(x), IrTrackValue::Scalar(y)) => Some((f64::from(*y) - f64::from(*x)).abs()),
         (IrTrackValue::Vec2(x), IrTrackValue::Vec2(y)) => euclid(x, y),
         (IrTrackValue::Vec3(x), IrTrackValue::Vec3(y)) => euclid(x, y),
         (IrTrackValue::Vec4(x), IrTrackValue::Vec4(y)) => euclid(x, y),
@@ -12269,15 +11902,12 @@ fn ir_track_value_distance(
                 &[f32::from(ra), f32::from(ga), f32::from(ba), f32::from(aa)],
                 &[f32::from(rb), f32::from(gb), f32::from(bb), f32::from(ab)],
             )
-        }
+        },
         _ => None,
     }
 }
 
-fn compute_paced_key_times_ir(
-    vals: &[vecanim_ir::IrTrackValue],
-    is_rotate: bool,
-) -> Option<Vec<f32>> {
+fn compute_paced_key_times_ir(vals: &[vecanim_ir::IrTrackValue], is_rotate: bool) -> Option<Vec<f32>> {
     let n = vals.len();
     if n <= 1 {
         return Some(vec![0.0]);
@@ -12320,7 +11950,7 @@ fn interpolate_path_d(a: &str, b: &str, t: f32) -> String {
                 out.push(*ca);
                 cur_cmd = *ca;
                 arg_idx = 0;
-            }
+            },
             (PathTok::Num(va), PathTok::Num(vb)) => {
                 if idx > 0 && matches!(ta[idx - 1], PathTok::Num(_)) {
                     out.push(' ');
@@ -12332,7 +11962,7 @@ fn interpolate_path_d(a: &str, b: &str, t: f32) -> String {
                     out.push_str(&fmt_num(va + (vb - va) * t));
                 }
                 arg_idx += 1;
-            }
+            },
             _ => return if t < 0.5 { a.to_owned() } else { b.to_owned() },
         }
     }
@@ -12398,13 +12028,13 @@ fn tokenize_path_d(d: &str) -> Vec<PathTok> {
                     pos += 1;
                     arg_idx += 1;
                     continue;
-                }
+                },
                 b'1' => {
                     out.push(PathTok::Num(1.0));
                     pos += 1;
                     arg_idx += 1;
                     continue;
-                }
+                },
                 _ => return Vec::new(),
             }
         }
@@ -12420,14 +12050,14 @@ fn tokenize_path_d(d: &str) -> Vec<PathTok> {
                 b'.' if !has_dot && !in_exp => {
                     has_dot = true;
                     pos += 1;
-                }
+                },
                 b'e' | b'E' if !in_exp => {
                     in_exp = true;
                     pos += 1;
                     if pos < bytes.len() && matches!(bytes[pos], b'+' | b'-') {
                         pos += 1;
                     }
-                }
+                },
                 _ => break,
             }
         }
@@ -12562,8 +12192,7 @@ fn transform_funcs_to_matrix(funcs: &[(String, Vec<TransformArg>)], ref_size: (f
                 let ref_dim = if i == 0 { ref_size.0 } else { ref_size.1 };
                 formatted.push(fmt_matrix_num(arg.value / 100.0 * ref_dim));
             } else {
-                let unit = if ((name == "rotate" || name == "rotatez") && i == 0)
-                    || name.starts_with("skew")
+                let unit = if ((name == "rotate" || name == "rotatez") && i == 0) || name.starts_with("skew")
                 {
                     "deg"
                 } else {
@@ -12587,9 +12216,15 @@ fn interpolate_css_transform(a: &str, b: &str, t: f32, ref_size: (f32, f32)) -> 
         .map(canonicalize_transform_func)
         .collect();
     if fa.is_empty() && !fb.is_empty() && a.trim().eq_ignore_ascii_case("none") {
-        fa = fb.iter().map(|(n, args)| identity_transform_func(n, args)).collect();
+        fa = fb
+            .iter()
+            .map(|(n, args)| identity_transform_func(n, args))
+            .collect();
     } else if fb.is_empty() && !fa.is_empty() && b.trim().eq_ignore_ascii_case("none") {
-        fb = fa.iter().map(|(n, args)| identity_transform_func(n, args)).collect();
+        fb = fa
+            .iter()
+            .map(|(n, args)| identity_transform_func(n, args))
+            .collect();
     } else if !fa.is_empty() && !fb.is_empty() && fa.len() != fb.len() {
         // Per CSS Transforms §12, if the shorter list matches the prefix of the longer list,
         // pad the shorter list with corresponding identity transform functions.
@@ -12623,10 +12258,20 @@ fn interpolate_css_transform(a: &str, b: &str, t: f32, ref_size: (f32, f32)) -> 
         for ((name, aa), (_, ab)) in fa[..prefix_len].iter().zip(&fb[..prefix_len]) {
             if name == "matrix" && aa.len() == 6 && ab.len() == 6 {
                 let ma = [
-                    aa[0].value, aa[1].value, aa[2].value, aa[3].value, aa[4].value, aa[5].value,
+                    aa[0].value,
+                    aa[1].value,
+                    aa[2].value,
+                    aa[3].value,
+                    aa[4].value,
+                    aa[5].value,
                 ];
                 let mb = [
-                    ab[0].value, ab[1].value, ab[2].value, ab[3].value, ab[4].value, ab[5].value,
+                    ab[0].value,
+                    ab[1].value,
+                    ab[2].value,
+                    ab[3].value,
+                    ab[4].value,
+                    ab[5].value,
                 ];
                 let m = interpolate_2d_matrix(ma, mb, t);
                 parts.push(format!(
@@ -12672,8 +12317,7 @@ fn interpolate_css_transform(a: &str, b: &str, t: f32, ref_size: (f32, f32)) -> 
                 } else {
                     (ta.value + (tb.value - ta.value) * t, false)
                 };
-                let unit = if ((name == "rotate" || name == "rotatez") && i == 0)
-                    || name.starts_with("skew")
+                let unit = if ((name == "rotate" || name == "rotatez") && i == 0) || name.starts_with("skew")
                 {
                     "deg"
                 } else if is_pct {
@@ -12717,9 +12361,7 @@ fn interpolate_css_transform(a: &str, b: &str, t: f32, ref_size: (f32, f32)) -> 
     if t < 0.5 { a.to_owned() } else { b.to_owned() }
 }
 
-fn canonicalize_transform_func(
-    (name, args): (String, Vec<TransformArg>),
-) -> (String, Vec<TransformArg>) {
+fn canonicalize_transform_func((name, args): (String, Vec<TransformArg>)) -> (String, Vec<TransformArg>) {
     match name.as_str() {
         "translatex" => (
             "translate".to_owned(),
@@ -12760,15 +12402,13 @@ fn canonicalize_transform_func(
             let sx = args.first().copied().unwrap_or(TransformArg::num(1.0));
             let sy = args.get(1).copied().unwrap_or(sx);
             ("scale".to_owned(), vec![sx, sy])
-        }
-        "translate3d"
-            if args.len() == 3 && !args[2].is_percent && args[2].value.abs() <= 1e-6 =>
-        {
+        },
+        "translate3d" if args.len() == 3 && !args[2].is_percent && args[2].value.abs() <= 1e-6 => {
             ("translate".to_owned(), vec![args[0], args[1]])
-        }
+        },
         "scale3d" if args.len() == 3 && (args[2].value - 1.0).abs() <= 1e-6 => {
             ("scale".to_owned(), vec![args[0], args[1]])
-        }
+        },
         "rotatez" => ("rotate".to_owned(), args),
         _ => (name, args),
     }
@@ -12830,10 +12470,10 @@ fn split_css_func_args(input: &str) -> Vec<&str> {
                     start = Some(idx);
                 }
                 depth += 1;
-            }
+            },
             b')' => {
                 depth = depth.saturating_sub(1);
-            }
+            },
             b',' if depth == 0 => {
                 if let Some(s) = start.take() {
                     let slice = input[s..idx].trim();
@@ -12841,7 +12481,7 @@ fn split_css_func_args(input: &str) -> Vec<&str> {
                         parts.push(slice);
                     }
                 }
-            }
+            },
             c if depth == 0 && c.is_ascii_whitespace() => {
                 if let Some(s) = start.take() {
                     let slice = input[s..idx].trim();
@@ -12849,12 +12489,12 @@ fn split_css_func_args(input: &str) -> Vec<&str> {
                         parts.push(slice);
                     }
                 }
-            }
+            },
             _ => {
                 if start.is_none() {
                     start = Some(idx);
                 }
-            }
+            },
         }
     }
     if let Some(s) = start {
@@ -12959,10 +12599,7 @@ fn parse_css_transform_functions(input: &str) -> Vec<(String, Vec<TransformArg>)
             } else {
                 angles
             }
-        } else if matches!(
-            name.as_str(),
-            "translate" | "translatex" | "translatey" | "translate3d"
-        ) {
+        } else if matches!(name.as_str(), "translate" | "translatex" | "translatey" | "translate3d") {
             let Some(parsed) = parse_css_translate_args(inner) else {
                 return Vec::new();
             };
@@ -13007,18 +12644,12 @@ fn sort_and_dedup_smil_begins(list: &mut Vec<SmilBegin>) {
     list.truncate(write);
 }
 
-fn parse_begin_first(
-    raw: Option<&str>,
-    id_timings: &HashMap<String, Vec<SmilIdEntry>>,
-) -> Option<SmilBegin> {
+fn parse_begin_first(raw: Option<&str>, id_timings: &HashMap<String, Vec<SmilIdEntry>>) -> Option<SmilBegin> {
     let first = raw?.trim().split(';').next()?.trim();
     parse_begin_token(first, id_timings)
 }
 
-fn parse_begin_all(
-    raw: Option<&str>,
-    id_timings: &HashMap<String, Vec<SmilIdEntry>>,
-) -> Vec<SmilBegin> {
+fn parse_begin_all(raw: Option<&str>, id_timings: &HashMap<String, Vec<SmilIdEntry>>) -> Vec<SmilBegin> {
     let Some(raw) = raw else {
         return Vec::new();
     };
@@ -13031,10 +12662,7 @@ fn parse_begin_all(
     out
 }
 
-fn parse_begin_token(
-    token: &str,
-    id_timings: &HashMap<String, Vec<SmilIdEntry>>,
-) -> Option<SmilBegin> {
+fn parse_begin_token(token: &str, id_timings: &HashMap<String, Vec<SmilIdEntry>>) -> Option<SmilBegin> {
     let mut out = Vec::new();
     parse_begin_token_all(token, id_timings, &mut out);
     out.into_iter().next()
@@ -13135,7 +12763,10 @@ fn parse_css_easing(tok: &str) -> Option<CssEasing> {
             position: StepPosition::JumpEnd,
         }),
         _ => {
-            if let Some(inner) = lower.strip_prefix("cubic-bezier(").and_then(|s| s.strip_suffix(')')) {
+            if let Some(inner) = lower
+                .strip_prefix("cubic-bezier(")
+                .and_then(|s| s.strip_suffix(')'))
+            {
                 let nums = parse_number_list(inner);
                 if nums.len() == 4 {
                     return Some(CssEasing::CubicBezier(nums[0], nums[1], nums[2], nums[3]));
@@ -13157,13 +12788,13 @@ fn parse_css_easing(tok: &str) -> Option<CssEasing> {
                             return None;
                         }
                         StepPosition::JumpNone
-                    }
+                    },
                     _ => return None,
                 };
                 return Some(CssEasing::Steps { count, position });
             }
             None
-        }
+        },
     }
 }
 
@@ -13220,7 +12851,7 @@ fn split_css_ws_tokens(raw: &str) -> Vec<&str> {
                 b'(' => depth += 1,
                 b')' => depth = depth.saturating_sub(1),
                 b if b.is_ascii_whitespace() && depth == 0 => break,
-                _ => {}
+                _ => {},
             }
             i += 1;
         }
@@ -13333,7 +12964,11 @@ fn fmt_matrix_num(v: f32) -> String {
 }
 
 fn fmt_num(v: f32) -> String {
-    let rounded = if v.abs() < 1e-4 { 0.0 } else { (v * 1000.0).round() / 1000.0 };
+    let rounded = if v.abs() < 1e-4 {
+        0.0
+    } else {
+        (v * 1000.0).round() / 1000.0
+    };
     let mut s = format!("{rounded:.3}");
     while s.ends_with('0') {
         s.pop();
@@ -13401,11 +13036,7 @@ fn css_binding_active_at(anim: &CssAnimBinding, time: f32) -> bool {
         .is_some()
 }
 
-fn element_has_active_transform_anim(
-    el: Node<'_, '_>,
-    css: &CssStyleInfo,
-    time: f32,
-) -> bool {
+fn element_has_active_transform_anim(el: Node<'_, '_>, css: &CssStyleInfo, time: f32) -> bool {
     if node_has_important_css_prop(el, "transform", css)
         || node_has_important_css_prop(el, "-webkit-transform", css)
     {
@@ -13469,19 +13100,17 @@ fn collect_filtered_sheet_items<'a>(
                         match prefix {
                             Some(p) => {
                                 namespaces.prefixes.insert(p, uri);
-                            }
+                            },
                             None => {
                                 namespaces.default_ns = Some(uri);
-                            }
+                            },
                         }
-                    } else if !name.eq_ignore_ascii_case("charset")
-                        && !name.eq_ignore_ascii_case("import")
-                    {
+                    } else if !name.eq_ignore_ascii_case("charset") && !name.eq_ignore_ascii_case("import") {
                         seen_non_ns = true;
                     }
                 }
                 out.push(FilteredSheetItem::RawAtStmt { name, prelude });
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 prelude,
@@ -13492,14 +13121,8 @@ fn collect_filtered_sheet_items<'a>(
                     continue;
                 }
                 if is_grouping_at_rule(&name) {
-                    let children = collect_filtered_sheet_items(
-                        body,
-                        false,
-                        namespaces,
-                        all_elements,
-                        css,
-                        time,
-                    );
+                    let children =
+                        collect_filtered_sheet_items(body, false, namespaces, all_elements, css, time);
                     if !children.is_empty() {
                         out.push(FilteredSheetItem::GroupAt {
                             name,
@@ -13508,13 +13131,9 @@ fn collect_filtered_sheet_items<'a>(
                         });
                     }
                 } else {
-                    out.push(FilteredSheetItem::RawAtBlock {
-                        name,
-                        prelude,
-                        body,
-                    });
+                    out.push(FilteredSheetItem::RawAtBlock { name, prelude, body });
                 }
-            }
+            },
             CssSheetItem::QualifiedRule {
                 prelude: header,
                 body,
@@ -13547,10 +13166,8 @@ fn collect_filtered_sheet_items<'a>(
                         static_sels.push(sel);
                     }
                 }
-                let all_pairs: Vec<(String, &'a str)> = raw_decls
-                    .iter()
-                    .map(|d| (d.name.clone(), d.raw))
-                    .collect();
+                let all_pairs: Vec<(String, &'a str)> =
+                    raw_decls.iter().map(|d| (d.name.clone(), d.raw)).collect();
                 if animated_sels.is_empty() {
                     out.push(FilteredSheetItem::Rule {
                         header: header.to_owned(),
@@ -13561,9 +13178,7 @@ fn collect_filtered_sheet_items<'a>(
                 }
                 let stripped_decls: Vec<(String, &'a str)> = raw_decls
                     .iter()
-                    .filter(|d| {
-                        d.important || (d.name != "transform" && d.name != "-webkit-transform")
-                    })
+                    .filter(|d| d.important || (d.name != "transform" && d.name != "-webkit-transform"))
                     .map(|d| (d.name.clone(), d.raw))
                     .collect();
                 if static_sels.is_empty() {
@@ -13586,7 +13201,7 @@ fn collect_filtered_sheet_items<'a>(
                         });
                     }
                 }
-            }
+            },
         }
     }
     out
@@ -13597,9 +13212,7 @@ fn filtered_items_have_static_transform(items: &[FilteredSheetItem<'_>]) -> bool
         FilteredSheetItem::Rule { decls, .. } => decls
             .iter()
             .any(|(p, _)| p == "transform" || p == "-webkit-transform"),
-        FilteredSheetItem::GroupAt { children, .. } => {
-            filtered_items_have_static_transform(children)
-        }
+        FilteredSheetItem::GroupAt { children, .. } => filtered_items_have_static_transform(children),
         FilteredSheetItem::RawAtStmt { .. } | FilteredSheetItem::RawAtBlock { .. } => false,
     })
 }
@@ -13617,18 +13230,14 @@ fn write_filtered_sheet_items(
                 } else {
                     let _ = write!(out, "@{name} {prelude};");
                 }
-            }
-            FilteredSheetItem::RawAtBlock {
-                name,
-                prelude,
-                body,
-            } => {
+            },
+            FilteredSheetItem::RawAtBlock { name, prelude, body } => {
                 if prelude.is_empty() {
                     let _ = write!(out, "@{name}{{{body}}}");
                 } else {
                     let _ = write!(out, "@{name} {prelude}{{{body}}}");
                 }
-            }
+            },
             FilteredSheetItem::GroupAt {
                 name,
                 prelude,
@@ -13643,7 +13252,7 @@ fn write_filtered_sheet_items(
                         let _ = write!(out, "@{name} {prelude}{{{inner}}}");
                     }
                 }
-            }
+            },
             FilteredSheetItem::Rule {
                 header,
                 decls,
@@ -13658,17 +13267,12 @@ fn write_filtered_sheet_items(
                 if !kept.is_empty() {
                     let _ = write!(out, "{header}{{{}}}", kept.join(";"));
                 }
-            }
+            },
         }
     }
 }
 
-fn strip_animation_css(
-    input: &str,
-    doc: &Document<'_>,
-    css: &CssStyleInfo,
-    time: f32,
-) -> String {
+fn strip_animation_css(input: &str, doc: &Document<'_>, css: &CssStyleInfo, time: f32) -> String {
     let all_elements: Vec<Node<'_, '_>> = doc.descendants().filter(|n| n.is_element()).collect();
     let mut namespaces = CssNamespaces::default();
     let filtered = collect_filtered_sheet_items(input, true, &mut namespaces, &all_elements, css, time);
@@ -13686,9 +13290,7 @@ fn strip_inline_animation_style(
     let mut raw_decls: Vec<(String, &str)> = Vec::new();
     for decl in parse_css_decls(input) {
         if !decl.important {
-            if transform_overridden
-                && (decl.name == "transform" || decl.name == "-webkit-transform")
-            {
+            if transform_overridden && (decl.name == "transform" || decl.name == "-webkit-transform") {
                 continue;
             }
             if attr_overrides
@@ -13722,10 +13324,7 @@ fn keep_non_animation_prop(prop: &str, has_static_transform: bool) -> bool {
         return false;
     }
     if !has_static_transform
-        && matches!(
-            prop,
-            "transform-origin" | "-webkit-transform-origin" | "transform-box"
-        )
+        && matches!(prop, "transform-origin" | "-webkit-transform-origin" | "transform-box")
     {
         return false;
     }
@@ -13783,8 +13382,7 @@ pub(crate) fn inspect_full_anim_header_and_frames(
     let schedule = collect_smil_schedule(&doc);
     let details = inspect_parsed(&doc, &css, &schedule)?;
     let anchor = compute_rest_anchor(&doc, static_svg, &css, &schedule, details.spec);
-    let (frames, bleed_fraction) =
-        sample_svg_frames_with_bleed(raw_svg, details.spec.frame_count, None);
+    let (frames, bleed_fraction) = sample_svg_frames_with_bleed(raw_svg, details.spec.frame_count, None);
     Some((
         vecanim_ir::IrAnimHeader {
             spec: details.spec,
@@ -13868,10 +13466,9 @@ pub(crate) fn lower_document_animations(
         ) => {
             let intro_secs = (f64::from(intro_ms) / 1000.0).max(0.05);
             let loop_secs = (f64::from(loop_ms) / 1000.0).max(0.05);
-            let t = f64::from(details.loop_steady_offset).max(intro_secs)
-                + f64::from(phase) * loop_secs;
+            let t = f64::from(details.loop_steady_offset).max(intro_secs) + f64::from(phase) * loop_secs;
             Some(vecanim_ir::secs_to_ms_round(t))
-        }
+        },
         (_, RestAnchor::End) => Some(vecanim_ir::secs_to_ms_round(f64::from(duration_secs))),
         (_, RestAnchor::LoopPhase(phase)) => Some(vecanim_ir::secs_to_ms_round(
             f64::from(details.loop_steady_offset) + f64::from(phase) * f64::from(duration_secs),
@@ -13881,19 +13478,10 @@ pub(crate) fn lower_document_animations(
 
     // Try vector track lowering BEFORE sampling frames for bleed so BakedFrames fallbacks do not
     // waste a full frame-sampling pass here.
-    let tracks = try_lower_all_tracks(
-        doc,
-        &css,
-        &schedule,
-        node_map,
-        nodes,
-        node_vis_flags,
-        base_view_box,
-    );
+    let tracks = try_lower_all_tracks(doc, &css, &schedule, node_map, nodes, node_vis_flags, base_view_box);
     tracks.as_ref()?;
 
-    let (_, bleed_fraction) =
-        sample_svg_frames_with_bleed(source_svg, details.spec.frame_count, None);
+    let (_, bleed_fraction) = sample_svg_frames_with_bleed(source_svg, details.spec.frame_count, None);
     let header = vecanim_ir::IrAnimHeader {
         spec: details.spec,
         loop_steady_offset_ms: vecanim_ir::secs_to_ms_round(f64::from(details.loop_steady_offset)),
@@ -13920,7 +13508,7 @@ fn css_easing_to_ir(e: CssEasing) -> vecanim_ir::IrSegEasing {
             } else {
                 vecanim_ir::IrSegEasing::CubicBezier([x1, y1, x2, y2])
             }
-        }
+        },
         CssEasing::Steps { count, position } => vecanim_ir::IrSegEasing::Steps(
             count,
             match position {
@@ -14026,7 +13614,7 @@ fn parse_scalar_for_attr(attr: &str, raw: &str, scale: f32) -> Option<f32> {
                 let v = trimmed.parse::<f32>().ok()?;
                 v.is_finite().then_some(v.clamp(0.0, 1.0))
             }
-        }
+        },
         _ => parse_css_abs_length_px(trimmed).map(|v| v * scale),
     }
 }
@@ -14049,21 +13637,15 @@ fn attr_to_ir_channel_and_val(
                 .map(|s| s.parse::<f32>().ok())
                 .collect::<Option<Vec<_>>>()?;
             if parts.len() == 4 && parts.iter().all(|v| v.is_finite()) {
-                Some((
-                    IrChannel::ViewBox,
-                    IrTrackValue::Vec4([parts[0], parts[1], parts[2], parts[3]]),
-                ))
+                Some((IrChannel::ViewBox, IrTrackValue::Vec4([parts[0], parts[1], parts[2], parts[3]])))
             } else {
                 None
             }
-        }
+        },
         "opacity" => {
             target_node?;
-            Some((
-                IrChannel::Opacity,
-                IrTrackValue::Scalar(parse_scalar_for_attr(attr, raw, 1.0)?),
-            ))
-        }
+            Some((IrChannel::Opacity, IrTrackValue::Scalar(parse_scalar_for_attr(attr, raw, 1.0)?)))
+        },
         "visibility" => {
             // `visibility` is inherited in SVG (children may override with `visibility="visible"`),
             // whereas `IrGroup.visible = false` skips the whole group (matching `display="none"`).
@@ -14071,15 +13653,14 @@ fn attr_to_ir_channel_and_val(
             let IrNode::Shape(_) = target_node? else {
                 return None;
             };
-            let vis = if raw.trim().eq_ignore_ascii_case("hidden")
-                || raw.trim().eq_ignore_ascii_case("collapse")
-            {
-                0.0
-            } else {
-                1.0
-            };
+            let vis =
+                if raw.trim().eq_ignore_ascii_case("hidden") || raw.trim().eq_ignore_ascii_case("collapse") {
+                    0.0
+                } else {
+                    1.0
+                };
             Some((IrChannel::Visibility, IrTrackValue::Scalar(vis)))
-        }
+        },
         "display" => {
             target_node?;
             let vis = if raw.trim().eq_ignore_ascii_case("none") {
@@ -14088,7 +13669,7 @@ fn attr_to_ir_channel_and_val(
                 1.0
             };
             Some((IrChannel::Visibility, IrTrackValue::Scalar(vis)))
-        }
+        },
         "fill-opacity" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14097,7 +13678,7 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::FillOpacity,
                 IrTrackValue::Scalar(parse_scalar_for_attr(attr, raw, 1.0)?),
             ))
-        }
+        },
         "stroke-opacity" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14106,7 +13687,7 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::StrokeOpacity,
                 IrTrackValue::Scalar(parse_scalar_for_attr(attr, raw, 1.0)?),
             ))
-        }
+        },
         "stroke-dashoffset" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14115,7 +13696,7 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::StrokeDashoffset,
                 IrTrackValue::Scalar(parse_scalar_for_attr(attr, raw, dash_scale)?),
             ))
-        }
+        },
         "stroke-width" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14124,7 +13705,7 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::StrokeWidth,
                 IrTrackValue::Scalar(parse_scalar_for_attr(attr, raw, 1.0)?),
             ))
-        }
+        },
         "stroke-dasharray" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14133,7 +13714,7 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::StrokeDasharray,
                 IrTrackValue::FloatList(parse_dash_list_ir(raw, dash_scale)?),
             ))
-        }
+        },
         "fill" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14142,7 +13723,7 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::FillColor,
                 IrTrackValue::Color(crate::svg_lower::parse_ir_solid_color(raw)?),
             ))
-        }
+        },
         "stroke" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14151,7 +13732,7 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::StrokeColor,
                 IrTrackValue::Color(crate::svg_lower::parse_ir_solid_color(raw)?),
             ))
-        }
+        },
         "d" => {
             let IrNode::Shape(_) = target_node? else {
                 return None;
@@ -14160,9 +13741,8 @@ fn attr_to_ir_channel_and_val(
                 IrChannel::PathMorph,
                 IrTrackValue::PathCmds(crate::svg_lower::parse_ir_path_cmds(raw)?),
             ))
-        }
-        "x" | "y" | "width" | "height" | "rx" | "ry" | "cx" | "cy" | "r" | "x1" | "y1" | "x2"
-        | "y2" => {
+        },
+        "x" | "y" | "width" | "height" | "rx" | "ry" | "cx" | "cy" | "r" | "x1" | "y1" | "x2" | "y2" => {
             let IrNode::Shape(shape) = target_node? else {
                 return None;
             };
@@ -14188,32 +13768,27 @@ fn attr_to_ir_channel_and_val(
                 _ => return None,
             };
             Some((ch, IrTrackValue::Scalar(v)))
-        }
+        },
         _ => None,
     }
 }
 
-fn base_value_for_attr(
-    attr: &str,
-    node: &vecanim_ir::IrNode,
-) -> Option<vecanim_ir::IrTrackValue> {
+fn base_value_for_attr(attr: &str, node: &vecanim_ir::IrNode) -> Option<vecanim_ir::IrTrackValue> {
     use vecanim_ir::{IrGeom, IrNode, IrPaint, IrTrackValue};
     match (attr, node) {
         ("opacity", IrNode::Group(g)) => Some(IrTrackValue::Scalar(g.opacity)),
         ("opacity", IrNode::Shape(s)) => Some(IrTrackValue::Scalar(s.opacity)),
         ("visibility" | "display", IrNode::Group(g)) => {
             Some(IrTrackValue::Scalar(if g.visible { 1.0 } else { 0.0 }))
-        }
+        },
         ("visibility" | "display", IrNode::Shape(s)) => {
             Some(IrTrackValue::Scalar(if s.visible { 1.0 } else { 0.0 }))
-        }
+        },
         ("fill-opacity", IrNode::Shape(s)) => Some(IrTrackValue::Scalar(s.fill_opacity)),
         ("stroke-opacity", IrNode::Shape(s)) => Some(IrTrackValue::Scalar(s.stroke_opacity)),
         ("stroke-dashoffset", IrNode::Shape(s)) => Some(IrTrackValue::Scalar(s.stroke_dashoffset)),
         ("stroke-width", IrNode::Shape(s)) => Some(IrTrackValue::Scalar(s.stroke_width)),
-        ("stroke-dasharray", IrNode::Shape(s)) => {
-            Some(IrTrackValue::FloatList(s.stroke_dasharray.clone()))
-        }
+        ("stroke-dasharray", IrNode::Shape(s)) => Some(IrTrackValue::FloatList(s.stroke_dasharray.clone())),
         ("fill", IrNode::Shape(s)) => match s.fill {
             IrPaint::Solid(c) => Some(IrTrackValue::Color(c)),
             _ => None,
@@ -14276,12 +13851,12 @@ fn parse_smil_transform_value(
             let tx = nums[0];
             let ty = nums.get(1).copied().unwrap_or(0.0);
             Some((IrTransformOp::Translate, IrTrackValue::Vec2([tx, ty])))
-        }
+        },
         "scale" => {
             let sx = nums[0];
             let sy = nums.get(1).copied().unwrap_or(sx);
             Some((IrTransformOp::Scale, IrTrackValue::Vec2([sx, sy])))
-        }
+        },
         "rotate" => {
             let deg = nums[0];
             if nums.len() >= 3 {
@@ -14292,7 +13867,7 @@ fn parse_smil_transform_value(
             } else {
                 Some((IrTransformOp::Rotate, IrTrackValue::Scalar(deg)))
             }
-        }
+        },
         "skewX" | "skewx" => Some((IrTransformOp::SkewX, IrTrackValue::Scalar(nums[0]))),
         "skewY" | "skewy" => Some((IrTransformOp::SkewY, IrTrackValue::Scalar(nums[0]))),
         _ => None,
@@ -14357,8 +13932,8 @@ fn try_lower_all_tracks(
     base_view_box: [f32; 4],
 ) -> Option<Vec<vecanim_ir::IrTrack>> {
     use vecanim_ir::{
-        IDENTITY_TRANSFORM, IrChannel, IrDirection, IrKeyframe, IrNode, IrSegEasing, IrTrack,
-        IrTrackTiming, IrTrackValue, IrTransformOp,
+        IDENTITY_TRANSFORM, IrChannel, IrDirection, IrKeyframe, IrNode, IrSegEasing, IrTrack, IrTrackTiming,
+        IrTrackValue, IrTransformOp,
     };
 
     let root = doc.root_element();
@@ -14373,8 +13948,7 @@ fn try_lower_all_tracks(
 
     // 1. Lower SMIL tracks (`<animate>`, `<animateTransform>`, `<set>`).
     let smil_targets = collect_smil_targets(doc);
-    let mut sorted_targets: Vec<(NodeId, Vec<(usize, Node<'_, '_>)>)> =
-        smil_targets.into_iter().collect();
+    let mut sorted_targets: Vec<(NodeId, Vec<(usize, Node<'_, '_>)>)> = smil_targets.into_iter().collect();
     sorted_targets.sort_by_key(|(_, anims)| anims.iter().map(|(o, _)| *o).min().unwrap_or(0));
 
     for (target_id, mut anims) in sorted_targets {
@@ -14392,11 +13966,7 @@ fn try_lower_all_tracks(
         let dash_scale = if let Some(raw_pl) = target_elem.attribute("pathLength") {
             let pl: f32 = raw_pl.trim().parse().ok()?;
             if pl.is_finite() && pl > 0.0 {
-                let actual = element_geometric_length(
-                    target_elem,
-                    &empty_overrides,
-                    Some(base_view_box),
-                )?;
+                let actual = element_geometric_length(target_elem, &empty_overrides, Some(base_view_box))?;
                 actual / pl
             } else {
                 1.0
@@ -14432,8 +14002,7 @@ fn try_lower_all_tracks(
                 return None;
             }
             let is_to_only = !is_set
-                && ((track.values.len() == 1)
-                    || (track.values.len() == 2 && track.values[0].is_empty()))
+                && ((track.values.len() == 1) || (track.values.len() == 2 && track.values[0].is_empty()))
                 && anim_node.attribute("to").is_some()
                 && anim_node.attribute("values").is_none()
                 && anim_node.attribute("from").is_none();
@@ -14455,12 +14024,9 @@ fn try_lower_all_tracks(
             let channel = if let Some(ref tf_type) = track.transform_type {
                 target_ir_node?;
                 let (_, css_origin_opt, css_tbox) = resolve_element_css(target_elem, css);
-                let eff_origin = css_origin_opt
-                    .or_else(|| target_elem.attribute("transform-origin").map(str::to_owned));
-                let non_viewbox = matches!(
-                    css_tbox,
-                    CssTransformBox::FillBox | CssTransformBox::StrokeBox
-                );
+                let eff_origin =
+                    css_origin_opt.or_else(|| target_elem.attribute("transform-origin").map(str::to_owned));
+                let non_viewbox = matches!(css_tbox, CssTransformBox::FillBox | CssTransformBox::StrokeBox);
                 if non_viewbox {
                     dynamic_ref_box_nodes.push((target_id, css_tbox));
                 }
@@ -14518,35 +14084,30 @@ fn try_lower_all_tracks(
                 }
                 let mut ch_opt = None;
                 for v in parsed_value_slice {
-                    let (ch, tv) =
-                        attr_to_ir_channel_and_val(&track.attr, v, target_ir_node, dash_scale)?;
+                    let (ch, tv) = attr_to_ir_channel_and_val(&track.attr, v, target_ir_node, dash_scale)?;
                     ch_opt = Some(ch);
                     raw_vals.push(tv);
                 }
                 let ch = ch_opt?;
                 if is_to_only && track.calc_mode != CalcMode::Discrete {
                     let base_tv = match (ch, target_ir_node) {
-                        (IrChannel::Opacity, Some(IrNode::Group(g))) => {
-                            IrTrackValue::Scalar(g.opacity)
-                        }
-                        (IrChannel::Opacity, Some(IrNode::Shape(s))) => {
-                            IrTrackValue::Scalar(s.opacity)
-                        }
+                        (IrChannel::Opacity, Some(IrNode::Group(g))) => IrTrackValue::Scalar(g.opacity),
+                        (IrChannel::Opacity, Some(IrNode::Shape(s))) => IrTrackValue::Scalar(s.opacity),
                         (IrChannel::FillOpacity, Some(IrNode::Shape(s))) => {
                             IrTrackValue::Scalar(s.fill_opacity)
-                        }
+                        },
                         (IrChannel::StrokeOpacity, Some(IrNode::Shape(s))) => {
                             IrTrackValue::Scalar(s.stroke_opacity)
-                        }
+                        },
                         (IrChannel::StrokeDashoffset, Some(IrNode::Shape(s))) => {
                             IrTrackValue::Scalar(s.stroke_dashoffset)
-                        }
+                        },
                         (IrChannel::StrokeWidth, Some(IrNode::Shape(s))) => {
                             IrTrackValue::Scalar(s.stroke_width)
-                        }
+                        },
                         (IrChannel::StrokeDasharray, Some(IrNode::Shape(s))) => {
                             IrTrackValue::FloatList(s.stroke_dasharray.clone())
-                        }
+                        },
                         (IrChannel::FillColor, Some(IrNode::Shape(s))) => match s.fill {
                             vecanim_ir::IrPaint::Solid(c) => IrTrackValue::Color(c),
                             _ => return None,
@@ -14654,8 +14215,7 @@ fn try_lower_all_tracks(
                 if matches!(ch, IrChannel::RectRy) && target_elem.attribute("rx").is_none() {
                     return None;
                 }
-                if matches!(ch, IrChannel::StrokeDasharray) && !normalize_dash_keyframes(&mut raw_vals)
-                {
+                if matches!(ch, IrChannel::StrokeDasharray) && !normalize_dash_keyframes(&mut raw_vals) {
                     return None;
                 }
                 if matches!(ch, IrChannel::PathMorph) {
@@ -14764,18 +14324,17 @@ fn try_lower_all_tracks(
                     return None;
                 }
             } else {
-                seen_smil_slots.insert(
-                    slot_key,
-                    (
-                        is_additive_tf && track.timing.smil_intervals.len() == 1,
-                        timing_sig,
-                    ),
-                );
+                seen_smil_slots
+                    .insert(slot_key, (is_additive_tf && track.timing.smil_intervals.len() == 1, timing_sig));
             }
 
             let n_vals = raw_vals.len();
-            let is_hold_first =
-                is_set || track.timing.smil_intervals.iter().any(|iv| iv.simple_dur.is_indefinite());
+            let is_hold_first = is_set
+                || track
+                    .timing
+                    .smil_intervals
+                    .iter()
+                    .any(|iv| iv.simple_dur.is_indefinite());
             // Store normalized `(offset, easing, val)` in `f64`, then quantize per interval's `dur_ms`.
             let mut norm_kfs: Vec<(f64, IrSegEasing, IrTrackValue)> = Vec::with_capacity(n_vals.max(2));
             if is_hold_first || n_vals == 1 {
@@ -14783,8 +14342,8 @@ fn try_lower_all_tracks(
                 norm_kfs.push((0.0, IrSegEasing::Discrete, v.clone()));
                 norm_kfs.push((1.0, IrSegEasing::Discrete, v));
             } else {
-                let force_discrete = matches!(channel, IrChannel::Visibility)
-                    || track.calc_mode == CalcMode::Discrete;
+                let force_discrete =
+                    matches!(channel, IrChannel::Visibility) || track.calc_mode == CalcMode::Discrete;
                 let is_rotate = matches!(
                     channel,
                     IrChannel::Transform {
@@ -14857,8 +14416,7 @@ fn try_lower_all_tracks(
                         // Derive `active_dur_ms` from quantized `dur_ms` and exact cycle+progress
                         // so integer repeats (e.g. `100.4ms * 100`) end at exact cycle boundaries
                         // and fractional repeats preserve their non-zero remainder.
-                        let (cycle, frac) =
-                            SmilTime::frozen_progress(iv.active_dur, iv.simple_dur);
+                        let (cycle, frac) = SmilTime::frozen_progress(iv.active_dur, iv.simple_dur);
                         let full = u64::try_from(cycle).unwrap_or(0);
                         let d64 = u64::from(dur_ms);
                         let total = if frac >= 1.0 - 1e-12 {
@@ -14985,19 +14543,13 @@ fn try_lower_all_tracks(
             &empty_overrides,
             None,
         );
-        let (_, _, ref_w, ref_h) = resolve_transform_reference_box(
-            transform_box,
-            elem,
-            css,
-            base_view_box,
-            &empty_overrides,
-        );
+        let (_, _, ref_w, ref_h) =
+            resolve_transform_reference_box(transform_box, elem, css, base_view_box, &empty_overrides);
 
         let dash_scale = if let Some(raw_pl) = elem.attribute("pathLength") {
             let pl: f32 = raw_pl.trim().parse().ok()?;
             if pl.is_finite() && pl > 0.0 {
-                let actual =
-                    element_geometric_length(elem, &empty_overrides, Some(base_view_box))?;
+                let actual = element_geometric_length(elem, &empty_overrides, Some(base_view_box))?;
                 actual / pl
             } else {
                 1.0
@@ -15084,10 +14636,7 @@ fn try_lower_all_tracks(
                 let mut stops: Vec<(f64, String, IrSegEasing)> = Vec::new();
                 for kf in kfs {
                     if let Some(val) = kf.props.get(&prop) {
-                        let e = kf
-                            .timing_function
-                            .map(css_easing_to_ir)
-                            .unwrap_or(default_easing);
+                        let e = kf.timing_function.map(css_easing_to_ir).unwrap_or(default_easing);
                         stops.push((kf.offset, val.clone(), e));
                     }
                 }
@@ -15109,10 +14658,7 @@ fn try_lower_all_tracks(
                     {
                         return None;
                     }
-                    if matches!(
-                        transform_box,
-                        CssTransformBox::FillBox | CssTransformBox::StrokeBox
-                    ) {
+                    if matches!(transform_box, CssTransformBox::FillBox | CssTransformBox::StrokeBox) {
                         dynamic_ref_box_nodes.push((elem.id(), transform_box));
                     }
                     transform_animated_nodes.insert(elem.id());
@@ -15125,8 +14671,7 @@ fn try_lower_all_tracks(
                     let omits_tf_end = stops.last().is_some_and(|s| s.0 < 1.0 - 1e-5);
                     if (omits_tf_start || omits_tf_end)
                         && out_tracks.iter().any(|t| {
-                            t.target_node == target_ir_idx
-                                && matches!(t.channel, IrChannel::Transform { .. })
+                            t.target_node == target_ir_idx && matches!(t.channel, IrChannel::Transform { .. })
                         })
                     {
                         return None;
@@ -15138,12 +14683,7 @@ fn try_lower_all_tracks(
                     let implicit_tf_str = if omits_tf_start || omits_tf_end {
                         resolve_local_static_prop_value(elem, "transform", css, false)
                             .or_else(|| {
-                                resolve_local_static_prop_value(
-                                    elem,
-                                    "-webkit-transform",
-                                    css,
-                                    false,
-                                )
+                                resolve_local_static_prop_value(elem, "-webkit-transform", css, false)
                             })
                             .or_else(|| elem.attribute("transform").map(str::to_owned))
                             .filter(|s| !s.trim().is_empty())
@@ -15183,10 +14723,7 @@ fn try_lower_all_tracks(
                             }
                             if let Some(ref tmpl) = template_ops {
                                 if tmpl.len() != funcs.len()
-                                    || !tmpl
-                                        .iter()
-                                        .zip(&funcs)
-                                        .all(|((a, _), (b, _))| a == b)
+                                    || !tmpl.iter().zip(&funcs).all(|((a, _), (b, _))| a == b)
                                 {
                                     return None;
                                 }
@@ -15201,8 +14738,7 @@ fn try_lower_all_tracks(
                         // All stops are "none": must still override a non-identity base transform
                         // OR any earlier transform animation track on the same element.
                         let has_prior_tf = out_tracks.iter().any(|t| {
-                            t.target_node == target_ir_idx
-                                && matches!(t.channel, IrChannel::Transform { .. })
+                            t.target_node == target_ir_idx && matches!(t.channel, IrChannel::Transform { .. })
                         });
                         if !base_is_identity || has_prior_tf {
                             let mut kfs_out = Vec::with_capacity(stops.len());
@@ -15256,42 +14792,27 @@ fn try_lower_all_tracks(
                                             a.value
                                         }
                                     };
-                                    IrTrackValue::Vec2([
-                                        resolve_arg(0, ref_w),
-                                        resolve_arg(1, ref_h),
-                                    ])
-                                }
+                                    IrTrackValue::Vec2([resolve_arg(0, ref_w), resolve_arg(1, ref_h)])
+                                },
                                 IrTransformOp::Rotate => {
-                                    let deg = args
-                                        .and_then(|v| v.first())
-                                        .map_or(0.0, |a| a.value);
-                                    let cx = args
-                                        .and_then(|v| v.get(1))
-                                        .map_or(0.0, |a| a.value);
-                                    let cy = args
-                                        .and_then(|v| v.get(2))
-                                        .map_or(0.0, |a| a.value);
+                                    let deg = args.and_then(|v| v.first()).map_or(0.0, |a| a.value);
+                                    let cx = args.and_then(|v| v.get(1)).map_or(0.0, |a| a.value);
+                                    let cy = args.and_then(|v| v.get(2)).map_or(0.0, |a| a.value);
                                     if cx != 0.0 || cy != 0.0 {
                                         IrTrackValue::Vec3([deg, cx, cy])
                                     } else {
                                         IrTrackValue::Scalar(deg)
                                     }
-                                }
+                                },
                                 IrTransformOp::Scale => {
-                                    let sx = args
-                                        .and_then(|v| v.first())
-                                        .map_or(1.0, |a| a.value);
-                                    let sy = args
-                                        .and_then(|v| v.get(1))
-                                        .map_or(sx, |a| a.value);
+                                    let sx = args.and_then(|v| v.first()).map_or(1.0, |a| a.value);
+                                    let sy = args.and_then(|v| v.get(1)).map_or(sx, |a| a.value);
                                     IrTrackValue::Vec2([sx, sy])
-                                }
+                                },
                                 IrTransformOp::SkewX | IrTransformOp::SkewY => {
-                                    let deg = args
-                                        .and_then(|v| v.first())
-                                        .map_or(0.0, |a| a.value);
+                                    let deg = args.and_then(|v| v.first()).map_or(0.0, |a| a.value);
                                     IrTrackValue::Scalar(deg)
-                                }
+                                },
                                 IrTransformOp::Matrix => return None,
                             };
                             let prev_disc = kfs_out
@@ -15326,12 +14847,7 @@ fn try_lower_all_tracks(
                 let mut resolved_stops: Vec<(f64, IrTrackValue, IrSegEasing)> =
                     Vec::with_capacity(stops.len() + 2);
                 for (offset, raw, easing) in &stops {
-                    let (ch, tv) = attr_to_ir_channel_and_val(
-                        &prop,
-                        raw,
-                        Some(target_ir_node),
-                        dash_scale,
-                    )?;
+                    let (ch, tv) = attr_to_ir_channel_and_val(&prop, raw, Some(target_ir_node), dash_scale)?;
                     channel_opt = Some(ch);
                     resolved_stops.push((*offset, tv, *easing));
                 }
@@ -15376,8 +14892,8 @@ fn try_lower_all_tracks(
                     let base = base_value_for_attr(&prop, target_ir_node)?;
                     resolved_stops.push((1.0, base, default_easing));
                 }
-                let is_vis_or_display = prop.eq_ignore_ascii_case("visibility")
-                    || prop.eq_ignore_ascii_case("display");
+                let is_vis_or_display =
+                    prop.eq_ignore_ascii_case("visibility") || prop.eq_ignore_ascii_case("display");
                 for idx_s in 0..resolved_stops.len() {
                     let (offset, ref tv, easing) = resolved_stops[idx_s];
                     let eff_easing = if matches!(ch, IrChannel::Visibility) {
@@ -15420,9 +14936,8 @@ fn try_lower_all_tracks(
                                                 ),
                                                 value: IrTrackValue::Scalar(0.0),
                                             });
-                                        }
-                                        vecanim_ir::IrStepPos::JumpEnd
-                                        | vecanim_ir::IrStepPos::JumpNone => {
+                                        },
+                                        vecanim_ir::IrStepPos::JumpEnd | vecanim_ir::IrStepPos::JumpNone => {
                                             kfs_out.push(IrKeyframe {
                                                 time_ms: t_ms,
                                                 easing: IrSegEasing::Discrete,
@@ -15442,7 +14957,7 @@ fn try_lower_all_tracks(
                                                     value: IrTrackValue::Scalar(1.0),
                                                 });
                                             }
-                                        }
+                                        },
                                     }
                                 } else {
                                     // Visible -> hidden: switches to hidden once step output reaches 1.0.
@@ -15451,10 +14966,7 @@ fn try_lower_all_tracks(
                                         // while preserving `1.0` (visible) during `fill-backwards`.
                                         kfs_out.push(IrKeyframe {
                                             time_ms: t_ms,
-                                            easing: IrSegEasing::Steps(
-                                                1,
-                                                vecanim_ir::IrStepPos::JumpStart,
-                                            ),
+                                            easing: IrSegEasing::Steps(1, vecanim_ir::IrStepPos::JumpStart),
                                             value: IrTrackValue::Scalar(1.0),
                                         });
                                         continue;
@@ -15467,13 +14979,13 @@ fn try_lower_all_tracks(
                                     let reaches_one_early = match pos {
                                         vecanim_ir::IrStepPos::JumpStart => n >= 2,
                                         vecanim_ir::IrStepPos::JumpNone => n >= 2,
-                                        vecanim_ir::IrStepPos::JumpEnd
-                                        | vecanim_ir::IrStepPos::JumpBoth => false,
+                                        vecanim_ir::IrStepPos::JumpEnd | vecanim_ir::IrStepPos::JumpBoth => {
+                                            false
+                                        },
                                     };
                                     if reaches_one_early {
-                                        let switch_ms = t_ms.saturating_add(
-                                            (span.saturating_mul(n - 1)).div_ceil(n) as u32,
-                                        );
+                                        let switch_ms = t_ms
+                                            .saturating_add((span.saturating_mul(n - 1)).div_ceil(n) as u32);
                                         if switch_ms > t_ms && switch_ms < next_t_ms {
                                             kfs_out.push(IrKeyframe {
                                                 time_ms: switch_ms,
@@ -15484,7 +14996,7 @@ fn try_lower_all_tracks(
                                     }
                                 }
                                 continue;
-                            }
+                            },
                             IrSegEasing::CubicBezier([x1, y1, x2, y2])
                                 if (hidden_to_vis && (y1 < 0.0 || y2 < 0.0))
                                     || (vis_to_hidden && (y1 > 1.0 || y2 > 1.0)) =>
@@ -15508,9 +15020,8 @@ fn try_lower_all_tracks(
                                             + 3.0 * s * u * u * f64::from(x2)
                                             + u * u * u
                                     };
-                                    let is_vis_at = |d: f64| -> bool {
-                                        if hidden_to_vis { d > 0.0 } else { d < 0.0 }
-                                    };
+                                    let is_vis_at =
+                                        |d: f64| -> bool { if hidden_to_vis { d > 0.0 } else { d < 0.0 } };
                                     // Partition `(0, 1)` at exact analytic extrema of `by'(u) = 0` so
                                     // `by(u)` is strictly monotonic on every sub-interval and narrow
                                     // double-crossings of `target_y` are never missed.
@@ -15540,9 +15051,7 @@ fn try_lower_all_tracks(
                                                 knots[knot_len] = lo_r;
                                                 knot_len += 1;
                                             }
-                                            if hi_r > 1e-6
-                                                && hi_r < 1.0 - 1e-6
-                                                && (hi_r - lo_r).abs() > 1e-12
+                                            if hi_r > 1e-6 && hi_r < 1.0 - 1e-6 && (hi_r - lo_r).abs() > 1e-12
                                             {
                                                 knots[knot_len] = hi_r;
                                                 knot_len += 1;
@@ -15594,7 +15103,7 @@ fn try_lower_all_tracks(
                                     }
                                 }
                                 continue;
-                            }
+                            },
                             _ => {
                                 kfs_out.push(IrKeyframe {
                                     time_ms: t_ms,
@@ -15609,7 +15118,7 @@ fn try_lower_all_tracks(
                                     });
                                 }
                                 continue;
-                            }
+                            },
                         }
                     }
                     kfs_out.push(IrKeyframe {
@@ -15619,8 +15128,7 @@ fn try_lower_all_tracks(
                     });
                 }
                 if matches!(ch, IrChannel::StrokeDasharray) {
-                    let mut vals: Vec<IrTrackValue> =
-                        kfs_out.iter().map(|k| k.value.clone()).collect();
+                    let mut vals: Vec<IrTrackValue> = kfs_out.iter().map(|k| k.value.clone()).collect();
                     if !normalize_dash_keyframes(&mut vals) {
                         return None;
                     }
@@ -15752,7 +15260,10 @@ mod tests {
                 && !t0.contains("pathLength"),
             "delayed `both` line must scale pathLength=1 dashoffset=1 to geometric length 20 at t=0: {t0}"
         );
-        assert!(t0.contains("<circle cx=\"12\" cy=\"12\" r=\"2\"/>"), "delayed `none` circle keeps base attributes at t=0: {t0}");
+        assert!(
+            t0.contains("<circle cx=\"12\" cy=\"12\" r=\"2\"/>"),
+            "delayed `none` circle keeps base attributes at t=0: {t0}"
+        );
         let t_end = sample_svg_at(svg, 0.58, None);
         assert!(t_end.contains("stroke-dashoffset=\"0\""));
     }
@@ -15800,7 +15311,10 @@ mod tests {
             <g class="outer"><circle id="direct" cx="6" cy="12" r="2"/><g><circle id="nested" cx="18" cy="12" r="2"/></g></g>
         </svg>"#;
         let mid = sample_svg_at(svg, 0.5, None);
-        assert!(mid.contains("id=\"direct\" cx=\"6\" cy=\"12\" r=\"2\" opacity=\"0.5\""), "{mid}");
+        assert!(
+            mid.contains("id=\"direct\" cx=\"6\" cy=\"12\" r=\"2\" opacity=\"0.5\""),
+            "{mid}"
+        );
         assert!(mid.contains("id=\"nested\" cx=\"18\" cy=\"12\" r=\"2\"/>"), "{mid}");
     }
 
@@ -15913,7 +15427,8 @@ mod tests {
         </svg>"#;
         let mid = sample_svg_at(dot_revolve, 0.5, None);
         assert_eq!(
-            mid.matches("translate(12 12) rotate(180) translate(-12 -12)").count(),
+            mid.matches("translate(12 12) rotate(180) translate(-12 -12)")
+                .count(),
             2,
             "both circle and rect must rotate around viewBox center (12, 12): {mid}"
         );
@@ -16174,7 +15689,7 @@ mod tests {
                 assert!((loop_ms - 2500.0).abs() < 1.0, "loop_ms={loop_ms}");
                 assert!(intro_frames >= 6 && intro_frames < spec.frame_count);
                 intro_frames
-            }
+            },
             other => panic!("expected IntroLoop for finite draw + indefinite wag, got {other:?}"),
         };
         let frames = sample_svg_frames(gh, spec.frame_count, None);
@@ -16191,7 +15706,9 @@ mod tests {
             frames[intro_frames]
         );
         assert!(
-            frames[intro_frames + 1..].iter().all(|f| f.contains("stroke-dashoffset=\"0\"")),
+            frames[intro_frames + 1..]
+                .iter()
+                .all(|f| f.contains("stroke-dashoffset=\"0\"")),
             "steady loop frames must never replay the intro tail draw"
         );
 
@@ -16209,10 +15726,7 @@ mod tests {
     fn css_static_inline_and_stylesheet_rules_do_not_override_sampled_animation() {
         let inline_svg = r#"<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><style>@keyframes fade { from { opacity: 0; } to { opacity: 1; } }</style><circle cx="12" cy="12" r="6" style="opacity:0; fill:#111; animation: fade 1s linear both"/></svg>"#;
         let mid = sample_svg_at(inline_svg, 0.5, None);
-        assert!(
-            mid.contains("opacity=\"0.5\""),
-            "expected sampled opacity=0.5, got: {mid}"
-        );
+        assert!(mid.contains("opacity=\"0.5\""), "expected sampled opacity=0.5, got: {mid}");
         assert!(
             !mid.contains("opacity:0"),
             "static inline opacity:0 must be stripped when animated: {mid}"
@@ -16287,7 +15801,10 @@ mod tests {
         let root_t = r#"<svg viewBox="0 0 32 32" transform="translate(5 0)" xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"><animate attributeName="opacity" values="0;1" dur="1s"/></rect></svg>"#;
         let root_mid = sample_svg_at(root_t, 0.5, None);
         assert!(root_mid.contains("<g transform=\"translate(5 0)\">"));
-        assert!(!root_mid.starts_with("<svg viewBox=\"0 0 32 32\" transform="), "root transform must not duplicate: {root_mid}");
+        assert!(
+            !root_mid.starts_with("<svg viewBox=\"0 0 32 32\" transform="),
+            "root transform must not duplicate: {root_mid}"
+        );
     }
 
     #[test]
@@ -16296,8 +15813,14 @@ mod tests {
         let check = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12 9 17L20 6" pathLength="1" stroke-dasharray="1"><animate attributeName="stroke-dashoffset" values="1;0" dur="0.4s" fill="freeze"/></path></svg>"#;
         let mid = sample_svg_at(check, 0.2, None);
         assert!(!mid.contains("pathLength"), "pathLength must be stripped after scaling: {mid}");
-        assert!(mid.contains("stroke-dasharray=\"22.6"), "dasharray must be scaled to ~22.63: {mid}");
-        assert!(mid.contains("stroke-dashoffset=\"11.3"), "dashoffset at t=0.5 must be ~11.31: {mid}");
+        assert!(
+            mid.contains("stroke-dasharray=\"22.6"),
+            "dasharray must be scaled to ~22.63: {mid}"
+        );
+        assert!(
+            mid.contains("stroke-dashoffset=\"11.3"),
+            "dashoffset at t=0.5 must be ~11.31: {mid}"
+        );
 
         // Multi-subpath must NOT count invisible M jump distance: two 10-unit segments = 20, not 10+10+10=30.
         assert!((svg_path_length("M0 0L10 0M20 0L30 0") - 20.0).abs() < 0.05);
@@ -16306,18 +15829,28 @@ mod tests {
         let static_brain = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18V5" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="0"/><line x1="5" x2="1" y1="15" y2="19" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="-2"/></svg>"#;
         let resolved = resolve_path_length_dashes(static_brain);
         assert!(!resolved.contains("pathLength"), "resolved: {resolved}");
-        assert!(resolved.contains("stroke-dasharray=\"13 13\""), "M12 18V5 length=13: {resolved}");
-        assert!(resolved.contains("stroke-dashoffset=\"-11.3"), "line len=hypot(4,4)=5.657 -> -2x = -11.31: {resolved}");
+        assert!(
+            resolved.contains("stroke-dasharray=\"13 13\""),
+            "M12 18V5 length=13: {resolved}"
+        );
+        assert!(
+            resolved.contains("stroke-dashoffset=\"-11.3"),
+            "line len=hypot(4,4)=5.657 -> -2x = -11.31: {resolved}"
+        );
 
         // Non-pathLength SVGs return Borrowed without allocation.
-        let plain = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24"/></svg>"#;
+        let plain =
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24"/></svg>"#;
         assert!(matches!(resolve_path_length_dashes(plain), std::borrow::Cow::Borrowed(_)));
 
         // R13 A-08: Unanimated inline `style="stroke-dasharray:0.25 0.25"` must NOT be stripped
         // when scaling `pathLength` during animated sampling (both animated and static scale to `5 5`).
         let inline_dash = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 12H22" stroke="currentColor" pathLength="1" stroke-dasharray="1" style="stroke-dasharray:0.25 0.25 !important"><animate attributeName="opacity" values="0;1" dur="1s" fill="freeze"/></path></svg>"#;
         let sampled_dash = sample_svg_at(inline_dash, 0.5, None);
-        assert!(!sampled_dash.contains("pathLength"), "pathLength must be stripped: {sampled_dash}");
+        assert!(
+            !sampled_dash.contains("pathLength"),
+            "pathLength must be stripped: {sampled_dash}"
+        );
         assert!(
             sampled_dash.contains("stroke-dasharray=\"20\""),
             "presentation attr must scale to 20: {sampled_dash}"
@@ -16467,8 +16000,7 @@ mod tests {
         let imp_inherit_dash = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 10"><style>path { stroke-dasharray: inherit !important }</style><path d="M0 5H20" pathLength="1" stroke="red" style="stroke-dasharray:0.1 0.1"/></svg>"#;
         let resolved_inh_imp = resolve_path_length_dashes(imp_inherit_dash);
         assert!(
-            resolved_inh_imp.contains("style=\"stroke-dasharray:none\"")
-                && !resolved_inh_imp.contains("2 2"),
+            resolved_inh_imp.contains("style=\"stroke-dasharray:none\"") && !resolved_inh_imp.contains("2 2"),
             "root inherit !important must resolve to initial none and drop inline 0.1 0.1: {resolved_inh_imp}"
         );
 
@@ -16521,8 +16053,7 @@ mod tests {
         let css_anim_vs_imp = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 10"><style>path { stroke-dasharray: none !important; animation: draw 1s linear; } @keyframes draw { from { stroke-dasharray: 0.5 0.5 } to { stroke-dasharray: 1 1 } }</style><path d="M0 5H20" pathLength="1" stroke="red"/></svg>"#;
         let sampled_imp_wins = sample_svg_at(css_anim_vs_imp, 0.5, None);
         assert!(
-            sampled_imp_wins.contains("style=\"stroke-dasharray:none\"")
-                && !sampled_imp_wins.contains("15"),
+            sampled_imp_wins.contains("style=\"stroke-dasharray:none\"") && !sampled_imp_wins.contains("15"),
             "!important static dasharray:none must beat CSS @keyframes animation: {sampled_imp_wins}"
         );
 
@@ -16649,7 +16180,8 @@ mod tests {
         let href_smil = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect id="a" width="12" height="24"/><rect id="b" x="12" width="12" height="24"/><animate href="#a" attributeName="opacity" values="0;1" dur="1s"/></svg>"##;
         let sampled_href = sample_svg_at(href_smil, 0.5, None);
         assert!(
-            !sampled_href.starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" opacity="#),
+            !sampled_href
+                .starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" opacity="#),
             "root <svg> must not receive href-targeted animation: {sampled_href}"
         );
         assert!(
@@ -16736,17 +16268,13 @@ mod tests {
 
         // R22-10: `has_displaced_freeze_end` resolves `<animate href="#r"/>` onto `#r` (not root `<svg>`).
         let href_freeze_anim = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect id="r" x="0" width="4" height="4"/><animate href="#r" attributeName="x" values="0;10" dur="1s" fill="freeze"/></svg>"##;
-        let href_freeze_static = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect id="r" x="0" width="4" height="4"/></svg>"#;
+        let href_freeze_static =
+            r#"<svg xmlns="http://www.w3.org/2000/svg"><rect id="r" x="0" width="4" height="4"/></svg>"#;
         let doc_h = Document::parse(href_freeze_anim).unwrap();
         let sdoc_h = Document::parse(href_freeze_static).unwrap();
         let css_h = parse_stylesheet(&doc_h);
         let sched_h = collect_smil_schedule(&doc_h);
-        assert!(has_displaced_freeze_end(
-            &doc_h,
-            Some(&sdoc_h),
-            &css_h,
-            &sched_h,
-        ));
+        assert!(has_displaced_freeze_end(&doc_h, Some(&sdoc_h), &css_h, &sched_h,));
 
         // R22-11: Implicit 0% CSS `transform` keyframe honors XML `transform="scale(2)"`.
         let xml_tf_base = r#"<svg xmlns="http://www.w3.org/2000/svg"><style>@keyframes grow { to { transform: scale(4) } }</style><rect width="4" height="4" transform="scale(2)" style="animation:grow 1s linear"/></svg>"#;
@@ -16886,10 +16414,10 @@ mod tests {
 
         // R23-12: Dangling `<animate href="#missing" attributeName="opacity" values="0;1"/>` must not override RestAnchor.
         let dangling_draw_in = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect id="r" x="0" width="4" height="4"><animate attributeName="x" values="0;10" dur="1s" fill="freeze"/></rect><animate href="#missing" attributeName="opacity" values="0;1" dur="1s"/></svg>"##;
-        let static_r0 = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect id="r" x="0" width="4" height="4"/></svg>"##;
-        let (_, anchor_dangling) =
-            inspect_svg_animation_with_anchor(dangling_draw_in, Some(static_r0))
-                .expect("dangling draw-in spec");
+        let static_r0 =
+            r##"<svg xmlns="http://www.w3.org/2000/svg"><rect id="r" x="0" width="4" height="4"/></svg>"##;
+        let (_, anchor_dangling) = inspect_svg_animation_with_anchor(dangling_draw_in, Some(static_r0))
+            .expect("dangling draw-in spec");
         assert_eq!(
             anchor_dangling,
             RestAnchor::Start,
@@ -16898,7 +16426,8 @@ mod tests {
 
         // R23-13: Fractional `repeatCount="0.5"` on `values="0;10;0"` freezes at `x=10` (displaced from `x=0`).
         let frac_freeze = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect x="0" width="4" height="4"><animate attributeName="x" values="0;10;0" dur="2s" repeatCount="0.5" fill="freeze"/></rect></svg>"#;
-        let static_frac = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect x="0" width="4" height="4"/></svg>"#;
+        let static_frac =
+            r#"<svg xmlns="http://www.w3.org/2000/svg"><rect x="0" width="4" height="4"/></svg>"#;
         let (_, anchor_frac) =
             inspect_svg_animation_with_anchor(frac_freeze, Some(static_frac)).expect("frac spec");
         assert_eq!(
@@ -16986,9 +16515,8 @@ mod tests {
         // and must classify as `RestAnchor::Start` when static SVG keeps the unshifted circle.
         let frozen_motion = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="4" cy="12" r="2"><animateMotion path="M0 0L12 0" dur="1s" fill="freeze"/></circle></svg>"#;
         let static_motion = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="4" cy="12" r="2"/></svg>"#;
-        let (_, anchor_motion) =
-            inspect_svg_animation_with_anchor(frozen_motion, Some(static_motion))
-                .expect("frozen animateMotion spec");
+        let (_, anchor_motion) = inspect_svg_animation_with_anchor(frozen_motion, Some(static_motion))
+            .expect("frozen animateMotion spec");
         assert_eq!(
             anchor_motion,
             RestAnchor::Start,
@@ -16998,10 +16526,7 @@ mod tests {
         // R24-04: Cyclic syncbase with `restart="never"` must not loop past the first interval.
         let cyclic_never = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4" x="0"><animate id="a" attributeName="x" values="0;10" dur="1s" begin="0s;a.end+1s" restart="never"/></rect></svg>"#;
         let spec_never = inspect_svg_animation(cyclic_never).expect("restart=never spec");
-        assert!(
-            !spec_never.loops(),
-            "restart=never must prevent cyclic syncbase from looping"
-        );
+        assert!(!spec_never.loops(), "restart=never must prevent cyclic syncbase from looping");
         assert!(
             sample_svg_at(cyclic_never, 2.5, None).contains(r#"x="0""#),
             "restart=never must stay reverted at x=0 after first interval ends"
@@ -17154,8 +16679,7 @@ mod tests {
         let pl_var = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 12H22" stroke="red" fill="none" pathLength="1" stroke-dasharray="var(--dash, 0.5 0.5)"><animate attributeName="opacity" values="1;0.5" dur="1s"/></path></svg>"#;
         let sampled_pl_var = sample_svg_at(pl_var, 0.5, None);
         assert!(
-            sampled_pl_var.contains(r#"stroke-dasharray="10 10""#)
-                && !sampled_pl_var.contains("pathLength="),
+            sampled_pl_var.contains(r#"stroke-dasharray="10 10""#) && !sampled_pl_var.contains("pathLength="),
             "var(--dash, 0.5 0.5) must resolve and scale by 20 to 10 10: {sampled_pl_var}"
         );
         let pl_bare_var = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 12H22" stroke="red" fill="none" pathLength="1" stroke-dasharray="var(--missing)"><animate attributeName="opacity" values="1;0.5" dur="1s"/></path></svg>"#;
@@ -17221,8 +16745,7 @@ mod tests {
         let pl_pt = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 12H22" stroke="red" fill="none" pathLength="1" stroke-dasharray="0.375pt 0.375pt"><animate attributeName="opacity" values="1;0.5" dur="1s"/></path></svg>"#;
         let sampled_pt = sample_svg_at(pl_pt, 0.5, None);
         assert!(
-            sampled_pt.contains(r#"stroke-dasharray="10 10""#)
-                && !sampled_pt.contains("pathLength="),
+            sampled_pt.contains(r#"stroke-dasharray="10 10""#) && !sampled_pt.contains("pathLength="),
             "0.375pt dasharray must scale to 10 10: {sampled_pt}"
         );
         let static_pt = resolve_path_length_dashes(&sampled_pt);
@@ -17344,10 +16867,8 @@ mod tests {
             sample_svg_at(parent_widen, 0.5, None).contains("translate(51 0)"),
             "child inherits parent's animated stroke-width=10px -> width 100 -> 51"
         );
-        let child_explicit = parent_widen.replace(
-            r#"width="90" height="20"/>"#,
-            r#"width="90" height="20" stroke-width="2px"/>"#,
-        );
+        let child_explicit = parent_widen
+            .replace(r#"width="90" height="20"/>"#, r#"width="90" height="20" stroke-width="2px"/>"#);
         assert!(
             sample_svg_at(&child_explicit, 0.5, None).contains("translate(47 0)"),
             "explicit child stroke-width=2px overrides parent -> width 92 -> 47"
@@ -17593,7 +17114,11 @@ mod tests {
         );
 
         // R33-11: Escaped CSS identifier chars (`\[`, `\(`, `\,`) outside quotes must not swallow subsequent selectors.
-        for sel in [r#".unused\[token, rect"#, r#".unused\(token, rect"#, r#".a\,b, rect"#] {
+        for sel in [
+            r#".unused\[token, rect"#,
+            r#".unused\(token, rect"#,
+            r#".a\,b, rect"#,
+        ] {
             let svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>@keyframes fade {{ from {{ opacity:0 }} to {{ opacity:1 }} }} {sel} {{ animation:fade 1s linear forwards; }}</style><rect width="24" height="24"/></svg>"#
             );
@@ -17608,8 +17133,7 @@ mod tests {
         let sibling_comma = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24"><style>@keyframes move { from { transform:translateX(0px) } to { transform:translateX(8px) } } [data-key="a,b"], rect { fill:blue }</style><rect width="12" height="12" style="animation:move 1s linear forwards"/><circle cx="36" cy="12" r="8" data-key="a,b"/></svg>"#;
         let sampled_comma = sample_svg_at(sibling_comma, 0.5, None);
         assert!(
-            sampled_comma.contains(r#"[data-key="a,b"]"#)
-                && !sampled_comma.contains(r#"[data-key="a, b"]"#),
+            sampled_comma.contains(r#"[data-key="a,b"]"#) && !sampled_comma.contains(r#"[data-key="a, b"]"#),
             "R33-12: must preserve [data-key=\"a,b\"] verbatim: {sampled_comma}"
         );
 
@@ -17881,9 +17405,7 @@ mod tests {
 
         // High-aliasing / coprime multi-track icons fall back to max_dur (no 40s aliasing, no partial LCM).
         assert!((combine_loop_periods(&[2.5, 8.0]) - 8.0).abs() < 1e-3); // svg-loaders/circles
-        assert!(
-            (combine_loop_periods(&[1.05, 1.11, 1.17, 1.23, 1.29, 1.35]) - 1.35).abs() < 1e-3
-        ); // lucide-animated/spray-can
+        assert!((combine_loop_periods(&[1.05, 1.11, 1.17, 1.23, 1.29, 1.35]) - 1.35).abs() < 1e-3); // lucide-animated/spray-can
         assert!((combine_loop_periods(&[1.4, 2.0, 4.3]) - 4.3).abs() < 1e-3); // svg-loaders/audio
         assert!((combine_loop_periods(&[0.3, 0.8, 1.0]) - 1.0).abs() < 1e-3); // washing-machine
     }
@@ -18073,7 +17595,9 @@ mod tests {
         let r37_04 = r#"<s:svg xmlns:s="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><s:rect x="-1" width="8" height="8"><s:animate attributeName="opacity" values="1;0.5" dur="1s" fill="freeze"/></s:rect></s:svg>"#;
         let (frames_04, bleed_04) = sample_svg_frames_with_bleed(r37_04, 3, None);
         assert!(
-            bleed_04 > 0.0 && !frames_04[0].contains(r#"viewBox="0 0 24 24""#) && frames_04[0].contains("viewBox=\"-"),
+            bleed_04 > 0.0
+                && !frames_04[0].contains(r#"viewBox="0 0 24 24""#)
+                && frames_04[0].contains("viewBox=\"-"),
             "R37-04: <s:svg> root must expand viewBox to match positive bleed={bleed_04}: {}",
             frames_04[0]
         );
@@ -18343,7 +17867,10 @@ mod tests {
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>@keyframes "none" { from { opacity:0 } to { opacity:1 } } rect { animation:"none" 1s linear forwards }</style><rect width="24" height="24"/></svg>"#,
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>@keyframes "NONE" { from { opacity:0 } to { opacity:1 } } rect { animation-name:"NONE"; animation-duration:1s; animation-timing-function:linear; animation-fill-mode:forwards }</style><rect width="24" height="24"/></svg>"#,
         ] {
-            assert!(inspect_svg_animation(r41_02).is_some(), "R41-02: quoted \"none\" must be detected");
+            assert!(
+                inspect_svg_animation(r41_02).is_some(),
+                "R41-02: quoted \"none\" must be detected"
+            );
             let out = sample_svg_at(r41_02, 0.5, None);
             assert!(
                 out.contains(r#"opacity="0.5""#) || out.contains("opacity:0.5"),
@@ -18403,8 +17930,7 @@ mod tests {
         let r42_03 = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>path[pathlength]{stroke:red}</style><path d="M0 5H20" pathLength="1" pathlength="custom" stroke-dasharray="0.5"/></svg>"#;
         let out_42_03 = resolve_path_length_dashes(r42_03);
         assert!(
-            out_42_03.contains(r#"pathlength="custom""#)
-                && out_42_03.contains(r#"stroke-dasharray="10""#),
+            out_42_03.contains(r#"pathlength="custom""#) && out_42_03.contains(r#"stroke-dasharray="10""#),
             "R42-03: lowercase pathlength attr must be preserved while pathLength is stripped: {out_42_03}"
         );
 

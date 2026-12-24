@@ -3,18 +3,17 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use vecanim_ir::Rgb;
 use crate::css::{
     CssNamespaces, CssSheetItem, CssShorthandToken, decode_css_ident, for_each_parsed_decl,
     is_unconditional_media_prelude, keyframes_rule_name, parse_css_decls, parse_namespace_rule,
-    parse_stylesheet_items, selector_has_unsafe_attr_context_ns,
-    selector_has_unsupported_syntax_ns, selector_is_positional_ns, selector_mentions_attr_ns,
-    selector_specificity_if_matches_hover_ns, selector_specificity_if_matches_ns,
-    selector_specificity_if_matches_without_path_length_ns, split_css_selector_list,
-    split_important, strip_css_comments_preserve_quotes, strip_important_from_style_text_for,
-    style_text_declares_any_prop, stylesheet_mentions_attr, tokenize_css_shorthand,
-    trim_css_comments_and_ws,
+    parse_stylesheet_items, selector_has_unsafe_attr_context_ns, selector_has_unsupported_syntax_ns,
+    selector_is_positional_ns, selector_mentions_attr_ns, selector_specificity_if_matches_hover_ns,
+    selector_specificity_if_matches_ns, selector_specificity_if_matches_without_path_length_ns,
+    split_css_selector_list, split_important, strip_css_comments_preserve_quotes,
+    strip_important_from_style_text_for, style_text_declares_any_prop, stylesheet_mentions_attr,
+    tokenize_css_shorthand, trim_css_comments_and_ws,
 };
+use vecanim_ir::Rgb;
 
 const CURRENT_COLOR: &[u8] = b"currentcolor";
 
@@ -264,7 +263,7 @@ impl CssColorScanState {
                 match bytes[i] {
                     b'(' => self.url_paren += 1,
                     b')' => self.url_paren -= 1,
-                    _ => {}
+                    _ => {},
                 }
                 i += 1;
                 continue;
@@ -313,7 +312,7 @@ impl CssColorScanState {
                         self.prop_buf.clear();
                         i += 1;
                         continue;
-                    }
+                    },
                     b'}' => {
                         self.brace_depth = self.brace_depth.saturating_sub(1);
                         self.in_value = false;
@@ -321,21 +320,21 @@ impl CssColorScanState {
                         self.prop_buf.clear();
                         i += 1;
                         continue;
-                    }
+                    },
                     b':' if self.brace_depth > 0 && !self.in_value => {
                         self.prop_is_color = is_color_capable_css_prop(&self.prop_buf);
                         self.in_value = true;
                         self.prop_buf.clear();
                         i += 1;
                         continue;
-                    }
+                    },
                     b';' => {
                         self.in_value = false;
                         self.prop_is_color = false;
                         self.prop_buf.clear();
                         i += 1;
                         continue;
-                    }
+                    },
                     _ if self.brace_depth > 0 && !self.in_value => {
                         let ch = src[i..].chars().next().unwrap();
                         if !(self.prop_buf.is_empty() && ch.is_ascii_whitespace())
@@ -345,8 +344,8 @@ impl CssColorScanState {
                         }
                         i += ch.len_utf8();
                         continue;
-                    }
-                    _ => {}
+                    },
+                    _ => {},
                 },
                 CssColorScanMode::InlineStyle => match bytes[i] {
                     b':' if !self.in_value => {
@@ -355,14 +354,14 @@ impl CssColorScanState {
                         self.prop_buf.clear();
                         i += 1;
                         continue;
-                    }
+                    },
                     b';' => {
                         self.in_value = false;
                         self.prop_is_color = false;
                         self.prop_buf.clear();
                         i += 1;
                         continue;
-                    }
+                    },
                     _ if !self.in_value => {
                         let ch = src[i..].chars().next().unwrap();
                         if !(self.prop_buf.is_empty() && ch.is_ascii_whitespace())
@@ -372,17 +371,15 @@ impl CssColorScanState {
                         }
                         i += ch.len_utf8();
                         continue;
-                    }
-                    _ => {}
+                    },
+                    _ => {},
                 },
-                CssColorScanMode::AttrValue => {}
+                CssColorScanMode::AttrValue => {},
             }
             let allow_match = match self.mode {
                 CssColorScanMode::AttrValue => true,
                 CssColorScanMode::InlineStyle => self.in_value && self.prop_is_color,
-                CssColorScanMode::Stylesheet => {
-                    self.brace_depth > 0 && self.in_value && self.prop_is_color
-                }
+                CssColorScanMode::Stylesheet => self.brace_depth > 0 && self.in_value && self.prop_is_color,
             };
             if allow_match
                 && i + CURRENT_COLOR.len() <= bytes.len()
@@ -406,12 +403,7 @@ impl CssColorScanState {
     }
 }
 
-fn scan_css_current_color(
-    src: &str,
-    base: usize,
-    mode: CssColorScanMode,
-    cb: &mut impl FnMut(usize, usize),
-) {
+fn scan_css_current_color(src: &str, base: usize, mode: CssColorScanMode, cb: &mut impl FnMut(usize, usize)) {
     CssColorScanState::new(mode).scan_chunk(src, base, cb);
 }
 
@@ -422,12 +414,11 @@ fn decode_xml_char_ref_at(raw: &str, amp_idx: usize) -> Option<(char, usize)> {
     }
     let rest = &raw[amp_idx + 1..];
     if let Some(num_rest) = rest.strip_prefix('#') {
-        let (is_hex, digits_start_rel) =
-            if num_rest.starts_with('x') || num_rest.starts_with('X') {
-                (true, 1usize)
-            } else {
-                (false, 0usize)
-            };
+        let (is_hex, digits_start_rel) = if num_rest.starts_with('x') || num_rest.starts_with('X') {
+            (true, 1usize)
+        } else {
+            (false, 0usize)
+        };
         let digits_slice = &num_rest[digits_start_rel..];
         let dbytes = digits_slice.as_bytes();
         let mut len = 0usize;
@@ -473,12 +464,7 @@ fn decode_xml_char_ref_at(raw: &str, amp_idx: usize) -> Option<(char, usize)> {
     None
 }
 
-fn push_raw_with_map(
-    raw: &str,
-    base: usize,
-    logical: &mut String,
-    src_ranges: &mut Vec<(usize, usize)>,
-) {
+fn push_raw_with_map(raw: &str, base: usize, logical: &mut String, src_ranges: &mut Vec<(usize, usize)>) {
     logical.push_str(raw);
     for k in 0..raw.len() {
         src_ranges.push((base + k, base + k + 1));
@@ -623,10 +609,10 @@ impl SvgNsStack {
                     match old_uri {
                         Some(u) => {
                             self.prefixes.insert(prefix, u);
-                        }
+                        },
                         None => {
                             self.prefixes.remove(&prefix);
-                        }
+                        },
                     }
                 }
             }
@@ -637,10 +623,7 @@ impl SvgNsStack {
         if let Some((prefix, local)) = tag_name.split_once(':') {
             (self.prefixes.get(prefix).map(String::as_str) == Some(SVG_XMLNS_URI)).then_some(local)
         } else {
-            let in_svg = self
-                .default_ns
-                .as_deref()
-                .is_none_or(|uri| uri == SVG_XMLNS_URI);
+            let in_svg = self.default_ns.as_deref().is_none_or(|uri| uri == SVG_XMLNS_URI);
             in_svg.then_some(tag_name)
         }
     }
@@ -668,9 +651,7 @@ impl SvgNsStack {
                     return u.is_empty() || u == SVG_XMLNS_URI;
                 }
             }
-            self.default_ns
-                .as_deref()
-                .is_none_or(|uri| uri == SVG_XMLNS_URI)
+            self.default_ns.as_deref().is_none_or(|uri| uri == SVG_XMLNS_URI)
         }
     }
 }
@@ -776,9 +757,7 @@ fn scan_current_color_ranges(src: &str, mut cb: impl FnMut(usize, usize, bool)) 
             continue;
         }
         if src[pos..].starts_with("<?") {
-            let end = src[pos + 2..]
-                .find("?>")
-                .map_or(bytes.len(), |p| pos + 2 + p + 2);
+            let end = src[pos + 2..].find("?>").map_or(bytes.len(), |p| pos + 2 + p + 2);
             i = end;
             continue;
         }
@@ -794,13 +773,13 @@ fn scan_current_color_ranges(src: &str, mut cb: impl FnMut(usize, usize, bool)) 
             let b = bytes[cur];
             match quote {
                 Some(q) if b == q => quote = None,
-                Some(_) => {}
+                Some(_) => {},
                 None if b == b'"' || b == b'\'' => quote = Some(b),
                 None if b == b'>' => {
                     cur += 1;
                     break;
-                }
-                None => {}
+                },
+                None => {},
             }
             cur += 1;
         }
@@ -821,12 +800,7 @@ fn scan_current_color_ranges(src: &str, mut cb: impl FnMut(usize, usize, bool)) 
                 .is_some_and(|(open_name, _, _)| open_name == name)
                 && let Some((_, logical, src_ranges)) = style_logical.take()
             {
-                flush_logical_current_color(
-                    &logical,
-                    &src_ranges,
-                    CssColorScanMode::Stylesheet,
-                    &mut cb,
-                );
+                flush_logical_current_color(&logical, &src_ranges, CssColorScanMode::Stylesheet, &mut cb);
             }
             ns_stack.pop(name);
             i = cur;
@@ -933,12 +907,7 @@ fn scan_current_color_ranges(src: &str, mut cb: impl FnMut(usize, usize, bool)) 
         i = cur;
     }
     if let Some((_, logical, src_ranges)) = style_logical.take() {
-        flush_logical_current_color(
-            &logical,
-            &src_ranges,
-            CssColorScanMode::Stylesheet,
-            &mut cb,
-        );
+        flush_logical_current_color(&logical, &src_ranges, CssColorScanMode::Stylesheet, &mut cb);
     }
 }
 
@@ -963,11 +932,7 @@ enum CustomPropOp {
 }
 
 type ElemRuleVarOps = (Vec<(String, CustomPropOp)>, Vec<(String, CustomPropOp)>);
-type CssRuleCustomPropEntry = (
-    Vec<String>,
-    Option<CssNamespaces>,
-    Vec<(String, CustomPropOp, bool)>,
-);
+type CssRuleCustomPropEntry = (Vec<String>, Option<CssNamespaces>, Vec<(String, CustomPropOp, bool)>);
 
 #[derive(Clone, PartialEq, Eq)]
 enum PropValidity {
@@ -1087,21 +1052,21 @@ fn custom_prop_value_valid(
                                     return PropValidity::Cycle(root);
                                 }
                             }
-                        }
+                        },
                         PropValidity::Cycle(root) if visiting.contains(&root) => {
                             return PropValidity::Cycle(root);
-                        }
+                        },
                         PropValidity::Missing | PropValidity::Cycle(_) => {
                             if let Some(cp) = comma_pos {
                                 let fb = &val[cp + 1..cur];
                                 match custom_prop_value_valid(fb, env, visiting, depth + 1) {
-                                    PropValidity::Valid => {}
+                                    PropValidity::Valid => {},
                                     other => return other,
                                 }
                             } else {
                                 return PropValidity::Missing;
                             }
-                        }
+                        },
                     }
                 }
                 i = cur + 1;
@@ -1235,30 +1200,19 @@ fn custom_prop_value_uses_current_color(
                 };
                 if dep_name.starts_with("--") {
                     let mut v_check = visiting.clone();
-                    if is_custom_prop_valid(dep_name, env, &mut v_check, depth + 1)
-                        == PropValidity::Valid
-                    {
+                    if is_custom_prop_valid(dep_name, env, &mut v_check, depth + 1) == PropValidity::Valid {
                         if let Some(Some(dep_raw)) = env.get(dep_name)
                             && visiting.insert(dep_name.to_owned())
                         {
-                            let used = custom_prop_value_uses_current_color(
-                                dep_raw,
-                                env,
-                                visiting,
-                                depth + 1,
-                            );
+                            let used =
+                                custom_prop_value_uses_current_color(dep_raw, env, visiting, depth + 1);
                             visiting.remove(dep_name);
                             if used {
                                 return true;
                             }
                         }
                     } else if let Some(cp) = comma_pos
-                        && custom_prop_value_uses_current_color(
-                            &val[cp + 1..cur],
-                            env,
-                            visiting,
-                            depth + 1,
-                        )
+                        && custom_prop_value_uses_current_color(&val[cp + 1..cur], env, visiting, depth + 1)
                     {
                         return true;
                     }
@@ -1375,14 +1329,11 @@ fn collect_defined_custom_props(markup: &str) -> CollectedCustomProps {
     }
     if !rule_custom_props.is_empty() {
         for node in doc.descendants().filter(|n| n.is_element()) {
-            let mut matched: Vec<((u16, u16, u16), usize, &[(String, CustomPropOp, bool)])> =
-                Vec::new();
+            let mut matched: Vec<((u16, u16, u16), usize, &[(String, CustomPropOp, bool)])> = Vec::new();
             for (rule_idx, (sels, ns, vars)) in rule_custom_props.iter().enumerate() {
                 if let Some(best_spec) = sels
                     .iter()
-                    .filter_map(|sel| {
-                        crate::css::selector_specificity_if_matches_ns(sel, node, ns.as_ref())
-                    })
+                    .filter_map(|sel| crate::css::selector_specificity_if_matches_ns(sel, node, ns.as_ref()))
                     .max()
                 {
                     matched.push((best_spec, rule_idx, vars.as_slice()));
@@ -1446,9 +1397,7 @@ fn collect_custom_props_in_css_depth(
                 for decl in parse_css_decls(body) {
                     if decl.name.starts_with("--") {
                         let vt = decl.value.trim();
-                        let op = if vt.eq_ignore_ascii_case("unset")
-                            || vt.eq_ignore_ascii_case("inherit")
-                        {
+                        let op = if vt.eq_ignore_ascii_case("unset") || vt.eq_ignore_ascii_case("inherit") {
                             CustomPropOp::Inherit
                         } else if vt.eq_ignore_ascii_case("initial") {
                             CustomPropOp::Initial
@@ -1472,7 +1421,7 @@ fn collect_custom_props_in_css_depth(
                     let ns_snap = (!namespaces.is_empty()).then(|| namespaces.clone());
                     rules_out.push((sels, ns_snap, vars));
                 }
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 prelude,
@@ -1483,20 +1432,18 @@ fn collect_custom_props_in_css_depth(
                         match prefix {
                             Some(p) => {
                                 namespaces.prefixes.insert(p, uri);
-                            }
+                            },
                             None => {
                                 namespaces.default_ns = Some(uri);
-                            }
+                            },
                         }
                         continue;
                     }
-                    if !name.eq_ignore_ascii_case("charset")
-                        && !name.eq_ignore_ascii_case("import")
-                    {
+                    if !name.eq_ignore_ascii_case("charset") && !name.eq_ignore_ascii_case("import") {
                         seen_non_ns = true;
                     }
                 }
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 prelude,
@@ -1504,10 +1451,9 @@ fn collect_custom_props_in_css_depth(
             } => {
                 seen_non_ns = true;
                 if name.eq_ignore_ascii_case("property") {
-                    let has_initial = parse_css_decls(inner).into_iter().any(|d| {
-                        d.name.eq_ignore_ascii_case("initial-value")
-                            && !d.value.trim().is_empty()
-                    });
+                    let has_initial = parse_css_decls(inner)
+                        .into_iter()
+                        .any(|d| d.name.eq_ignore_ascii_case("initial-value") && !d.value.trim().is_empty());
                     if has_initial {
                         let prop_clean = strip_css_comments_preserve_quotes(prelude);
                         let prop_trimmed = prop_clean.trim();
@@ -1581,7 +1527,7 @@ fn collect_custom_props_in_css_depth(
                         depth + 1,
                     );
                 }
-            }
+            },
         }
     }
 }
@@ -1713,8 +1659,7 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
             match mode {
                 VarScanMode::InlineStyle => {
                     if bytes[index] == b':' && !state.in_value {
-                        state.in_custom_prop =
-                            state.prop_prefix_len == 2 && state.prop_prefix == *b"--";
+                        state.in_custom_prop = state.prop_prefix_len == 2 && state.prop_prefix == *b"--";
                         state.in_value = true;
                         index += 1;
                         continue;
@@ -1727,7 +1672,7 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                     if !state.in_value {
                         state.push_prop_byte(bytes[index]);
                     }
-                }
+                },
                 VarScanMode::Stylesheet => {
                     if bytes[index] == b'{' {
                         state.brace_depth += 1;
@@ -1743,8 +1688,7 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                     }
                     if state.brace_depth > 0 {
                         if bytes[index] == b':' && !state.in_value {
-                            state.in_custom_prop =
-                                state.prop_prefix_len == 2 && state.prop_prefix == *b"--";
+                            state.in_custom_prop = state.prop_prefix_len == 2 && state.prop_prefix == *b"--";
                             state.in_value = true;
                             index += 1;
                             continue;
@@ -1758,16 +1702,14 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                             state.push_prop_byte(bytes[index]);
                         }
                     }
-                }
-                VarScanMode::AttrValue => {}
+                },
+                VarScanMode::AttrValue => {},
             }
         }
         let allow_expand = match mode {
             VarScanMode::AttrValue => true,
             VarScanMode::InlineStyle => state.in_value && !state.in_custom_prop,
-            VarScanMode::Stylesheet => {
-                state.brace_depth > 0 && state.in_value && !state.in_custom_prop
-            }
+            VarScanMode::Stylesheet => state.brace_depth > 0 && state.in_value && !state.in_custom_prop,
         };
         if allow_expand
             && index + VAR_OPEN.len() <= bytes.len()
@@ -1780,9 +1722,7 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
             while cursor < bytes.len() && depth > 0 {
                 if cursor + 1 < bytes.len() && bytes[cursor] == b'/' && bytes[cursor + 1] == b'*' {
                     cursor += 2;
-                    while cursor + 1 < bytes.len()
-                        && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/')
-                    {
+                    while cursor + 1 < bytes.len() && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/') {
                         cursor += 1;
                     }
                     cursor = (cursor + 2).min(bytes.len());
@@ -1818,11 +1758,11 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                         if depth == 0 {
                             break;
                         }
-                    }
+                    },
                     b',' if depth == 1 && comma_pos.is_none() => {
                         comma_pos = Some(cursor);
-                    }
-                    _ => {}
+                    },
+                    _ => {},
                 }
                 cursor += 1;
             }
@@ -1845,9 +1785,7 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                     let mut fallback_raw = src[comma + 1..cursor].trim();
                     loop {
                         let fb = fallback_raw.as_bytes();
-                        if fb.len() >= 6
-                            && fb[..4].eq_ignore_ascii_case(b"var(")
-                            && fb[fb.len() - 1] == b')'
+                        if fb.len() >= 6 && fb[..4].eq_ignore_ascii_case(b"var(") && fb[fb.len() - 1] == b')'
                         {
                             let mut d = 1usize;
                             let mut cpos = None;
@@ -1871,9 +1809,7 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                                 }
                                 if k + 1 < fb.len() && fb[k] == b'/' && fb[k + 1] == b'*' {
                                     k += 2;
-                                    while k + 1 < fb.len()
-                                        && !(fb[k] == b'*' && fb[k + 1] == b'/')
-                                    {
+                                    while k + 1 < fb.len() && !(fb[k] == b'*' && fb[k + 1] == b'/') {
                                         k += 1;
                                     }
                                     k = (k + 2).min(fb.len());
@@ -1887,9 +1823,9 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                                         if d == 0 {
                                             break;
                                         }
-                                    }
+                                    },
                                     b',' if d == 1 && cpos.is_none() => cpos = Some(k),
-                                    _ => {}
+                                    _ => {},
                                 }
                                 k += 1;
                             }
@@ -1897,9 +1833,7 @@ fn resolve_css_vars_in_slice_with_state_depth<'a>(
                                 && k == fb.len() - 1
                                 && let Some(cp) = cpos
                             {
-                                let vn_clean = strip_css_comments_preserve_quotes(
-                                    &fallback_raw[4..cp],
-                                );
+                                let vn_clean = strip_css_comments_preserve_quotes(&fallback_raw[4..cp]);
                                 let vn_dec = decode_xml_attr_cow(vn_clean.trim());
                                 let vn_trim = vn_dec.trim();
                                 let vn_css;
@@ -2078,13 +2012,13 @@ fn resolve_css_var_fallbacks_with_status(markup: &str) -> (std::borrow::Cow<'_, 
             let b = bytes[cur];
             match quote {
                 Some(q) if b == q => quote = None,
-                Some(_) => {}
+                Some(_) => {},
                 None if b == b'"' || b == b'\'' => quote = Some(b),
                 None if b == b'>' => {
                     cur += 1;
                     break;
-                }
-                None => {}
+                },
+                None => {},
             }
             cur += 1;
         }
@@ -2180,9 +2114,7 @@ fn resolve_css_var_fallbacks_with_status(markup: &str) -> (std::borrow::Cow<'_, 
                 for decl in parse_css_decls(decoded_st.as_ref()) {
                     if decl.name.starts_with("--") {
                         let vt = decl.value.trim();
-                        let op = if vt.eq_ignore_ascii_case("unset")
-                            || vt.eq_ignore_ascii_case("inherit")
-                        {
+                        let op = if vt.eq_ignore_ascii_case("unset") || vt.eq_ignore_ascii_case("inherit") {
                             CustomPropOp::Inherit
                         } else if vt.eq_ignore_ascii_case("initial") {
                             CustomPropOp::Initial
@@ -2216,9 +2148,7 @@ fn resolve_css_var_fallbacks_with_status(markup: &str) -> (std::borrow::Cow<'_, 
         let is_svg_elem = ns_stack.is_svg_elem_with_attrs(name, &xmlns_attrs);
         let local_tag_name = name.rsplit_once(':').map_or(name, |(_, l)| l);
         let is_inert_tag = is_inert_container_tag(local_tag_name)
-            || elem_id
-                .as_deref()
-                .is_some_and(|id| use_target_ids.contains(id));
+            || elem_id.as_deref().is_some_and(|id| use_target_ids.contains(id));
         let is_smil_elem = matches!(
             local_tag_name,
             "animate" | "set" | "animateColor" | "animateTransform" | "animateMotion"
@@ -2244,25 +2174,23 @@ fn resolve_css_var_fallbacks_with_status(markup: &str) -> (std::borrow::Cow<'_, 
                     if let Some(raw_v) = v {
                         visiting.clear();
                         visiting.insert(k.clone());
-                        if custom_prop_value_uses_current_color(raw_v, &inert_env, &mut visiting, 0)
-                        {
+                        if custom_prop_value_uses_current_color(raw_v, &inert_env, &mut visiting, 0) {
                             skipped_cc_var = true;
                             break;
                         }
                     }
                 }
             }
-            let scoped_vars_owned: Option<HashSet<String>> =
-                if in_inert_scope || resolved_elem_vars.is_empty() {
-                    None
-                } else {
+            let scoped_vars_owned: Option<HashSet<String>> = if in_inert_scope
+                || resolved_elem_vars.is_empty()
+            {
+                None
+            } else {
                 // Inherit the parent element's already-computed valid custom properties as opaque
                 // valid values so child overrides (e.g. `--base: initial`) never retroactively
                 // invalidate an already-computed inherited custom property (`--ink: var(--base)`).
                 let mut env: std::collections::HashMap<String, Option<String>> =
-                    std::collections::HashMap::with_capacity(
-                        parent_valid.len() + resolved_elem_vars.len(),
-                    );
+                    std::collections::HashMap::with_capacity(parent_valid.len() + resolved_elem_vars.len());
                 for name in parent_valid {
                     env.insert(name.clone(), None);
                 }
@@ -2270,13 +2198,13 @@ fn resolve_css_var_fallbacks_with_status(markup: &str) -> (std::borrow::Cow<'_, 
                     match op {
                         CustomPropOp::Set(raw) => {
                             env.insert(v.clone(), Some(raw.clone()));
-                        }
+                        },
                         CustomPropOp::Initial => {
                             if !property_defined.contains(v) {
                                 env.remove(v);
                             }
-                        }
-                        CustomPropOp::Inherit => {}
+                        },
+                        CustomPropOp::Inherit => {},
                     }
                 }
                 let mut set = HashSet::new();
@@ -2405,14 +2333,9 @@ fn resolve_css_var_fallbacks_with_status(markup: &str) -> (std::borrow::Cow<'_, 
                             effective_attr = rep;
                         }
                     }
-                    if (in_inert_scope
-                        || !keyframe_defined.is_empty()
-                        || !conditional_defined.is_empty())
-                        && let std::borrow::Cow::Owned(fallback_rep) = resolve_css_vars_in_slice(
-                            &effective_attr,
-                            mode,
-                            &property_defined,
-                        )
+                    if (in_inert_scope || !keyframe_defined.is_empty() || !conditional_defined.is_empty())
+                        && let std::borrow::Cow::Owned(fallback_rep) =
+                            resolve_css_vars_in_slice(&effective_attr, mode, &property_defined)
                     {
                         let cc_mode = if attr_name.eq_ignore_ascii_case("style") {
                             CssColorScanMode::InlineStyle
@@ -2441,11 +2364,9 @@ fn resolve_css_var_fallbacks_with_status(markup: &str) -> (std::borrow::Cow<'_, 
 
     if !conditional_defined.is_empty() || !keyframe_defined.is_empty() {
         for css in &style_texts {
-            if let std::borrow::Cow::Owned(fallback_rep) = resolve_css_vars_in_slice(
-                css.as_ref(),
-                VarScanMode::Stylesheet,
-                &property_defined,
-            ) {
+            if let std::borrow::Cow::Owned(fallback_rep) =
+                resolve_css_vars_in_slice(css.as_ref(), VarScanMode::Stylesheet, &property_defined)
+            {
                 scan_css_current_color(&fallback_rep, 0, CssColorScanMode::Stylesheet, &mut |_, _| {
                     skipped_cc_var = true;
                 });
@@ -2475,7 +2396,7 @@ fn find_root_open_tag_insert_pos(src: &str, doc: &roxmltree::Document<'_>) -> Op
         let b = bytes[i];
         match quote {
             Some(q) if b == q => quote = None,
-            Some(_) => {}
+            Some(_) => {},
             None if b == b'"' || b == b'\'' => quote = Some(b),
             None if b == b'>' => {
                 return Some(if i > start && bytes[i - 1] == b'/' {
@@ -2483,8 +2404,8 @@ fn find_root_open_tag_insert_pos(src: &str, doc: &roxmltree::Document<'_>) -> Op
                 } else {
                     i
                 });
-            }
-            None => {}
+            },
+            None => {},
         }
         i += 1;
     }
@@ -2579,9 +2500,7 @@ fn choose_current_color_strategy(src: &str, force_attr_conflict: bool) -> Curren
             v.as_bytes()
                 .windows(12)
                 .any(|w| w.eq_ignore_ascii_case(b"currentcolor"))
-                || v.as_bytes()
-                    .windows(4)
-                    .any(|w| w.eq_ignore_ascii_case(b"var("))
+                || v.as_bytes().windows(4).any(|w| w.eq_ignore_ascii_case(b"var("))
         })
     };
     let any_smil_href_color = doc.descendants().filter(|n| n.is_element()).any(|n| {
@@ -2589,8 +2508,7 @@ fn choose_current_color_strategy(src: &str, force_attr_conflict: bool) -> Curren
             && n.attribute("attributeName")
                 .is_some_and(|a| a.trim().eq_ignore_ascii_case("color"))
             && (n.attribute("href").is_some()
-                || n.attribute(("http://www.w3.org/1999/xlink", "href"))
-                    .is_some())
+                || n.attribute(("http://www.w3.org/1999/xlink", "href")).is_some())
     });
     let any_color_declared = style_texts.iter().any(|css| {
         style_text_declares_any_prop(css, &|p| {
@@ -2599,10 +2517,7 @@ fn choose_current_color_strategy(src: &str, force_attr_conflict: bool) -> Curren
     }) || any_smil_href_color
         || node_declares_color(doc.root_element())
         || doc.descendants().filter(|n| n.is_element()).any(|n| {
-            node_uses_cc_or_var(n)
-                && n.ancestors()
-                    .filter(|a| a.is_element())
-                    .any(node_declares_color)
+            node_uses_cc_or_var(n) && n.ancestors().filter(|a| a.is_element()).any(node_declares_color)
         });
     if any_color_declared {
         return CurrentColorStrategy::Blocked;
@@ -2655,7 +2570,7 @@ fn recolor_with_token(markup: &str, token: &str) -> String {
             out.push('"');
             out.push_str(&src[insert_pos..]);
             return out;
-        }
+        },
         CurrentColorStrategy::InjectRootStyleColor(insert_pos) => {
             let mut out = String::with_capacity(src.len() + 24);
             out.push_str(&src[..insert_pos]);
@@ -2664,9 +2579,9 @@ fn recolor_with_token(markup: &str, token: &str) -> String {
             out.push('"');
             out.push_str(&src[insert_pos..]);
             return out;
-        }
+        },
         CurrentColorStrategy::Blocked => return resolved.into_owned(),
-        CurrentColorStrategy::DirectReplace => {}
+        CurrentColorStrategy::DirectReplace => {},
     }
 
     let mut out = String::with_capacity(src.len());
@@ -2744,7 +2659,7 @@ pub fn recolor_data_uri(uri: &str, color: Rgb) -> String {
                     out.push('%');
                     out.push(HEX[(b >> 4) as usize] as char);
                     out.push(HEX[(b & 0x0F) as usize] as char);
-                }
+                },
                 _ => out.push(b as char),
             }
         }
@@ -2767,7 +2682,7 @@ pub fn recolor_data_uri(uri: &str, color: Rgb) -> String {
             out.push_str(&payload[src_pos..]);
             out.push_str(frag);
             return out;
-        }
+        },
         CurrentColorStrategy::InjectRootStyleColor(insert_pos) => {
             let src_pos = src_offsets[insert_pos];
             let mut out = String::with_capacity(uri.len() + 32);
@@ -2779,9 +2694,9 @@ pub fn recolor_data_uri(uri: &str, color: Rgb) -> String {
             out.push_str(&payload[src_pos..]);
             out.push_str(frag);
             return out;
-        }
+        },
         CurrentColorStrategy::Blocked => return uri.to_owned(),
-        CurrentColorStrategy::DirectReplace => {}
+        CurrentColorStrategy::DirectReplace => {},
     }
 
     let mut out = String::with_capacity(uri.len() + 8);
@@ -2915,32 +2830,25 @@ pub fn ensure_view_box(markup: &str) -> String {
                     match item {
                         CssSheetItem::QualifiedRule { prelude, body } => {
                             let sets_dim = parse_css_decls(body).into_iter().any(|d| {
-                                d.name.eq_ignore_ascii_case("width")
-                                    || d.name.eq_ignore_ascii_case("height")
+                                d.name.eq_ignore_ascii_case("width") || d.name.eq_ignore_ascii_case("height")
                             });
                             if sets_dim
-                                && crate::css::split_css_selector_list(prelude).into_iter().any(
-                                    |sel| {
+                                && crate::css::split_css_selector_list(prelude)
+                                    .into_iter()
+                                    .any(|sel| {
                                         crate::css::selector_specificity_if_matches_ns(
                                             sel,
                                             root,
                                             Some(&ns_map),
                                         )
                                         .is_some()
-                                    },
-                                )
+                                    })
                             {
                                 return true;
                             }
-                        }
-                        CssSheetItem::AtRule {
-                            name,
-                            prelude,
-                            block,
-                        } => {
-                            if let Some((prefix, uri)) =
-                                crate::css::parse_namespace_rule(&name, prelude)
-                            {
+                        },
+                        CssSheetItem::AtRule { name, prelude, block } => {
+                            if let Some((prefix, uri)) = crate::css::parse_namespace_rule(&name, prelude) {
                                 if let Some(p) = prefix {
                                     ns_map.prefixes.insert(p, uri);
                                 } else {
@@ -2952,7 +2860,7 @@ pub fn ensure_view_box(markup: &str) -> String {
                             {
                                 return true;
                             }
-                        }
+                        },
                     }
                 }
                 false
@@ -2999,11 +2907,7 @@ impl SvgCapabilities {
     /// Returns `true` when any feature requires `resvg`-backed `image(...)` rendering
     /// on native NSH targets instead of inline Canvas vector drawing.
     pub const fn needs_raster_backend(self) -> bool {
-        self.has_mask
-            || self.has_filter
-            || self.has_pattern
-            || self.has_embedded_image
-            || self.has_text
+        self.has_mask || self.has_filter || self.has_pattern || self.has_embedded_image || self.has_text
     }
 }
 
@@ -3105,10 +3009,7 @@ fn starts_with_svg_tag(rest: &[u8], tag: &[u8]) -> bool {
     let local = strip_optional_xml_prefix(rest);
     local.len() > tag.len()
         && local[..tag.len()].eq_ignore_ascii_case(tag)
-        && matches!(
-            local[tag.len()],
-            b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/'
-        )
+        && matches!(local[tag.len()], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/')
 }
 
 fn find_svg_open_tag(markup: &str) -> Option<(usize, usize)> {
@@ -3143,10 +3044,7 @@ fn find_svg_open_tag(markup: &str) -> Option<(usize, usize)> {
             let mut quote: Option<u8> = None;
             let mut found_end = None;
             while cursor < bytes.len() {
-                if quote.is_none()
-                    && in_subset
-                    && bytes[cursor..].starts_with(b"<!--")
-                {
+                if quote.is_none() && in_subset && bytes[cursor..].starts_with(b"<!--") {
                     let end = markup[cursor + 4..].find("-->")?;
                     cursor = cursor + 4 + end + 3;
                     continue;
@@ -3154,15 +3052,15 @@ fn find_svg_open_tag(markup: &str) -> Option<(usize, usize)> {
                 let b = bytes[cursor];
                 match quote {
                     Some(q) if b == q => quote = None,
-                    Some(_) => {}
+                    Some(_) => {},
                     None if b == b'"' || b == b'\'' => quote = Some(b),
                     None if !in_subset && b == b'[' => in_subset = true,
                     None if in_subset && b == b']' => in_subset = false,
                     None if !in_subset && b == b'>' => {
                         found_end = Some(cursor + 1);
                         break;
-                    }
-                    None => {}
+                    },
+                    None => {},
                 }
                 cursor += 1;
             }
@@ -3176,10 +3074,10 @@ fn find_svg_open_tag(markup: &str) -> Option<(usize, usize)> {
                 let b = bytes[cursor];
                 match quote {
                     Some(q) if b == q => quote = None,
-                    Some(_) => {}
+                    Some(_) => {},
                     None if b == b'"' || b == b'\'' => quote = Some(b),
                     None if b == b'>' => return Some((pos, cursor + 1)),
-                    None => {}
+                    None => {},
                 }
                 cursor += 1;
             }
@@ -3193,11 +3091,7 @@ fn find_svg_open_tag(markup: &str) -> Option<(usize, usize)> {
 fn find_attr_value<'a>(tag: &'a str, target: &str) -> Option<&'a str> {
     let bytes = tag.as_bytes();
     let mut i = 1; // skip '<' and full tag name (e.g. "svg" or "s:svg")
-    while i < bytes.len()
-        && !bytes[i].is_ascii_whitespace()
-        && bytes[i] != b'>'
-        && bytes[i] != b'/'
-    {
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
         i += 1;
     }
     while i < bytes.len() {
@@ -3259,8 +3153,7 @@ fn find_attr_value<'a>(tag: &'a str, target: &str) -> Option<&'a str> {
 fn find_attr_value_exact<'a>(tag: &'a str, target: &str) -> Option<&'a str> {
     let bytes = tag.as_bytes();
     let mut i = 1;
-    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/'
-    {
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
         i += 1;
     }
     while i < bytes.len() {
@@ -3271,11 +3164,7 @@ fn find_attr_value_exact<'a>(tag: &'a str, target: &str) -> Option<&'a str> {
             break;
         }
         let name_start = i;
-        while i < bytes.len()
-            && !bytes[i].is_ascii_whitespace()
-            && bytes[i] != b'='
-            && bytes[i] != b'>'
-        {
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' && bytes[i] != b'>' {
             i += 1;
         }
         let name = &tag[name_start..i];
@@ -3414,7 +3303,8 @@ fn inspect_pure_current_color(resolved: &str) -> Option<bool> {
             allow_dtd: true,
             ..Default::default()
         },
-    ).ok()?;
+    )
+    .ok()?;
     let style_texts = collect_style_texts(&doc);
     let css_rules = parse_paint_css(&style_texts);
     let mut by_id: std::collections::HashMap<&str, roxmltree::Node<'_, '_>> =
@@ -3425,9 +3315,7 @@ fn inspect_pure_current_color(resolved: &str) -> Option<bool> {
         }
     }
     let state = PaintInherit::root_default();
-    let mut check = PaintCheck::PureCurrentColor {
-        found_current: false,
-    };
+    let mut check = PaintCheck::PureCurrentColor { found_current: false };
     let ok = inspect_paint_node(
         doc.root_element(),
         state,
@@ -3553,12 +3441,12 @@ fn parse_paint_rgba(raw: &str) -> Option<(u8, u8, u8, u8)> {
                 let d = |c: u8| -> Option<u8> { Some((c as char).to_digit(16)? as u8 * 17) };
                 let a = if hex.len() == 4 { d(b[3])? } else { 255 };
                 Some((d(b[0])?, d(b[1])?, d(b[2])?, a))
-            }
+            },
             6 | 8 => {
                 let p = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
                 let a = if hex.len() == 8 { p(6)? } else { 255 };
                 Some((p(0)?, p(2)?, p(4)?, a))
-            }
+            },
             _ => None,
         };
     }
@@ -3581,18 +3469,10 @@ fn parse_paint_rgba(raw: &str) -> Option<(u8, u8, u8, u8)> {
     if let Some(inner) = compact.strip_prefix("rgb(").and_then(|r| r.strip_suffix(')')) {
         let parts: Vec<&str> = inner.split(',').collect();
         if parts.len() == 3 {
-            return Some((
-                parse_chan(parts[0])?,
-                parse_chan(parts[1])?,
-                parse_chan(parts[2])?,
-                255,
-            ));
+            return Some((parse_chan(parts[0])?, parse_chan(parts[1])?, parse_chan(parts[2])?, 255));
         }
     }
-    if let Some(inner) = compact
-        .strip_prefix("rgba(")
-        .and_then(|r| r.strip_suffix(')'))
-    {
+    if let Some(inner) = compact.strip_prefix("rgba(").and_then(|r| r.strip_suffix(')')) {
         let parts: Vec<&str> = inner.split(',').collect();
         if parts.len() == 4 {
             let alpha = if let Some(pct) = parts[3].strip_suffix('%') {
@@ -3608,12 +3488,7 @@ fn parse_paint_rgba(raw: &str) -> Option<(u8, u8, u8, u8)> {
                 }
                 (v.clamp(0.0, 1.0) * 255.0).round() as u8
             };
-            return Some((
-                parse_chan(parts[0])?,
-                parse_chan(parts[1])?,
-                parse_chan(parts[2])?,
-                alpha,
-            ));
+            return Some((parse_chan(parts[0])?, parse_chan(parts[1])?, parse_chan(parts[2])?, alpha));
         }
     }
     None
@@ -3674,7 +3549,7 @@ fn inspect_gradient_monochrome<'a>(
         }
         match analysis.ink {
             None => analysis.ink = Some(rgb),
-            Some(prev) if rgb_close(prev, rgb) => {}
+            Some(prev) if rgb_close(prev, rgb) => {},
             Some(_) => return false,
         }
     }
@@ -3692,14 +3567,10 @@ fn inspect_gradient_monochrome<'a>(
 }
 
 fn paint_matches_monochrome_target(val: &str, target_rgb: (u8, u8, u8)) -> bool {
-    parse_paint_rgb(val)
-        .is_some_and(|rgb| is_monochrome_ink_rgb(rgb) && rgb_close(rgb, target_rgb))
+    parse_paint_rgb(val).is_some_and(|rgb| is_monochrome_ink_rgb(rgb) && rgb_close(rgb, target_rgb))
 }
 
-fn node_explicit_paints_match_target(
-    node: roxmltree::Node<'_, '_>,
-    target_rgb: (u8, u8, u8),
-) -> bool {
+fn node_explicit_paints_match_target(node: roxmltree::Node<'_, '_>, target_rgb: (u8, u8, u8)) -> bool {
     for attr in ["fill", "stroke", "stop-color"] {
         if let Some(v) = node.attribute(attr)
             && paint_matches_monochrome_target(v, target_rgb)
@@ -3732,8 +3603,12 @@ fn node_css_paints_match_target<'a>(
         if rule_best_specificity(rule, node).is_none() {
             continue;
         }
-        if rule.fill.is_some_and(|d| paint_matches_monochrome_target(d.val, target_rgb))
-            || rule.stroke.is_some_and(|d| paint_matches_monochrome_target(d.val, target_rgb))
+        if rule
+            .fill
+            .is_some_and(|d| paint_matches_monochrome_target(d.val, target_rgb))
+            || rule
+                .stroke
+                .is_some_and(|d| paint_matches_monochrome_target(d.val, target_rgb))
             || rule
                 .stop_color
                 .is_some_and(|d| paint_matches_monochrome_target(d.val, target_rgb))
@@ -3773,7 +3648,10 @@ fn paint_server_outside_mask_affected_by_rewrite<'a>(
     let outside_mask = !node_is_inside_mask(node);
     if matches!(tag, "linearGradient" | "radialGradient") {
         let mut saw_stop = false;
-        for child in node.children().filter(|c| c.is_element() && c.tag_name().name() == "stop") {
+        for child in node
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().name() == "stop")
+        {
             saw_stop = true;
             if node_css_paints_match_target(child, css_rules, target_rgb) {
                 return true;
@@ -3782,8 +3660,7 @@ fn paint_server_outside_mask_affected_by_rewrite<'a>(
                 if node_explicit_paints_match_target(child, target_rgb) {
                     return true;
                 }
-                if rgb_close((0, 0, 0), target_rgb) && resolve_stop_color(child, css_rules).is_none()
-                {
+                if rgb_close((0, 0, 0), target_rgb) && resolve_stop_color(child, css_rules).is_none() {
                     return true;
                 }
             }
@@ -3855,7 +3732,14 @@ fn mask_subtree_affected_by_monochrome_rewrite<'a>(
             paint_server_outside_mask_affected_by_rewrite(id, css_rules, by_id, target_rgb, depth)
         })
     };
-    for attr in ["fill", "stroke", "marker", "marker-start", "marker-mid", "marker-end"] {
+    for attr in [
+        "fill",
+        "stroke",
+        "marker",
+        "marker-start",
+        "marker-mid",
+        "marker-end",
+    ] {
         if let Some(v) = node.attribute(attr)
             && check_url(v)
         {
@@ -3903,18 +3787,12 @@ fn mask_subtree_affected_by_monochrome_rewrite<'a>(
             target_rgb,
             !node_is_inside_mask(target),
             depth + 1,
-        ) {
-            return true;
-        }
-    node.children().filter(|c| c.is_element()).any(|child| {
-        mask_subtree_affected_by_monochrome_rewrite(
-            child,
-            css_rules,
-            by_id,
-            target_rgb,
-            outside_mask,
-            depth,
         )
+    {
+        return true;
+    }
+    node.children().filter(|c| c.is_element()).any(|child| {
+        mask_subtree_affected_by_monochrome_rewrite(child, css_rules, by_id, target_rgb, outside_mask, depth)
     })
 }
 
@@ -3940,18 +3818,14 @@ fn monochrome_rewrite_affects_luminance_mask<'a>(
             }
             anc = el.parent_element();
         }
-        if mask_subtree_affected_by_monochrome_rewrite(mask, css_rules, by_id, target_rgb, false, 0)
-        {
+        if mask_subtree_affected_by_monochrome_rewrite(mask, css_rules, by_id, target_rgb, false, 0) {
             return true;
         }
     }
     false
 }
 
-fn style_texts_have_attr_selector(
-    style_texts: &[std::borrow::Cow<'_, str>],
-    attr_name: &str,
-) -> bool {
+fn style_texts_have_attr_selector(style_texts: &[std::borrow::Cow<'_, str>], attr_name: &str) -> bool {
     style_texts
         .iter()
         .any(|raw| stylesheet_mentions_attr(raw.as_ref(), attr_name))
@@ -3964,7 +3838,8 @@ fn analyze_monochrome_svg(markup: &str) -> Option<MonochromeAnalysis> {
             allow_dtd: true,
             ..Default::default()
         },
-    ).ok()?;
+    )
+    .ok()?;
     let style_texts = collect_style_texts(&doc);
     let css_rules = parse_paint_css(&style_texts);
     let mut by_id: std::collections::HashMap<&str, roxmltree::Node<'_, '_>> =
@@ -3992,8 +3867,7 @@ fn analyze_monochrome_svg(markup: &str) -> Option<MonochromeAnalysis> {
     match check {
         PaintCheck::Monochrome(mut analysis) => {
             let target_rgb = analysis.ink?;
-            if monochrome_rewrite_affects_luminance_mask(&doc, &css_rules.rules, &by_id, target_rgb)
-            {
+            if monochrome_rewrite_affects_luminance_mask(&doc, &css_rules.rules, &by_id, target_rgb) {
                 return None;
             }
             // Reject when a `<style>` element nested inside `<mask>`/`<clipPath>`/`<filter>`
@@ -4027,8 +3901,7 @@ fn analyze_monochrome_svg(markup: &str) -> Option<MonochromeAnalysis> {
                     .filter(|n| n.is_element() && n.tag_name().name() == "mask")
                 {
                     let nested_in_skip = n.ancestors().skip(1).any(|a| {
-                        a.is_element()
-                            && matches!(a.tag_name().name(), "mask" | "clipPath" | "filter")
+                        a.is_element() && matches!(a.tag_name().name(), "mask" | "clipPath" | "filter")
                     });
                     if nested_in_skip {
                         continue;
@@ -4051,17 +3924,15 @@ fn analyze_monochrome_svg(markup: &str) -> Option<MonochromeAnalysis> {
             if style_texts_have_attr_selector(&style_texts, "fill")
                 && (analysis.used_implicit_black
                     || doc.descendants().any(|n| {
-                        n.is_element()
-                            && n.attribute("fill").is_some_and(attr_paint_matches_target)
+                        n.is_element() && n.attribute("fill").is_some_and(attr_paint_matches_target)
                     }))
             {
                 return None;
             }
             if style_texts_have_attr_selector(&style_texts, "stroke")
-                && doc.descendants().any(|n| {
-                    n.is_element()
-                        && n.attribute("stroke").is_some_and(attr_paint_matches_target)
-                })
+                && doc
+                    .descendants()
+                    .any(|n| n.is_element() && n.attribute("stroke").is_some_and(attr_paint_matches_target))
             {
                 return None;
             }
@@ -4099,16 +3970,12 @@ fn analyze_monochrome_svg(markup: &str) -> Option<MonochromeAnalysis> {
                 return None;
             }
             Some(analysis)
-        }
+        },
         _ => None,
     }
 }
 
-fn rewrite_css_paint_block(
-    css: &str,
-    target_rgb: (u8, u8, u8),
-    is_stylesheet: bool,
-) -> String {
+fn rewrite_css_paint_block(css: &str, target_rgb: (u8, u8, u8), is_stylesheet: bool) -> String {
     let bytes = css.as_bytes();
     let mut out = String::with_capacity(css.len() + 16);
     let mut i = 0;
@@ -4162,10 +4029,7 @@ fn rewrite_css_paint_block(
             }
         }
         let at_boundary = i == 0
-            || matches!(
-                bytes[i - 1],
-                b'{' | b';' | b' ' | b'\t' | b'\n' | b'\r'
-            )
+            || matches!(bytes[i - 1], b'{' | b';' | b' ' | b'\t' | b'\n' | b'\r')
             || (i >= 2 && bytes[i - 2] == b'*' && bytes[i - 1] == b'/');
         if at_boundary {
             let rest = &css[i..];
@@ -4185,10 +4049,7 @@ fn rewrite_css_paint_block(
                     while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
                         cursor += 1;
                     }
-                    if cursor + 1 < bytes.len()
-                        && bytes[cursor] == b'/'
-                        && bytes[cursor + 1] == b'*'
-                    {
+                    if cursor + 1 < bytes.len() && bytes[cursor] == b'/' && bytes[cursor + 1] == b'*' {
                         cursor += 2;
                         while cursor + 1 < bytes.len()
                             && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/')
@@ -4207,10 +4068,7 @@ fn rewrite_css_paint_block(
                     }
                     let val_start = cursor;
                     while cursor < bytes.len() && bytes[cursor] != b';' && bytes[cursor] != b'}' {
-                        if cursor + 1 < bytes.len()
-                            && bytes[cursor] == b'/'
-                            && bytes[cursor + 1] == b'*'
-                        {
+                        if cursor + 1 < bytes.len() && bytes[cursor] == b'/' && bytes[cursor + 1] == b'*' {
                             cursor += 2;
                             while cursor + 1 < bytes.len()
                                 && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/')
@@ -4450,9 +4308,7 @@ fn rewrite_monochrome_to_current_color(markup: &str, analysis: &MonochromeAnalys
             continue;
         }
         if markup[pos..].starts_with("<?") || markup[pos..].starts_with("<!") {
-            let end = markup[pos..]
-                .find('>')
-                .map_or(bytes.len(), |p| pos + p + 1);
+            let end = markup[pos..].find('>').map_or(bytes.len(), |p| pos + p + 1);
             out.push_str(&markup[pos..end]);
             i = end;
             continue;
@@ -4465,13 +4321,13 @@ fn rewrite_monochrome_to_current_color(markup: &str, analysis: &MonochromeAnalys
             let b = bytes[cur];
             match quote {
                 Some(q) if b == q => quote = None,
-                Some(_) => {}
+                Some(_) => {},
                 None if b == b'"' || b == b'\'' => quote = Some(b),
                 None if b == b'>' => {
                     cur += 1;
                     break;
-                }
-                None => {}
+                },
+                None => {},
             }
             cur += 1;
         }
@@ -4578,8 +4434,7 @@ fn rewrite_monochrome_to_current_color(markup: &str, analysis: &MonochromeAnalys
             continue;
         }
 
-        let is_root_svg =
-            !root_svg_seen && svg_local.is_some_and(|local| local.eq_ignore_ascii_case("svg"));
+        let is_root_svg = !root_svg_seen && svg_local.is_some_and(|local| local.eq_ignore_ascii_case("svg"));
         if is_root_svg {
             root_svg_seen = true;
         }
@@ -4637,7 +4492,7 @@ pub fn recolor_adaptive(markup: &str, color: Rgb) -> String {
         Some(analysis) => {
             let normalized = rewrite_monochrome_to_current_color(&resolved, &analysis);
             recolor(&normalized, color)
-        }
+        },
         None => resolved.into_owned(),
     }
 }
@@ -4653,11 +4508,7 @@ struct PaintAnim {
 
 impl PaintAnim {
     fn any(self) -> bool {
-        self.opacity
-            || self.fill_opacity
-            || self.stroke_opacity
-            || self.stroke_width
-            || self.fixed_paint
+        self.opacity || self.fill_opacity || self.stroke_opacity || self.stroke_width || self.fixed_paint
     }
 
     fn merge(&mut self, other: Self) {
@@ -4789,12 +4640,11 @@ fn keyframes_body_paint_anim(body: &str) -> PaintAnim {
                     if is_fixed_paint_anim_token(val, false) {
                         out.fixed_paint = true;
                     }
-                }
-                "color"
-                    if is_fixed_paint_anim_token(val, true) => {
-                        out.fixed_paint = true;
-                    }
-                _ => {}
+                },
+                "color" if is_fixed_paint_anim_token(val, true) => {
+                    out.fixed_paint = true;
+                },
+                _ => {},
             });
         }
     }
@@ -4804,26 +4654,19 @@ fn keyframes_body_paint_anim(body: &str) -> PaintAnim {
 fn collect_animation_tokens(val: &str, out: &mut Vec<String>) {
     for tok in tokenize_css_shorthand(val) {
         match tok {
-            CssShorthandToken::Ident(s)
-                if !s.is_empty() && !s.eq_ignore_ascii_case("none") =>
-            {
+            CssShorthandToken::Ident(s) if !s.is_empty() && !s.eq_ignore_ascii_case("none") => {
                 out.push(s);
-            }
+            },
             CssShorthandToken::QuotedString(s) if !s.is_empty() => {
                 out.push(s);
-            }
-            _ => {}
+            },
+            _ => {},
         }
     }
 }
 
-pub(crate) fn element_text_content<'a>(
-    node: roxmltree::Node<'a, 'a>,
-) -> std::borrow::Cow<'a, str> {
-    let mut iter = node
-        .children()
-        .filter(|c| c.is_text())
-        .filter_map(|c| c.text());
+pub(crate) fn element_text_content<'a>(node: roxmltree::Node<'a, 'a>) -> std::borrow::Cow<'a, str> {
+    let mut iter = node.children().filter(|c| c.is_text()).filter_map(|c| c.text());
     let Some(first) = iter.next() else {
         return std::borrow::Cow::Borrowed("");
     };
@@ -4883,21 +4726,19 @@ fn parse_paint_css_items<'a>(
                         match prefix {
                             Some(p) => {
                                 namespaces.prefixes.insert(p, uri);
-                            }
+                            },
                             None => {
                                 namespaces.default_ns = Some(uri);
-                            }
+                            },
                         }
                         continue;
                     }
-                    if !name.eq_ignore_ascii_case("charset")
-                        && !name.eq_ignore_ascii_case("import")
-                    {
+                    if !name.eq_ignore_ascii_case("charset") && !name.eq_ignore_ascii_case("import") {
                         seen_non_ns = true;
                     }
                 }
                 continue;
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 prelude,
@@ -4909,9 +4750,7 @@ fn parse_paint_css_items<'a>(
                     if anim.any() {
                         paint_keyframes.entry(kf_name).or_default().merge(anim);
                     }
-                } else if name.eq_ignore_ascii_case("media")
-                    && is_unconditional_media_prelude(prelude)
-                {
+                } else if name.eq_ignore_ascii_case("media") && is_unconditional_media_prelude(prelude) {
                     parse_paint_css_items(
                         at_body,
                         false,
@@ -4925,11 +4764,11 @@ fn parse_paint_css_items<'a>(
                     );
                 }
                 continue;
-            }
+            },
             CssSheetItem::QualifiedRule { prelude, body } => {
                 seen_non_ns = true;
                 (prelude, body)
-            }
+            },
         };
         let ns_snapshot = (!namespaces.is_empty()).then(|| namespaces.clone());
         let selectors: Vec<&'a str> = split_css_selector_list(sel_raw);
@@ -4983,44 +4822,40 @@ fn parse_paint_css_items<'a>(
                     if is_valid_css_color_decl(val) {
                         set_rule_decl(&mut rule.flood_color, val, important);
                     }
-                }
+                },
                 "fill-opacity" => {
                     if let Some(d) = parse_opacity_inherit_or(val, true) {
                         set_rule_decl(&mut rule.fill_opacity, d, important);
                     }
-                }
+                },
                 "stroke-opacity" => {
                     if let Some(d) = parse_opacity_inherit_or(val, true) {
                         set_rule_decl(&mut rule.stroke_opacity, d, important);
                     }
-                }
+                },
                 "stroke-width" => {
                     if let Some(d) = parse_stroke_width_decl(val) {
                         set_rule_decl(&mut rule.stroke_width, d, important);
                     }
-                }
+                },
                 "opacity" => {
                     if let Some(d) = parse_opacity_inherit_or(val, false) {
                         set_rule_decl(&mut rule.opacity, d, important);
                     }
-                }
+                },
                 "display" => {
-                    set_rule_decl(
-                        &mut rule.display_none,
-                        val.eq_ignore_ascii_case("none"),
-                        important,
-                    );
-                }
+                    set_rule_decl(&mut rule.display_none, val.eq_ignore_ascii_case("none"), important);
+                },
                 "visibility" => {
                     if let Some(d) = parse_visibility_decl(val) {
                         set_rule_decl(&mut rule.visibility_hidden, d, important);
                     }
-                }
+                },
                 "paint-order" => {
                     if let Some(d) = parse_paint_order_decl(val) {
                         set_rule_decl(&mut rule.paint_order_stroke_first, d, important);
                     }
-                }
+                },
                 "mask" => set_rule_decl(&mut rule.mask, val, important),
                 "mask-type" => {
                     if val.eq_ignore_ascii_case("alpha") {
@@ -5028,21 +4863,21 @@ fn parse_paint_css_items<'a>(
                     } else if val.eq_ignore_ascii_case("luminance") {
                         set_rule_decl(&mut rule.mask_type_alpha, false, important);
                     }
-                }
+                },
                 "filter" => set_rule_decl(&mut rule.filter, val, important),
                 "clip-path" => set_rule_decl(&mut rule.clip_path, val, important),
                 "marker" => {
                     set_rule_decl(&mut rule.marker_start, val, important);
                     set_rule_decl(&mut rule.marker_mid, val, important);
                     set_rule_decl(&mut rule.marker_end, val, important);
-                }
+                },
                 "marker-start" => set_rule_decl(&mut rule.marker_start, val, important),
                 "marker-mid" => set_rule_decl(&mut rule.marker_mid, val, important),
                 "marker-end" => set_rule_decl(&mut rule.marker_end, val, important),
                 "animation" | "animation-name" => {
                     collect_animation_tokens(val, &mut rule.animation_tokens);
-                }
-                _ => {}
+                },
+                _ => {},
             }
         });
         if (rule.mask.is_some()
@@ -5067,8 +4902,7 @@ fn parse_paint_css_items<'a>(
 
 fn parse_paint_css<'a>(style_texts: &'a [std::borrow::Cow<'_, str>]) -> ParsedPaintCss<'a> {
     let mut rules = Vec::new();
-    let mut paint_keyframes: std::collections::HashMap<String, PaintAnim> =
-        std::collections::HashMap::new();
+    let mut paint_keyframes: std::collections::HashMap<String, PaintAnim> = std::collections::HashMap::new();
     let mut has_important_paint = false;
     let mut has_positional_selector = false;
     let mut has_unsupported_compositing_selector = false;
@@ -5158,21 +4992,19 @@ fn parse_path_length_css_items(
                         match prefix {
                             Some(p) => {
                                 namespaces.prefixes.insert(p, uri);
-                            }
+                            },
                             None => {
                                 namespaces.default_ns = Some(uri);
-                            }
+                            },
                         }
                         continue;
                     }
-                    if !name.eq_ignore_ascii_case("charset")
-                        && !name.eq_ignore_ascii_case("import")
-                    {
+                    if !name.eq_ignore_ascii_case("charset") && !name.eq_ignore_ascii_case("import") {
                         seen_non_ns = true;
                     }
                 }
                 continue;
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 prelude,
@@ -5193,11 +5025,11 @@ fn parse_path_length_css_items(
                     );
                 }
                 continue;
-            }
+            },
             CssSheetItem::QualifiedRule { prelude, body } => {
                 seen_non_ns = true;
                 (prelude, body)
-            }
+            },
         };
         let ns_snapshot = (!namespaces.is_empty()).then(|| namespaces.clone());
         let selectors: Vec<String> = split_css_selector_list(sel_raw)
@@ -5209,9 +5041,10 @@ fn parse_path_length_css_items(
             .any(|s| selector_mentions_attr_ns(s, "pathLength", ns_snapshot.as_ref()));
         if mentions_path_length {
             *has_path_length_selector = true;
-            if selectors.iter().any(|s| {
-                selector_has_unsafe_attr_context_ns(s, "pathLength", ns_snapshot.as_ref())
-            }) {
+            if selectors
+                .iter()
+                .any(|s| selector_has_unsafe_attr_context_ns(s, "pathLength", ns_snapshot.as_ref()))
+            {
                 *has_unsafe_path_length_selector = true;
             }
         }
@@ -5246,9 +5079,7 @@ fn parse_path_length_css_items(
 /// Parses `<style>` rules only when a stylesheet mentions attribute selectors
 /// (`[pathLength]`, `[stroke-dasharray]`, `[stroke-dashoffset]`, `[style]`)
 /// that could be affected by `pathLength` dash rewriting.
-pub(crate) fn parse_path_length_attr_css(
-    doc: &roxmltree::Document<'_>,
-) -> Option<PathLengthAttrCss> {
+pub(crate) fn parse_path_length_attr_css(doc: &roxmltree::Document<'_>) -> Option<PathLengthAttrCss> {
     let style_texts = collect_style_texts(doc);
     let any_style_has_bracket = style_texts.iter().any(|t| t.contains('['));
     if !any_style_has_bracket {
@@ -5304,11 +5135,7 @@ pub(crate) fn resolve_path_length_dependent_styles(
             let mut best: Option<(u16, u16, u16)> = None;
             for sel in &rule.selectors {
                 let spec = if without_pl {
-                    selector_specificity_if_matches_without_path_length_ns(
-                        sel,
-                        el,
-                        rule.namespaces.as_ref(),
-                    )
+                    selector_specificity_if_matches_without_path_length_ns(sel, el, rule.namespaces.as_ref())
                 } else {
                     selector_specificity_if_matches_ns(sel, el, rule.namespaces.as_ref())
                 };
@@ -5346,8 +5173,8 @@ pub(crate) fn resolve_path_length_dependent_styles(
             None => out.push((prop.to_owned(), b_val.to_owned(), b_imp)),
             Some(&(_, a_val, a_imp, _)) if a_val.trim() != b_val.trim() => {
                 out.push((prop.to_owned(), b_val.to_owned(), b_imp || a_imp));
-            }
-            Some(_) => {}
+            },
+            Some(_) => {},
         }
     }
     out
@@ -5376,21 +5203,19 @@ fn parse_dash_css_items(
                         match prefix {
                             Some(p) => {
                                 namespaces.prefixes.insert(p, uri);
-                            }
+                            },
                             None => {
                                 namespaces.default_ns = Some(uri);
-                            }
+                            },
                         }
                         continue;
                     }
-                    if !name.eq_ignore_ascii_case("charset")
-                        && !name.eq_ignore_ascii_case("import")
-                    {
+                    if !name.eq_ignore_ascii_case("charset") && !name.eq_ignore_ascii_case("import") {
                         seen_non_ns = true;
                     }
                 }
                 continue;
-            }
+            },
             CssSheetItem::AtRule {
                 name,
                 prelude,
@@ -5401,11 +5226,11 @@ fn parse_dash_css_items(
                     parse_dash_css_items(at_body, false, namespaces, rules, depth + 1);
                 }
                 continue;
-            }
+            },
             CssSheetItem::QualifiedRule { prelude, body } => {
                 seen_non_ns = true;
                 (prelude, body)
-            }
+            },
         };
         let selectors: Vec<String> = split_css_selector_list(sel_raw)
             .into_iter()
@@ -5416,7 +5241,7 @@ fn parse_dash_css_items(
         apply_style_decls_with_important(body, |prop, val, important| match prop {
             "stroke-dasharray" => set_rule_decl(&mut dasharray, val.to_owned(), important),
             "stroke-dashoffset" => set_rule_decl(&mut dashoffset, val.to_owned(), important),
-            _ => {}
+            _ => {},
         });
         if !selectors.is_empty() && (dasharray.is_some() || dashoffset.is_some()) {
             rules.push(DashCssRule {
@@ -5481,28 +5306,15 @@ pub(crate) fn resolve_node_local_dash_props<'a>(
     }
 
     if let Some(v) = el.attribute("stroke-dasharray") {
-        assign_dash(
-            &mut da_decl,
-            v.trim(),
-            true,
-            false,
-            CascadePriority::PRESENTATION,
-        );
+        assign_dash(&mut da_decl, v.trim(), true, false, CascadePriority::PRESENTATION);
     }
     if let Some(v) = el.attribute("stroke-dashoffset") {
-        assign_dash(
-            &mut do_decl,
-            v.trim(),
-            true,
-            false,
-            CascadePriority::PRESENTATION,
-        );
+        assign_dash(&mut do_decl, v.trim(), true, false, CascadePriority::PRESENTATION);
     }
     for (rule_idx, rule) in css_rules.iter().enumerate() {
         let mut best: Option<(u16, u16, u16)> = None;
         for sel in &rule.selectors {
-            if let Some(spec) =
-                selector_specificity_if_matches_ns(sel, el, rule.namespaces.as_ref())
+            if let Some(spec) = selector_specificity_if_matches_ns(sel, el, rule.namespaces.as_ref())
                 && best.is_none_or(|b| spec > b)
             {
                 best = Some(spec);
@@ -5544,7 +5356,7 @@ pub(crate) fn resolve_node_local_dash_props<'a>(
             match prop {
                 "stroke-dasharray" => assign_dash(&mut da_decl, val, true, important, prio),
                 "stroke-dashoffset" => assign_dash(&mut do_decl, val, true, important, prio),
-                _ => {}
+                _ => {},
             }
         });
     }
@@ -5655,11 +5467,9 @@ fn node_animates_paint<'a>(
             if !rule.animates_paint.any() {
                 continue;
             }
-            if rule
-                .selectors
-                .iter()
-                .any(|s| selector_specificity_if_matches_hover_ns(s, node, rule.namespaces.as_ref()).is_some())
-            {
+            if rule.selectors.iter().any(|s| {
+                selector_specificity_if_matches_hover_ns(s, node, rule.namespaces.as_ref()).is_some()
+            }) {
                 anim.merge(rule.animates_paint);
             }
         }
@@ -5680,10 +5490,7 @@ fn node_animates_paint<'a>(
     anim
 }
 
-fn apply_style_decls_with_important<'a>(
-    raw: &'a str,
-    cb: impl FnMut(&str, &'a str, bool),
-) {
+fn apply_style_decls_with_important<'a>(raw: &'a str, cb: impl FnMut(&str, &'a str, bool)) {
     for_each_parsed_decl(raw, cb);
 }
 
@@ -5859,10 +5666,7 @@ fn eval_simple_css_length_expr(raw: &str) -> Option<f32> {
                     if !val.is_finite() {
                         return None;
                     }
-                    lhs = DimVal {
-                        val,
-                        unit: lhs.unit,
-                    };
+                    lhs = DimVal { val, unit: lhs.unit };
                 }
             }
             Some(lhs)
@@ -6204,10 +6008,7 @@ fn parse_paint_order_decl(raw: &str) -> Option<InheritOr<bool>> {
     }))
 }
 
-fn rule_best_specificity(
-    rule: &PaintCssRule<'_>,
-    node: roxmltree::Node<'_, '_>,
-) -> Option<(u16, u16, u16)> {
+fn rule_best_specificity(rule: &PaintCssRule<'_>, node: roxmltree::Node<'_, '_>) -> Option<(u16, u16, u16)> {
     rule.selectors
         .iter()
         .filter_map(|s| selector_specificity_if_matches_ns(s, node, rule.namespaces.as_ref()))
@@ -6248,17 +6049,14 @@ fn resolve_stop_color_local<'a>(
     color.map(|(v, _)| v)
 }
 
-fn resolve_stop_color<'a>(
-    stop: roxmltree::Node<'a, 'a>,
-    css_rules: &[PaintCssRule<'a>],
-) -> Option<&'a str> {
+fn resolve_stop_color<'a>(stop: roxmltree::Node<'a, 'a>, css_rules: &[PaintCssRule<'a>]) -> Option<&'a str> {
     let mut cur = stop;
     for _ in 0..=128 {
         let val = resolve_stop_color_local(cur, css_rules);
         match val {
             Some(v) if v.trim().eq_ignore_ascii_case("inherit") => {
                 cur = cur.parent_element()?;
-            }
+            },
             other => return other,
         }
     }
@@ -6267,10 +6065,7 @@ fn resolve_stop_color<'a>(
 
 fn normalize_paint_opt(val: &str) -> Option<&str> {
     let t = val.trim();
-    if t.is_empty()
-        || t.eq_ignore_ascii_case("none")
-        || t.eq_ignore_ascii_case("transparent")
-    {
+    if t.is_empty() || t.eq_ignore_ascii_case("none") || t.eq_ignore_ascii_case("transparent") {
         None
     } else {
         Some(t)
@@ -6358,13 +6153,7 @@ fn clip_path_uses_object_bounding_box<'a>(
     for child in node.children().filter(|c| c.is_element()) {
         let child_res = resolve_node_paint_state(child, resolved.next_inh, css_rules, paint_keyframes);
         if let Some(chained) = child_res.clip_path
-            && clip_path_uses_object_bounding_box(
-                chained,
-                css_rules,
-                paint_keyframes,
-                by_id,
-                depth + 1,
-            )
+            && clip_path_uses_object_bounding_box(chained, css_rules, paint_keyframes, by_id, depth + 1)
         {
             return true;
         }
@@ -6414,10 +6203,7 @@ fn is_valid_css_color_decl(raw: &str) -> bool {
             || lower.starts_with("light-dark("))
 }
 
-fn resolve_flood_color_is_dynamic<'a>(
-    node: roxmltree::Node<'a, 'a>,
-    css_rules: &[PaintCssRule<'a>],
-) -> bool {
+fn resolve_flood_color_is_dynamic<'a>(node: roxmltree::Node<'a, 'a>, css_rules: &[PaintCssRule<'a>]) -> bool {
     if node.children().any(|c| {
         c.is_element()
             && matches!(c.tag_name().name(), "animate" | "set")
@@ -6468,10 +6254,7 @@ fn single_filter_preserves_source_color<'a>(
     node: roxmltree::Node<'a, 'a>,
     css_rules: &[PaintCssRule<'a>],
 ) -> bool {
-    if node.attribute("href").is_some()
-        || node
-            .attribute(("http://www.w3.org/1999/xlink", "href"))
-            .is_some()
+    if node.attribute("href").is_some() || node.attribute(("http://www.w3.org/1999/xlink", "href")).is_some()
     {
         return false;
     }
@@ -6598,8 +6381,7 @@ fn single_filter_preserves_source_color<'a>(
         false
     }
 
-    let mut results: std::collections::HashMap<&str, FilterSignal> =
-        std::collections::HashMap::new();
+    let mut results: std::collections::HashMap<&str, FilterSignal> = std::collections::HashMap::new();
     let mut has_primitive = false;
     let mut last = FilterSignal::SOURCE_GRAPHIC;
 
@@ -6615,13 +6397,12 @@ fn single_filter_preserves_source_color<'a>(
                 } else {
                     FilterSignal::SOURCE_GRAPHIC
                 }
-            }
+            },
             Some("SourceGraphic") => FilterSignal::SOURCE_GRAPHIC,
             Some("SourceAlpha") => FilterSignal::SOURCE_ALPHA,
-            Some("BackgroundImage")
-            | Some("BackgroundAlpha")
-            | Some("FillPaint")
-            | Some("StrokePaint") => FilterSignal::OPAQUE_UNKNOWN,
+            Some("BackgroundImage") | Some("BackgroundAlpha") | Some("FillPaint") | Some("StrokePaint") => {
+                FilterSignal::OPAQUE_UNKNOWN
+            },
             Some(name) => map.get(name).copied().unwrap_or(FilterSignal::OPAQUE_UNKNOWN),
         }
     };
@@ -6631,19 +6412,18 @@ fn single_filter_preserves_source_color<'a>(
         let out = match tag {
             "feGaussianBlur" | "feOffset" | "feMorphology" | "feTile" => {
                 resolve_in(child.attribute("in"), has_primitive, last, &results)
-            }
+            },
             "feDisplacementMap" => {
                 let in1 = resolve_in(child.attribute("in"), has_primitive, last, &results);
                 let in2 = resolve_in(child.attribute("in2"), has_primitive, last, &results);
-                let in2_depends =
-                    in2.rgb_depends_on_source_rgb || !in2.alpha_indep_of_source_rgb;
+                let in2_depends = in2.rgb_depends_on_source_rgb || !in2.alpha_indep_of_source_rgb;
                 let alpha_indep = in1.alpha_indep_of_source_rgb && !in2_depends;
                 FilterSignal {
                     rgb_is_source: in1.rgb_is_source && alpha_indep,
                     rgb_depends_on_source_rgb: in1.rgb_depends_on_source_rgb || in2_depends,
                     alpha_indep_of_source_rgb: alpha_indep,
                 }
-            }
+            },
             "feTurbulence" => FilterSignal::INDEPENDENT_COLOR,
             "feFlood" => {
                 // `feFlood` with `flood-color="currentColor"` / `inherit` (from XML, `<style>`, or inline style)
@@ -6653,7 +6433,7 @@ fn single_filter_preserves_source_color<'a>(
                 } else {
                     FilterSignal::INDEPENDENT_COLOR
                 }
-            }
+            },
             "feImage" => {
                 // Local SVG fragment `href="#id"` can render `currentColor` elements and
                 // therefore depend on external inherited color; raster data URIs do not.
@@ -6667,7 +6447,7 @@ fn single_filter_preserves_source_color<'a>(
                 } else {
                     FilterSignal::INDEPENDENT_COLOR
                 }
-            }
+            },
             "feColorMatrix" => {
                 let in1 = resolve_in(child.attribute("in"), has_primitive, last, &results);
                 let kind = child.attribute("type").map(str::trim).unwrap_or("matrix");
@@ -6677,23 +6457,17 @@ fn single_filter_preserves_source_color<'a>(
                         rgb_depends_on_source_rgb: false,
                         alpha_indep_of_source_rgb: !in1.rgb_depends_on_source_rgb,
                     }
-                } else if kind.eq_ignore_ascii_case("saturate")
-                    || kind.eq_ignore_ascii_case("hueRotate")
-                {
+                } else if kind.eq_ignore_ascii_case("saturate") || kind.eq_ignore_ascii_case("hueRotate") {
                     FilterSignal {
                         rgb_is_source: false,
                         rgb_depends_on_source_rgb: in1.rgb_depends_on_source_rgb,
                         alpha_indep_of_source_rgb: in1.alpha_indep_of_source_rgb,
                     }
                 } else if kind.eq_ignore_ascii_case("matrix") {
-                    let nums = child
-                        .attribute("values")
-                        .map(parse_f32_list)
-                        .unwrap_or_default();
+                    let nums = child.attribute("values").map(parse_f32_list).unwrap_or_default();
                     if nums.len() == 20 {
-                        let alpha_reads_rgb = nums[15].abs() > 1e-6
-                            || nums[16].abs() > 1e-6
-                            || nums[17].abs() > 1e-6;
+                        let alpha_reads_rgb =
+                            nums[15].abs() > 1e-6 || nums[16].abs() > 1e-6 || nums[17].abs() > 1e-6;
                         let rgb_identity = (nums[0] - 1.0).abs() <= 1e-6
                             && nums[1].abs() <= 1e-6
                             && nums[2].abs() <= 1e-6
@@ -6730,7 +6504,7 @@ fn single_filter_preserves_source_color<'a>(
                 } else {
                     FilterSignal::OPAQUE_UNKNOWN
                 }
-            }
+            },
             "feComponentTransfer" => {
                 let in1 = resolve_in(child.attribute("in"), has_primitive, last, &results);
                 let rgb_identity = transfer_func_is_identity(child, "feFuncR")
@@ -6743,19 +6517,14 @@ fn single_filter_preserves_source_color<'a>(
                         || !in1.alpha_indep_of_source_rgb,
                     alpha_indep_of_source_rgb: in1.alpha_indep_of_source_rgb,
                 }
-            }
+            },
             "feComposite" => {
-                let op = child
-                    .attribute("operator")
-                    .map(str::trim)
-                    .unwrap_or("over");
+                let op = child.attribute("operator").map(str::trim).unwrap_or("over");
                 let in1 = resolve_in(child.attribute("in"), has_primitive, last, &results);
                 let in2 = resolve_in(child.attribute("in2"), has_primitive, last, &results);
-                let combined_alpha_indep =
-                    in1.alpha_indep_of_source_rgb && in2.alpha_indep_of_source_rgb;
-                let combined_rgb_dep = in1.rgb_depends_on_source_rgb
-                    || in2.rgb_depends_on_source_rgb
-                    || !combined_alpha_indep;
+                let combined_alpha_indep = in1.alpha_indep_of_source_rgb && in2.alpha_indep_of_source_rgb;
+                let combined_rgb_dep =
+                    in1.rgb_depends_on_source_rgb || in2.rgb_depends_on_source_rgb || !combined_alpha_indep;
                 if op.eq_ignore_ascii_case("in") || op.eq_ignore_ascii_case("out") {
                     // `SourceIn` / `SourceOut` keep unpremultiplied RGB strictly from `in`,
                     // while premultiplied RGB and alpha depend on both `in` and `in2`.
@@ -6776,7 +6545,7 @@ fn single_filter_preserves_source_color<'a>(
                 } else {
                     FilterSignal::OPAQUE_UNKNOWN
                 }
-            }
+            },
             "feMerge" => {
                 let mut any_node = false;
                 let mut rgb_is_source = true;
@@ -6801,14 +6570,13 @@ fn single_filter_preserves_source_color<'a>(
                 } else {
                     FilterSignal::OPAQUE_UNKNOWN
                 }
-            }
+            },
             "feBlend" => {
                 let mode = child.attribute("mode").map(str::trim).unwrap_or("normal");
                 if mode.eq_ignore_ascii_case("normal") {
                     let in1 = resolve_in(child.attribute("in"), has_primitive, last, &results);
                     let in2 = resolve_in(child.attribute("in2"), has_primitive, last, &results);
-                    let combined_alpha_indep =
-                        in1.alpha_indep_of_source_rgb && in2.alpha_indep_of_source_rgb;
+                    let combined_alpha_indep = in1.alpha_indep_of_source_rgb && in2.alpha_indep_of_source_rgb;
                     FilterSignal {
                         rgb_is_source: in1.rgb_is_source && in2.rgb_is_source,
                         rgb_depends_on_source_rgb: in1.rgb_depends_on_source_rgb
@@ -6819,7 +6587,7 @@ fn single_filter_preserves_source_color<'a>(
                 } else {
                     FilterSignal::OPAQUE_UNKNOWN
                 }
-            }
+            },
             _ => FilterSignal::OPAQUE_UNKNOWN,
         };
         if let Some(res) = child.attribute("result").map(str::trim).filter(|s| !s.is_empty()) {
@@ -6858,7 +6626,7 @@ fn filter_introduces_color<'a>(
                 b'(' => paren += 1,
                 b')' => paren = paren.saturating_sub(1),
                 b if b.is_ascii_whitespace() && paren == 0 => break,
-                _ => {}
+                _ => {},
             }
             i += 1;
         }
@@ -6871,9 +6639,7 @@ fn filter_introduces_color<'a>(
             let Some(&node) = by_id.get(id) else {
                 return true;
             };
-            if node.tag_name().name() != "filter"
-                || !single_filter_preserves_source_color(node, css_rules)
-            {
+            if node.tag_name().name() != "filter" || !single_filter_preserves_source_color(node, css_rules) {
                 return true;
             }
         } else {
@@ -6904,7 +6670,10 @@ fn gradient_is_white_only<'a>(
         return None;
     }
     let mut found_stop = false;
-    for child in node.children().filter(|c| c.is_element() && c.tag_name().name() == "stop") {
+    for child in node
+        .children()
+        .filter(|c| c.is_element() && c.tag_name().name() == "stop")
+    {
         let color = resolve_stop_color(child, css_rules);
         let effective = color.unwrap_or("black");
         if !is_white_paint(effective) {
@@ -7002,14 +6771,8 @@ fn paint_server_current_color_status<'a>(
                 .attribute("href")
                 .or_else(|| node.attribute(("http://www.w3.org/1999/xlink", "href")))
                 .and_then(|h| h.trim().strip_prefix('#'))?;
-            paint_server_current_color_status(
-                href,
-                css_rules,
-                paint_keyframes,
-                by_id,
-                server_depth + 1,
-            )
-        }
+            paint_server_current_color_status(href, css_rules, paint_keyframes, by_id, server_depth + 1)
+        },
         "pattern" => {
             let pat_inh = ancestor_paint_inherit(node, css_rules, paint_keyframes);
             let mut check = PaintCheck::ClassifyCurrentColor {
@@ -7057,7 +6820,7 @@ fn paint_server_current_color_status<'a>(
                 );
             }
             Some(PaintServerCc::Fixed)
-        }
+        },
         _ => None,
     }
 }
@@ -7080,39 +6843,31 @@ fn check_paint_value<'a>(
             PaintCheck::PureCurrentColor { found_current } => {
                 *found_current = true;
                 return true;
-            }
+            },
             PaintCheck::ClassifyCurrentColor { has_cc, .. } => {
                 *has_cc = true;
                 return true;
-            }
+            },
             PaintCheck::WhiteOnly { .. } | PaintCheck::Monochrome(_) => return false,
         }
     };
     match check {
         PaintCheck::PureCurrentColor { found_current } => {
             if let Some(id) = parse_url_id(effective_val) {
-                match paint_server_current_color_status(
-                    id,
-                    css_rules,
-                    paint_keyframes,
-                    by_id,
-                    server_depth,
-                ) {
+                match paint_server_current_color_status(id, css_rules, paint_keyframes, by_id, server_depth) {
                     Some(PaintServerCc::PureCurrentColor) => {
                         *found_current = true;
                         true
-                    }
+                    },
                     _ => false,
                 }
             } else {
                 false
             }
-        }
+        },
         PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
             if let Some((id, fallback)) = parse_paint_url_and_fallback(effective_val) {
-                if node.is_some_and(shape_has_zero_area_obb)
-                    && gradient_uses_obb(id, by_id, 0)
-                {
+                if node.is_some_and(shape_has_zero_area_obb) && gradient_uses_obb(id, by_id, 0) {
                     if let Some(fb) = fallback {
                         return check_paint_value(
                             None,
@@ -7128,39 +6883,33 @@ fn check_paint_value<'a>(
                     }
                     return true;
                 }
-                match paint_server_current_color_status(
-                    id,
-                    css_rules,
-                    paint_keyframes,
-                    by_id,
-                    server_depth,
-                ) {
+                match paint_server_current_color_status(id, css_rules, paint_keyframes, by_id, server_depth) {
                     Some(PaintServerCc::PureCurrentColor) => {
                         *has_cc = true;
                         true
-                    }
+                    },
                     Some(PaintServerCc::Fixed) => {
                         *has_fixed = true;
                         true
-                    }
+                    },
                     Some(PaintServerCc::Mixed) | None => {
                         *has_cc = true;
                         *has_fixed = true;
                         false
-                    }
+                    },
                 }
             } else {
                 *has_fixed = true;
                 true
             }
-        }
+        },
         PaintCheck::WhiteOnly { found_white } => {
             if let Some(id) = parse_url_id(effective_val) {
                 return match gradient_is_white_only(id, css_rules, by_id, 0) {
                     Some(true) => {
                         *found_white = true;
                         true
-                    }
+                    },
                     _ => false,
                 };
             }
@@ -7170,7 +6919,7 @@ fn check_paint_value<'a>(
             } else {
                 false
             }
-        }
+        },
         PaintCheck::Monochrome(analysis) => {
             if let Some(id) = parse_url_id(effective_val) {
                 if !inspect_gradient_monochrome(id, css_rules, by_id, analysis, 0) {
@@ -7185,7 +6934,7 @@ fn check_paint_value<'a>(
                 }
                 match analysis.ink {
                     None => analysis.ink = Some(rgb),
-                    Some(prev) if rgb_close(prev, rgb) => {}
+                    Some(prev) if rgb_close(prev, rgb) => {},
                     Some(_) => return false,
                 }
             }
@@ -7193,7 +6942,7 @@ fn check_paint_value<'a>(
                 analysis.used_implicit_black = true;
             }
             true
-        }
+        },
     }
 }
 
@@ -7349,46 +7098,22 @@ fn resolve_node_paint_state<'a>(
             continue;
         };
         if let Some(d) = rule.display_none {
-            assign(
-                &mut display_none,
-                d.val,
-                CascadePriority::css(d.important, spec, rule_idx),
-            );
+            assign(&mut display_none, d.val, CascadePriority::css(d.important, spec, rule_idx));
         }
         if let Some(v) = rule.visibility_hidden {
-            assign(
-                &mut visibility_decl,
-                v.val,
-                CascadePriority::css(v.important, spec, rule_idx),
-            );
+            assign(&mut visibility_decl, v.val, CascadePriority::css(v.important, spec, rule_idx));
         }
         if let Some(op) = rule.opacity {
-            assign(
-                &mut local_opacity,
-                op.val,
-                CascadePriority::css(op.important, spec, rule_idx),
-            );
+            assign(&mut local_opacity, op.val, CascadePriority::css(op.important, spec, rule_idx));
         }
         if let Some(c) = rule.color {
-            assign(
-                &mut color_decl,
-                c.val,
-                CascadePriority::css(c.important, spec, rule_idx),
-            );
+            assign(&mut color_decl, c.val, CascadePriority::css(c.important, spec, rule_idx));
         }
         if let Some(f) = rule.fill {
-            assign(
-                &mut fill_decl,
-                f.val,
-                CascadePriority::css(f.important, spec, rule_idx),
-            );
+            assign(&mut fill_decl, f.val, CascadePriority::css(f.important, spec, rule_idx));
         }
         if let Some(s) = rule.stroke {
-            assign(
-                &mut stroke_decl,
-                s.val,
-                CascadePriority::css(s.important, spec, rule_idx),
-            );
+            assign(&mut stroke_decl, s.val, CascadePriority::css(s.important, spec, rule_idx));
         }
         if let Some(fo) = rule.fill_opacity {
             assign(
@@ -7419,25 +7144,13 @@ fn resolve_node_paint_state<'a>(
             );
         }
         if let Some(m) = rule.mask {
-            assign(
-                &mut mask_decl,
-                m.val,
-                CascadePriority::css(m.important, spec, rule_idx),
-            );
+            assign(&mut mask_decl, m.val, CascadePriority::css(m.important, spec, rule_idx));
         }
         if let Some(fl) = rule.filter {
-            assign(
-                &mut filter_decl,
-                fl.val,
-                CascadePriority::css(fl.important, spec, rule_idx),
-            );
+            assign(&mut filter_decl, fl.val, CascadePriority::css(fl.important, spec, rule_idx));
         }
         if let Some(cp) = rule.clip_path {
-            assign(
-                &mut clip_path_decl,
-                cp.val,
-                CascadePriority::css(cp.important, spec, rule_idx),
-            );
+            assign(&mut clip_path_decl, cp.val, CascadePriority::css(cp.important, spec, rule_idx));
         }
         if let Some(ms) = rule.marker_start {
             assign(
@@ -7447,18 +7160,10 @@ fn resolve_node_paint_state<'a>(
             );
         }
         if let Some(mm) = rule.marker_mid {
-            assign(
-                &mut marker_mid_decl,
-                mm.val,
-                CascadePriority::css(mm.important, spec, rule_idx),
-            );
+            assign(&mut marker_mid_decl, mm.val, CascadePriority::css(mm.important, spec, rule_idx));
         }
         if let Some(me) = rule.marker_end {
-            assign(
-                &mut marker_end_decl,
-                me.val,
-                CascadePriority::css(me.important, spec, rule_idx),
-            );
+            assign(&mut marker_end_decl, me.val, CascadePriority::css(me.important, spec, rule_idx));
         }
     }
 
@@ -7474,12 +7179,12 @@ fn resolve_node_paint_state<'a>(
                     if let Some(d) = parse_visibility_decl(val) {
                         assign(&mut visibility_decl, d, prio);
                     }
-                }
+                },
                 "opacity" => {
                     if let Some(d) = parse_opacity_inherit_or(val, false) {
                         assign(&mut local_opacity, d, prio);
                     }
-                }
+                },
                 "color" => assign(&mut color_decl, val, prio),
                 "fill" => assign(&mut fill_decl, val, prio),
                 "stroke" => assign(&mut stroke_decl, val, prio),
@@ -7487,22 +7192,22 @@ fn resolve_node_paint_state<'a>(
                     if let Some(d) = parse_opacity_inherit_or(val, true) {
                         assign(&mut fill_opacity_decl, d, prio);
                     }
-                }
+                },
                 "stroke-opacity" => {
                     if let Some(d) = parse_opacity_inherit_or(val, true) {
                         assign(&mut stroke_opacity_decl, d, prio);
                     }
-                }
+                },
                 "stroke-width" => {
                     if let Some(d) = parse_stroke_width_decl(val) {
                         assign(&mut stroke_width_decl, d, prio);
                     }
-                }
+                },
                 "paint-order" => {
                     if let Some(d) = parse_paint_order_decl(val) {
                         assign(&mut paint_order_decl, d, prio);
                     }
-                }
+                },
                 "mask" => assign(&mut mask_decl, val, prio),
                 "filter" => assign(&mut filter_decl, val, prio),
                 "clip-path" => assign(&mut clip_path_decl, val, prio),
@@ -7510,11 +7215,11 @@ fn resolve_node_paint_state<'a>(
                     assign(&mut marker_start_decl, val, prio);
                     assign(&mut marker_mid_decl, val, prio);
                     assign(&mut marker_end_decl, val, prio);
-                }
+                },
                 "marker-start" => assign(&mut marker_start_decl, val, prio),
                 "marker-mid" => assign(&mut marker_mid_decl, val, prio),
                 "marker-end" => assign(&mut marker_end_decl, val, prio),
-                _ => {}
+                _ => {},
             }
         });
     }
@@ -7579,7 +7284,7 @@ fn resolve_node_paint_state<'a>(
             } else {
                 Some(t)
             }
-        }
+        },
         None => None,
     };
     let filter_val = match filter_decl {
@@ -7592,7 +7297,7 @@ fn resolve_node_paint_state<'a>(
             } else {
                 Some(t)
             }
-        }
+        },
         None => None,
     };
     let clip_path = match clip_path_decl {
@@ -7609,31 +7314,23 @@ fn resolve_node_paint_state<'a>(
             } else {
                 Some(t)
             }
-        }
+        },
         None => None,
     };
 
     let local_anim = node_animates_paint(node, css_rules, paint_keyframes);
-    let local_opacity_animated = local_anim.opacity
-        || (opacity_was_inherit && inh.parent_local_opacity_animated);
+    let local_opacity_animated =
+        local_anim.opacity || (opacity_was_inherit && inh.parent_local_opacity_animated);
     // An animated opacity channel can reach up to 1.0 during playback regardless of
     // its initial rest value (e.g. `opacity="0.1"` animating `0.1;1;0.1`).
-    let eff_local_opacity = if local_opacity_animated {
-        1.0
-    } else {
-        local_op
-    };
+    let eff_local_opacity = if local_opacity_animated { 1.0 } else { local_op };
     let opacity = inh.opacity * eff_local_opacity;
     let fill_opacity_animated = local_anim.fill_opacity
         || match fill_opacity_decl {
             Some((InheritOr::Value(_), _)) => false,
             Some((InheritOr::Inherit, _)) | None => inh.fill_opacity_animated,
         };
-    let eff_fill_opacity = if fill_opacity_animated {
-        1.0
-    } else {
-        fill_opacity
-    };
+    let eff_fill_opacity = if fill_opacity_animated { 1.0 } else { fill_opacity };
     let stroke_opacity_animated = local_anim.stroke_opacity
         || match stroke_opacity_decl {
             Some((InheritOr::Value(_), _)) => false,
@@ -7651,23 +7348,22 @@ fn resolve_node_paint_state<'a>(
     let node_sw_anim = local_anim.stroke_width || inherited_sw_anim;
     let eff_stroke_width_positive = stroke_width.positive || node_sw_anim;
 
-    let resolve_marker = |decl: Option<(&'a str, CascadePriority)>,
-                          inherited: Option<&'a str>|
-     -> Option<&'a str> {
-        match decl {
-            Some((v, _)) => {
-                let t = v.trim();
-                if t.eq_ignore_ascii_case("inherit") {
-                    inherited
-                } else if t.is_empty() || t.eq_ignore_ascii_case("none") {
-                    None
-                } else {
-                    Some(t)
-                }
+    let resolve_marker =
+        |decl: Option<(&'a str, CascadePriority)>, inherited: Option<&'a str>| -> Option<&'a str> {
+            match decl {
+                Some((v, _)) => {
+                    let t = v.trim();
+                    if t.eq_ignore_ascii_case("inherit") {
+                        inherited
+                    } else if t.is_empty() || t.eq_ignore_ascii_case("none") {
+                        None
+                    } else {
+                        Some(t)
+                    }
+                },
+                None => inherited,
             }
-            None => inherited,
-        }
-    };
+        };
     let marker_start = resolve_marker(marker_start_decl, inh.marker_start);
     let marker_mid = resolve_marker(marker_mid_decl, inh.marker_mid);
     let marker_end = resolve_marker(marker_end_decl, inh.marker_end);
@@ -7703,7 +7399,8 @@ fn resolve_node_paint_state<'a>(
     if fill_decl.is_some_and(|(v, _)| v.eq_ignore_ascii_case("inherit") || v.eq_ignore_ascii_case("unset")) {
         explicit_inherit_bits |= IMP_FILL_BIT;
     }
-    if stroke_decl.is_some_and(|(v, _)| v.eq_ignore_ascii_case("inherit") || v.eq_ignore_ascii_case("unset")) {
+    if stroke_decl.is_some_and(|(v, _)| v.eq_ignore_ascii_case("inherit") || v.eq_ignore_ascii_case("unset"))
+    {
         explicit_inherit_bits |= IMP_STROKE_BIT;
     }
     if matches!(fill_opacity_decl, Some((InheritOr::Inherit, _))) {
@@ -7824,19 +7521,12 @@ fn alpha_mask_subtree_uses_external_current_color<'a>(
             && let Some(&target) = by_id.get(href)
         {
             if target.tag_name().name() == "symbol" {
-                let sym_res =
-                    resolve_node_paint_state(target, next_inh, css_rules, paint_keyframes);
+                let sym_res = resolve_node_paint_state(target, next_inh, css_rules, paint_keyframes);
                 if sym_res.display_none || sym_res.opacity <= 0.0 {
                     return false;
                 }
                 if sym_res.mask_val.is_some_and(|mv| {
-                    mask_uses_external_current_color(
-                        mv,
-                        css_rules,
-                        paint_keyframes,
-                        by_id,
-                        mask_depth + 1,
-                    )
+                    mask_uses_external_current_color(mv, css_rules, paint_keyframes, by_id, mask_depth + 1)
                 }) || sym_res
                     .filter_val
                     .is_some_and(|fv| filter_introduces_color(fv, css_rules, by_id))
@@ -7935,8 +7625,7 @@ fn alpha_mask_subtree_uses_external_current_color<'a>(
                 && marker_node.tag_name().name() == "marker"
             {
                 let m_anc = resolve_ancestor_paint_inherit(marker_node, css_rules, paint_keyframes);
-                let m_res =
-                    resolve_node_paint_state(marker_node, m_anc, css_rules, paint_keyframes);
+                let m_res = resolve_node_paint_state(marker_node, m_anc, css_rules, paint_keyframes);
                 if !m_res.display_none
                     && (m_res.mask_val.is_some_and(|mv| {
                         mask_uses_external_current_color(
@@ -8004,13 +7693,7 @@ fn mask_uses_external_current_color<'a>(
     anc_inh.opacity = 1.0;
     let resolved = resolve_node_paint_state(mask_node, anc_inh, css_rules, paint_keyframes);
     if let Some(chained) = resolved.mask_val
-        && mask_uses_external_current_color(
-            chained,
-            css_rules,
-            paint_keyframes,
-            by_id,
-            depth + 1,
-        )
+        && mask_uses_external_current_color(chained, css_rules, paint_keyframes, by_id, depth + 1)
     {
         return true;
     }
@@ -8104,7 +7787,7 @@ fn inspect_marker_ref<'a>(
                 *has_cc = true;
                 *has_fixed = true;
                 return false;
-            }
+            },
         }
     }
     let mut anc_inh = resolve_ancestor_paint_inherit(marker_node, css_rules, paint_keyframes);
@@ -8120,7 +7803,7 @@ fn inspect_marker_ref<'a>(
             | PaintCheck::Monochrome(_) => return false,
             PaintCheck::ClassifyCurrentColor { has_fixed, .. } => {
                 *has_fixed = true;
-            }
+            },
         }
     }
     if resolved
@@ -8134,7 +7817,7 @@ fn inspect_marker_ref<'a>(
             PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
                 *has_cc = true;
                 *has_fixed = true;
-            }
+            },
         }
     }
     if resolved.mask_val.is_some_and(|mv| {
@@ -8147,7 +7830,7 @@ fn inspect_marker_ref<'a>(
             PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
                 *has_cc = true;
                 *has_fixed = true;
-            }
+            },
         }
     }
     for child in marker_node.children().filter(|c| c.is_element()) {
@@ -8187,7 +7870,7 @@ fn inspect_paint_node<'a>(
                 *has_cc = true;
                 *has_fixed = true;
                 return false;
-            }
+            },
         }
     }
     let tag = node.tag_name().name();
@@ -8232,7 +7915,7 @@ fn inspect_paint_node<'a>(
             | PaintCheck::Monochrome(_) => return false,
             PaintCheck::ClassifyCurrentColor { has_fixed, .. } => {
                 *has_fixed = true;
-            }
+            },
         }
     }
     if resolved
@@ -8246,7 +7929,7 @@ fn inspect_paint_node<'a>(
             PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
                 *has_cc = true;
                 *has_fixed = true;
-            }
+            },
         }
     }
     if resolved.mask_val.is_some_and(|mv| {
@@ -8259,7 +7942,7 @@ fn inspect_paint_node<'a>(
             PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
                 *has_cc = true;
                 *has_fixed = true;
-            }
+            },
         }
     }
     if tag == "image" {
@@ -8273,7 +7956,7 @@ fn inspect_paint_node<'a>(
             PaintCheck::ClassifyCurrentColor { has_fixed, .. } => {
                 *has_fixed = true;
                 true
-            }
+            },
         };
     }
     let next_inh = resolved.next_inh;
@@ -8288,90 +7971,84 @@ fn inspect_paint_node<'a>(
                     *has_cc = true;
                     *has_fixed = true;
                     return false;
-                }
+                },
             }
         }
         if let Some(href) = node
             .attribute("href")
             .or_else(|| node.attribute(("http://www.w3.org/1999/xlink", "href")))
             .and_then(|h| h.trim().strip_prefix('#'))
-            && let Some(&target) = by_id.get(href) {
-                if target.tag_name().name() == "symbol" {
-                    let sym_res =
-                        resolve_node_paint_state(target, next_inh, css_rules, paint_keyframes);
-                    if sym_res.display_none || sym_res.opacity <= opacity_threshold {
-                        return true;
-                    }
-                    if sym_res.animates_fixed_paint {
-                        match check {
-                            PaintCheck::PureCurrentColor { .. }
-                            | PaintCheck::WhiteOnly { .. }
-                            | PaintCheck::Monochrome(_) => return false,
-                            PaintCheck::ClassifyCurrentColor { has_fixed, .. } => {
-                                *has_fixed = true;
-                            }
-                        }
-                    }
-                    if sym_res
-                        .filter_val
-                        .is_some_and(|fv| filter_introduces_color(fv, css_rules, by_id))
-                    {
-                        match check {
-                            PaintCheck::PureCurrentColor { .. }
-                            | PaintCheck::WhiteOnly { .. }
-                            | PaintCheck::Monochrome(_) => return false,
-                            PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
-                                *has_cc = true;
-                                *has_fixed = true;
-                            }
-                        }
-                    }
-                    if sym_res.mask_val.is_some_and(|mv| {
-                        mask_uses_external_current_color(
-                            mv,
-                            css_rules,
-                            paint_keyframes,
-                            by_id,
-                            server_depth,
-                        )
-                    }) {
-                        match check {
-                            PaintCheck::PureCurrentColor { .. }
-                            | PaintCheck::WhiteOnly { .. }
-                            | PaintCheck::Monochrome(_) => return false,
-                            PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
-                                *has_cc = true;
-                                *has_fixed = true;
-                            }
-                        }
-                    }
-                    for child in target.children().filter(|c| c.is_element()) {
-                        if !inspect_paint_node(
-                            child,
-                            sym_res.next_inh,
-                            css_rules,
-                            paint_keyframes,
-                            by_id,
-                            check,
-                            dom_depth + 1,
-                            server_depth + 1,
-                        ) {
-                            return false;
-                        }
-                    }
+            && let Some(&target) = by_id.get(href)
+        {
+            if target.tag_name().name() == "symbol" {
+                let sym_res = resolve_node_paint_state(target, next_inh, css_rules, paint_keyframes);
+                if sym_res.display_none || sym_res.opacity <= opacity_threshold {
                     return true;
                 }
-                return inspect_paint_node(
-                    target,
-                    next_inh,
-                    css_rules,
-                    paint_keyframes,
-                    by_id,
-                    check,
-                    dom_depth + 1,
-                    server_depth + 1,
-                );
+                if sym_res.animates_fixed_paint {
+                    match check {
+                        PaintCheck::PureCurrentColor { .. }
+                        | PaintCheck::WhiteOnly { .. }
+                        | PaintCheck::Monochrome(_) => return false,
+                        PaintCheck::ClassifyCurrentColor { has_fixed, .. } => {
+                            *has_fixed = true;
+                        },
+                    }
+                }
+                if sym_res
+                    .filter_val
+                    .is_some_and(|fv| filter_introduces_color(fv, css_rules, by_id))
+                {
+                    match check {
+                        PaintCheck::PureCurrentColor { .. }
+                        | PaintCheck::WhiteOnly { .. }
+                        | PaintCheck::Monochrome(_) => return false,
+                        PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
+                            *has_cc = true;
+                            *has_fixed = true;
+                        },
+                    }
+                }
+                if sym_res.mask_val.is_some_and(|mv| {
+                    mask_uses_external_current_color(mv, css_rules, paint_keyframes, by_id, server_depth)
+                }) {
+                    match check {
+                        PaintCheck::PureCurrentColor { .. }
+                        | PaintCheck::WhiteOnly { .. }
+                        | PaintCheck::Monochrome(_) => return false,
+                        PaintCheck::ClassifyCurrentColor { has_cc, has_fixed } => {
+                            *has_cc = true;
+                            *has_fixed = true;
+                        },
+                    }
+                }
+                for child in target.children().filter(|c| c.is_element()) {
+                    if !inspect_paint_node(
+                        child,
+                        sym_res.next_inh,
+                        css_rules,
+                        paint_keyframes,
+                        by_id,
+                        check,
+                        dom_depth + 1,
+                        server_depth + 1,
+                    ) {
+                        return false;
+                    }
+                }
+                return true;
             }
+            return inspect_paint_node(
+                target,
+                next_inh,
+                css_rules,
+                paint_keyframes,
+                by_id,
+                check,
+                dom_depth + 1,
+                server_depth + 1,
+            );
+        }
         return true;
     }
 
@@ -8385,38 +8062,38 @@ fn inspect_paint_node<'a>(
         if !resolved.visibility_hidden && check_own_paint {
             if tag != "line"
                 && let Some(f) = next_inh.fill
-                    && resolved.opacity * resolved.eff_fill_opacity > opacity_threshold
-                        && !check_paint_value(
-                            Some(node),
-                            f,
-                            next_inh.color,
-                            next_inh.fill_is_implicit,
-                            css_rules,
-                            paint_keyframes,
-                            by_id,
-                            check,
-                            server_depth,
-                        )
-                    {
-                        return false;
-                    }
+                && resolved.opacity * resolved.eff_fill_opacity > opacity_threshold
+                && !check_paint_value(
+                    Some(node),
+                    f,
+                    next_inh.color,
+                    next_inh.fill_is_implicit,
+                    css_rules,
+                    paint_keyframes,
+                    by_id,
+                    check,
+                    server_depth,
+                )
+            {
+                return false;
+            }
             if let Some(s) = next_inh.stroke
                 && resolved.opacity * resolved.eff_stroke_opacity > opacity_threshold
-                    && resolved.eff_stroke_width_positive
-                    && !check_paint_value(
-                        Some(node),
-                        s,
-                        next_inh.color,
-                        false,
-                        css_rules,
-                        paint_keyframes,
-                        by_id,
-                        check,
-                        server_depth,
-                    )
-                {
-                    return false;
-                }
+                && resolved.eff_stroke_width_positive
+                && !check_paint_value(
+                    Some(node),
+                    s,
+                    next_inh.color,
+                    false,
+                    css_rules,
+                    paint_keyframes,
+                    by_id,
+                    check,
+                    server_depth,
+                )
+            {
+                return false;
+            }
             if matches!(tag, "path" | "line" | "polyline" | "polygon") {
                 for marker_ref in [next_inh.marker_start, next_inh.marker_mid, next_inh.marker_end]
                     .into_iter()
@@ -8594,10 +8271,7 @@ fn gradient_uses_obb<'a>(
 /// `unit_tag == 0` for absolute/px lengths (converted to CSS px) and `unit_tag == 1` for `%`.
 /// Returns `None` for unparseable or font-relative lengths so callers conservatively treat the
 /// shape as non-zero-area.
-fn parse_simple_length_attr(
-    node: roxmltree::Node<'_, '_>,
-    attr: &str,
-) -> Option<Option<(f32, u8)>> {
+fn parse_simple_length_attr(node: roxmltree::Node<'_, '_>, attr: &str) -> Option<Option<(f32, u8)>> {
     let Some(raw) = node.attribute(attr) else {
         return Some(None);
     };
@@ -8661,9 +8335,7 @@ fn shape_has_zero_area_obb(node: roxmltree::Node<'_, '_>) -> bool {
             let (x2v, x2u) = x2.unwrap_or((0.0, 0));
             let (y2v, y2u) = y2.unwrap_or((0.0, 0));
             let coords_equal = |av: f32, au: u8, bv: f32, bu: u8, span: Option<f32>| -> bool {
-                if (au == bu && (av - bv).abs() <= 1e-6)
-                    || (av.abs() <= 1e-6 && bv.abs() <= 1e-6)
-                {
+                if (au == bu && (av - bv).abs() <= 1e-6) || (av.abs() <= 1e-6 && bv.abs() <= 1e-6) {
                     return true;
                 }
                 if let Some(s) = span {
@@ -8677,7 +8349,7 @@ fn shape_has_zero_area_obb(node: roxmltree::Node<'_, '_>) -> bool {
             let x_eq = coords_equal(x1v, x1u, x2v, x2u, vp.map(|v| v.0));
             let y_eq = coords_equal(y1v, y1u, y2v, y2u, vp.map(|v| v.1));
             x_eq || y_eq
-        }
+        },
         "rect" => {
             let (Some(w), Some(h)) = (
                 parse_simple_length_attr(node, "width"),
@@ -8686,22 +8358,21 @@ fn shape_has_zero_area_obb(node: roxmltree::Node<'_, '_>) -> bool {
                 return false;
             };
             w.map_or(0.0, |(v, _)| v) <= 0.0 || h.map_or(0.0, |(v, _)| v) <= 0.0
-        }
+        },
         "circle" => {
             let Some(r) = parse_simple_length_attr(node, "r") else {
                 return false;
             };
             r.map_or(0.0, |(v, _)| v) <= 0.0
-        }
+        },
         "ellipse" => {
-            let (Some(rx), Some(ry)) = (
-                parse_simple_length_attr(node, "rx"),
-                parse_simple_length_attr(node, "ry"),
-            ) else {
+            let (Some(rx), Some(ry)) =
+                (parse_simple_length_attr(node, "rx"), parse_simple_length_attr(node, "ry"))
+            else {
                 return false;
             };
             rx.map_or(0.0, |(v, _)| v) <= 0.0 || ry.map_or(0.0, |(v, _)| v) <= 0.0
-        }
+        },
         "polyline" | "polygon" => {
             let Some(pts) = node.attribute("points") else {
                 return true;
@@ -8717,7 +8388,7 @@ fn shape_has_zero_area_obb(node: roxmltree::Node<'_, '_>) -> bool {
                 count += 1;
             }
             count < 2 || !min_x.is_finite() || (max_x - min_x) <= 1e-6 || (max_y - min_y) <= 1e-6
-        }
+        },
         "path" => {
             let Some(d) = node.attribute("d") else {
                 return true;
@@ -8737,21 +8408,21 @@ fn shape_has_zero_area_obb(node: roxmltree::Node<'_, '_>) -> bool {
                 match cmd {
                     vecanim_ir::IrPathCmd::MoveTo(x, y) | vecanim_ir::IrPathCmd::LineTo(x, y) => {
                         inc(f64::from(x), f64::from(y));
-                    }
+                    },
                     vecanim_ir::IrPathCmd::QuadTo(x1, y1, x, y) => {
                         inc(f64::from(x1), f64::from(y1));
                         inc(f64::from(x), f64::from(y));
-                    }
+                    },
                     vecanim_ir::IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
                         inc(f64::from(x1), f64::from(y1));
                         inc(f64::from(x2), f64::from(y2));
                         inc(f64::from(x), f64::from(y));
-                    }
-                    vecanim_ir::IrPathCmd::Close => {}
+                    },
+                    vecanim_ir::IrPathCmd::Close => {},
                 }
             }
             !min_x.is_finite() || (max_x - min_x) <= 1e-6 || (max_y - min_y) <= 1e-6
-        }
+        },
         _ => false,
     }
 }
@@ -8772,17 +8443,11 @@ fn classify_mixed_paint<'a>(
             return match fallback {
                 Some(fb) if !fb.eq_ignore_ascii_case("none") => {
                     Some(resolve_local_paint(fb, local_color).is_none())
-                }
+                },
                 _ => Some(false),
             };
         }
-        return match paint_server_current_color_status(
-            id,
-            css_rules,
-            paint_keyframes,
-            by_id,
-            0,
-        ) {
+        return match paint_server_current_color_status(id, css_rules, paint_keyframes, by_id, 0) {
             Some(PaintServerCc::PureCurrentColor) => Some(true),
             Some(PaintServerCc::Fixed) => Some(false),
             Some(PaintServerCc::Mixed) | None => None,
@@ -8826,10 +8491,13 @@ fn simple_leaf_bbox(node: roxmltree::Node<'_, '_>) -> Option<[f32; 4]> {
                 let t = v.trim();
                 let n = t.strip_suffix("px").unwrap_or(t).trim().parse::<f32>().ok()?;
                 n.is_finite().then_some(n)
-            }
+            },
         }
     };
-    if node.attribute("stroke").is_some_and(|s| !s.trim().eq_ignore_ascii_case("none")) {
+    if node
+        .attribute("stroke")
+        .is_some_and(|s| !s.trim().eq_ignore_ascii_case("none"))
+    {
         return None;
     }
     match node.tag_name().name() {
@@ -8839,20 +8507,20 @@ fn simple_leaf_bbox(node: roxmltree::Node<'_, '_>) -> Option<[f32; 4]> {
             let w = parse_f("width", 0.0)?;
             let h = parse_f("height", 0.0)?;
             (w >= 0.0 && h >= 0.0).then_some([x, y, x + w, y + h])
-        }
+        },
         "circle" => {
             let cx = parse_f("cx", 0.0)?;
             let cy = parse_f("cy", 0.0)?;
             let r = parse_f("r", 0.0)?;
             (r >= 0.0).then_some([cx - r, cy - r, cx + r, cy + r])
-        }
+        },
         "ellipse" => {
             let cx = parse_f("cx", 0.0)?;
             let cy = parse_f("cy", 0.0)?;
             let rx = parse_f("rx", 0.0)?;
             let ry = parse_f("ry", 0.0)?;
             (rx >= 0.0 && ry >= 0.0).then_some([cx - rx, cy - ry, cx + rx, cy + ry])
-        }
+        },
         _ => None,
     }
 }
@@ -8943,18 +8611,14 @@ fn collect_mixed_paint_dom<'a>(
         return false;
     }
     let next_inh = resolved.next_inh;
-    let has_obb_clip = resolved.clip_path.is_some_and(|cp| {
-        clip_path_uses_object_bounding_box(cp, css_rules, paint_keyframes, by_id, 0)
-    });
+    let has_obb_clip = resolved
+        .clip_path
+        .is_some_and(|cp| clip_path_uses_object_bounding_box(cp, css_rules, paint_keyframes, by_id, 0));
     let has_unsafe_user_clip = resolved.clip_path.is_some()
         && !has_obb_clip
         && (is_rendered_leaf(tag)
             || !children_have_disjoint_simple_bboxes(node, next_inh, css_rules, paint_keyframes));
-    if resolved.mask_val.is_some()
-        || resolved.filter_val.is_some()
-        || has_obb_clip
-        || has_unsafe_user_clip
-    {
+    if resolved.mask_val.is_some() || resolved.filter_val.is_some() || has_obb_clip || has_unsafe_user_clip {
         dom.node_has_mask_or_filter.insert(id_idx);
     }
 
@@ -8962,9 +8626,7 @@ fn collect_mixed_paint_dom<'a>(
         if subtree_contains_inert_resource(node, 0) {
             return false;
         }
-        if matches!(tag, "text" | "tspan" | "textPath")
-            && node.children().any(|c| c.is_element())
-        {
+        if matches!(tag, "text" | "tspan" | "textPath") && node.children().any(|c| c.is_element()) {
             return false;
         }
         if resolved.visibility_hidden {
@@ -9035,8 +8697,8 @@ fn collect_mixed_paint_dom<'a>(
             }
         }
         if !leaf_ops.is_empty() {
-            let inherited_font_rel_sw = resolved.stroke_width_inherited
-                && stroke_width_is_font_relative(next_inh.stroke_width.raw);
+            let inherited_font_rel_sw =
+                resolved.stroke_width_inherited && stroke_width_is_font_relative(next_inh.stroke_width.raw);
             if inherited_font_rel_sw
                 && css_rules
                     .iter()
@@ -9053,8 +8715,7 @@ fn collect_mixed_paint_dom<'a>(
                     stroke: next_inh.stroke.map(str::to_owned),
                     fill_opacity: resolved.fill_opacity,
                     stroke_opacity: resolved.stroke_opacity,
-                    stroke_width: (!inherited_font_rel_sw)
-                        .then(|| next_inh.stroke_width.raw.to_owned()),
+                    stroke_width: (!inherited_font_rel_sw).then(|| next_inh.stroke_width.raw.to_owned()),
                     local_opacity: resolved.local_opacity,
                 },
             );
@@ -9197,22 +8858,16 @@ fn collect_inert_important_overrides<'a>(
         let mut overrides = Vec::new();
         let bake_anc_boundary = |imp_mask: u8| !in_inert_defs && (anc_imp & imp_mask) != 0;
         if imp_color {
-            let val = if !bake_anc_boundary(IMP_COLOR)
-                && (resolved.explicit_inherit_bits & IMP_COLOR_BIT) != 0
-            {
-                "inherit".to_owned()
-            } else {
-                resolved
-                    .next_inh
-                    .color
-                    .unwrap_or("currentColor")
-                    .to_owned()
-            };
+            let val =
+                if !bake_anc_boundary(IMP_COLOR) && (resolved.explicit_inherit_bits & IMP_COLOR_BIT) != 0 {
+                    "inherit".to_owned()
+                } else {
+                    resolved.next_inh.color.unwrap_or("currentColor").to_owned()
+                };
             overrides.push(("color", val));
         }
         if imp_fill {
-            let val = if !bake_anc_boundary(IMP_FILL)
-                && (resolved.explicit_inherit_bits & IMP_FILL_BIT) != 0
+            let val = if !bake_anc_boundary(IMP_FILL) && (resolved.explicit_inherit_bits & IMP_FILL_BIT) != 0
             {
                 "inherit".to_owned()
             } else {
@@ -9221,13 +8876,12 @@ fn collect_inert_important_overrides<'a>(
             overrides.push(("fill", val));
         }
         if imp_stroke {
-            let val = if !bake_anc_boundary(IMP_STROKE)
-                && (resolved.explicit_inherit_bits & IMP_STROKE_BIT) != 0
-            {
-                "inherit".to_owned()
-            } else {
-                resolved.next_inh.stroke.unwrap_or("none").to_owned()
-            };
+            let val =
+                if !bake_anc_boundary(IMP_STROKE) && (resolved.explicit_inherit_bits & IMP_STROKE_BIT) != 0 {
+                    "inherit".to_owned()
+                } else {
+                    resolved.next_inh.stroke.unwrap_or("none").to_owned()
+                };
             overrides.push(("stroke", val));
         }
         if imp_fill_opacity {
@@ -9276,15 +8930,7 @@ fn collect_inert_important_overrides<'a>(
             overrides.push(("visibility", val.to_owned()));
         }
         if imp_display {
-            overrides.push((
-                "display",
-                if resolved.display_none {
-                    "none"
-                } else {
-                    "inline"
-                }
-                .to_owned(),
-            ));
+            overrides.push(("display", if resolved.display_none { "none" } else { "inline" }.to_owned()));
         }
         if !overrides.is_empty() {
             out.insert(node.id().get_usize(), overrides);
@@ -9344,16 +8990,8 @@ pub(crate) fn push_xml_escaped(out: &mut String, text: &str, escape_quotes: bool
     }
 }
 
-pub(crate) fn write_element_namespaces(
-    out: &mut String,
-    node: roxmltree::Node<'_, '_>,
-    is_root: bool,
-) {
-    let parent = if is_root {
-        None
-    } else {
-        node.parent_element()
-    };
+pub(crate) fn write_element_namespaces(out: &mut String, node: roxmltree::Node<'_, '_>, is_root: bool) {
+    let parent = if is_root { None } else { node.parent_element() };
     for ns in node.namespaces() {
         if ns.name() == Some("xml") {
             continue;
@@ -9369,14 +9007,14 @@ pub(crate) fn write_element_namespaces(
                 out.push_str(" xmlns=\"");
                 push_xml_escaped(out, ns.uri(), true);
                 out.push('"');
-            }
+            },
             Some(prefix) => {
                 out.push_str(" xmlns:");
                 out.push_str(prefix);
                 out.push_str("=\"");
                 push_xml_escaped(out, ns.uri(), true);
                 out.push('"');
-            }
+            },
         }
     }
 }
@@ -9401,12 +9039,8 @@ pub(crate) fn write_attr_qname(
 
 pub(crate) fn write_elem_qname(out: &mut String, node: roxmltree::Node<'_, '_>) {
     if let Some(ns) = node.tag_name().namespace() {
-        let is_default = node
-            .namespaces()
-            .any(|n| n.name().is_none() && n.uri() == ns);
-        if !is_default
-            && let Some(prefix) = node.lookup_prefix(ns)
-        {
+        let is_default = node.namespaces().any(|n| n.name().is_none() && n.uri() == ns);
+        if !is_default && let Some(prefix) = node.lookup_prefix(ns) {
             out.push_str(prefix);
             out.push(':');
         }
@@ -9441,9 +9075,7 @@ fn filter_inline_style(
                 && (prop.eq_ignore_ascii_case("opacity")
                     || prop.eq_ignore_ascii_case("visibility")
                     || prop.eq_ignore_ascii_case("display")))
-            || drop_extra_props
-                .iter()
-                .any(|(p, _)| prop.eq_ignore_ascii_case(p))
+            || drop_extra_props.iter().any(|(p, _)| prop.eq_ignore_ascii_case(p))
         {
             continue;
         }
@@ -9595,9 +9227,7 @@ fn build_mixed_layer_tree(
             if let Some(ops) = dom.ops_by_node.get(&idx) {
                 for &op in ops {
                     if let Some(TreeBuildItem::Leaf {
-                        is_cc,
-                        ops: last_ops,
-                        ..
+                        is_cc, ops: last_ops, ..
                     }) = group_children.last_mut()
                         && *is_cc == op.is_cc
                     {
@@ -9764,8 +9394,7 @@ fn write_filtered_svg_node(
     } else {
         None
     };
-    let baked_container = if !is_inert_node && !is_kept_leaf && !is_hidden_stub && bake_resolved_paint
-    {
+    let baked_container = if !is_inert_node && !is_kept_leaf && !is_hidden_stub && bake_resolved_paint {
         dom.baked_container.get(&id_idx)
     } else {
         None
@@ -9973,10 +9602,8 @@ fn emit_tree_items(
                 ops,
                 stripped_opacity_nodes,
             } => {
-                let active_ops: std::collections::HashSet<(usize, PaintChannel)> = ops
-                    .iter()
-                    .map(|op| (op.node_idx, op.channel))
-                    .collect();
+                let active_ops: std::collections::HashSet<(usize, PaintChannel)> =
+                    ops.iter().map(|op| (op.node_idx, op.channel)).collect();
                 let mut svg = String::with_capacity(resolved_len);
                 write_filtered_svg_node(
                     &mut svg,
@@ -9995,7 +9622,7 @@ fn emit_tree_items(
                 let leaf_idx = leaves.len();
                 leaves.push((*is_cc, svg));
                 out.push(LayerTopologyNode::Leaf(leaf_idx));
-            }
+            },
             TreeBuildItem::Group { opacity, children } => {
                 let group_idx = group_opacities.len();
                 group_opacities.push(*opacity);
@@ -10015,7 +9642,7 @@ fn emit_tree_items(
                     group_idx,
                     children: child_nodes,
                 });
-            }
+            },
         }
     }
     out
@@ -10056,9 +9683,7 @@ pub(crate) fn collect_translucent_group_ordinals(
         if resolved.display_none {
             return;
         }
-        if resolved.local_opacity < 1.0 - 1e-4
-            || (include_animated && resolved.local_opacity_animated)
-        {
+        if resolved.local_opacity < 1.0 - 1e-4 || (include_animated && resolved.local_opacity_animated) {
             out.insert(my_ord);
         }
         for child in node.children().filter(|c| c.is_element()) {
@@ -10145,9 +9770,7 @@ fn split_mixed_current_color_layers_inner(
         if let Some(style) = n.attribute("style") {
             let mut has_blend = false;
             apply_style_decls(style, |prop, val| {
-                if prop.eq_ignore_ascii_case("mix-blend-mode")
-                    && !val.trim().eq_ignore_ascii_case("normal")
-                {
+                if prop.eq_ignore_ascii_case("mix-blend-mode") && !val.trim().eq_ignore_ascii_case("normal") {
                     has_blend = true;
                 }
             });
@@ -10336,7 +9959,8 @@ mod tests {
 
     #[test]
     fn ensure_view_box_injects_missing_viewbox_from_dimensions() {
-        let without = r#"<svg xmlns="http://www.w3.org/2000/svg" width="512px" height="512px"><path d="M0 0"/></svg>"#;
+        let without =
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="512px" height="512px"><path d="M0 0"/></svg>"#;
         assert_eq!(
             ensure_view_box(without),
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="512px" height="512px" viewBox="0 0 512 512"><path d="M0 0"/></svg>"#,
@@ -10436,10 +10060,7 @@ mod tests {
         );
 
         let devicon = r##"<svg><path fill="var(--darkreader-background-00a8f4, #0086c3)"/></svg>"##;
-        assert_eq!(
-            resolve_css_var_fallbacks(devicon),
-            r##"<svg><path fill="#0086c3"/></svg>"##
-        );
+        assert_eq!(resolve_css_var_fallbacks(devicon), r##"<svg><path fill="#0086c3"/></svg>"##);
 
         let nested = r#"<svg><path fill="var(--accent, rgb(10, 20, 30))"/></svg>"#;
         assert_eq!(
@@ -10509,7 +10130,8 @@ mod tests {
         }
 
         // Opaque alpha paints and explicit fill-opacity remain normalizable
-        let opaque_alpha = r##"<svg viewBox="0 0 24 24"><path fill="#000000ff" fill-opacity="0.5" d="M0 0h24v24z"/></svg>"##;
+        let opaque_alpha =
+            r##"<svg viewBox="0 0 24 24"><path fill="#000000ff" fill-opacity="0.5" d="M0 0h24v24z"/></svg>"##;
         assert!(supports_color_adaptive(opaque_alpha));
         assert_eq!(
             recolor_adaptive(opaque_alpha, white),
@@ -10530,10 +10152,7 @@ mod tests {
             r#"<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"/>"#
         );
         let present = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>"#;
-        assert!(matches!(
-            ensure_svg_xmlns(present),
-            std::borrow::Cow::Borrowed(_)
-        ));
+        assert!(matches!(ensure_svg_xmlns(present), std::borrow::Cow::Borrowed(_)));
     }
 
     #[test]
@@ -10770,8 +10389,8 @@ mod tests {
             let opt = resvg::usvg::Options::default();
             let tree = resvg::usvg::Tree::from_data(svg_bytes, &opt, &resvg::usvg::Resolvers::default())
                 .map_err(|e| format!("usvg parse error: {e}"))?;
-            let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size)
-                .ok_or_else(|| "invalid pixmap size".to_owned())?;
+            let mut pixmap =
+                resvg::tiny_skia::Pixmap::new(size, size).ok_or_else(|| "invalid pixmap size".to_owned())?;
             let tree_size = tree.size();
             let scale = (size as f32 / tree_size.width()).min(size as f32 / tree_size.height());
             let tx = (size as f32 - tree_size.width() * scale) * 0.5;
@@ -10818,18 +10437,15 @@ mod tests {
                             }
                         }
                         buf
-                    }
-                    LayerTopologyNode::Group {
-                        group_idx,
-                        children,
-                    } => {
+                    },
+                    LayerTopologyNode::Group { group_idx, children } => {
                         let mut buf = composite_tree(children, leaves, group_opacities, tint, size);
                         let op = group_opacities[*group_idx];
                         for v in &mut buf {
                             *v *= op;
                         }
                         buf
-                    }
+                    },
                 };
                 // Premultiplied source-over: `child_buf` over `acc`.
                 for px in 0..(size as usize * size as usize) {
@@ -10846,22 +10462,13 @@ mod tests {
         }
 
         let assert_full_image_matches = |label: &str, markup: &str| {
-            let with_root_color = markup.replacen(
-                "<svg ",
-                &format!("<svg color=\"{}\" ", tint_rgb.hex()),
-                1,
-            );
+            let with_root_color = markup.replacen("<svg ", &format!("<svg color=\"{}\" ", tint_rgb.hex()), 1);
             let orig_pixels = rasterize_svg_resvg(with_root_color.as_bytes(), 64)
                 .unwrap_or_else(|e| panic!("{label}: orig rasterize failed: {e}"));
             let split = split_mixed_current_color_layers(markup)
                 .unwrap_or_else(|| panic!("{label}: expected mixed split"));
-            let comp = composite_tree(
-                &split.topology,
-                &split.leaves,
-                &split.group_opacities,
-                (tr, tg, tb),
-                64,
-            );
+            let comp =
+                composite_tree(&split.topology, &split.leaves, &split.group_opacities, (tr, tg, tb), 64);
             let mut max_diff = 0_u8;
             for px in 0..(64 * 64) {
                 let o = px * 4;
@@ -10905,7 +10512,9 @@ mod tests {
         let utf8_css = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>.ink { fill: currentColor !important; } .label { font-family: "!Noto中文"; }</style><rect class="ink" x="2" y="2" width="12" height="28" style="fill:#00ff00"/><rect x="18" y="2" width="12" height="28" fill="#ff0000"/></svg>"##;
         assert_full_image_matches("F-01 UTF-8 bang in style string", utf8_css);
         assert_eq!(
-            strip_important_from_style_text(r#".a{font-family:"!Noto中文";fill:red !important;stop-color:blue !important}/* !important */.b{fill:!Noto中文}"#),
+            strip_important_from_style_text(
+                r#".a{font-family:"!Noto中文";fill:red !important;stop-color:blue !important}/* !important */.b{fill:!Noto中文}"#
+            ),
             r#".a{font-family:"!Noto中文";fill:red ;stop-color:blue !important}/* !important */.b{fill:!Noto中文}"#
         );
 
@@ -10964,7 +10573,10 @@ mod tests {
 
         // R15 A-02: Active leaf must NOT add `stroke="none"` XML attr that triggers `rect[stroke] { opacity: 0; }`.
         let attr_sel_active = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>rect[stroke] { opacity: 0; }</style><defs><mask id="m"><rect width="32" height="32" fill="white"/></mask></defs><rect x="0" y="0" width="16" height="32" fill="currentColor" mask="url(#m)"/><rect x="16" y="0" width="16" height="32" fill="#ff0000"/></svg>"##;
-        assert_full_image_matches("R15 A-02 active leaf preserves XML attrs for rect[stroke]", attr_sel_active);
+        assert_full_image_matches(
+            "R15 A-02 active leaf preserves XML attrs for rect[stroke]",
+            attr_sel_active,
+        );
     }
 
     #[test]
@@ -11282,7 +10894,10 @@ mod tests {
         assert!(!has_current_color(title_cc));
         assert!(supports_color_adaptive(title_cc));
         let recolored_title = recolor_adaptive(title_cc, Rgb::new(255, 0, 0));
-        assert!(recolored_title.contains("<title>currentColor example</title>"), "{recolored_title}");
+        assert!(
+            recolored_title.contains("<title>currentColor example</title>"),
+            "{recolored_title}"
+        );
         assert!(recolored_title.contains(r##"fill="#ff0000""##), "{recolored_title}");
 
         // R22-01: `<defs fill="white"><mask id="m"><rect/></mask></defs>` with implicit-black outer rect
@@ -11482,8 +11097,7 @@ mod tests {
         let encoded_ns = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/s&#118;g" viewBox="0 0 24 24"><s:style>rect { fill:currentColor }</s:style><rect width="12" height="12"/><circle cx="18" cy="18" r="4" fill="currentColor"/></svg>"#;
         let recolored_enc_ns = recolor_adaptive(encoded_ns, Rgb::new(255, 0, 0));
         assert!(
-            !recolored_enc_ns.contains("currentColor")
-                && recolored_enc_ns.matches("#ff0000").count() == 2,
+            !recolored_enc_ns.contains("currentColor") && recolored_enc_ns.matches("#ff0000").count() == 2,
             "encoded SVG namespace URI must decode before recognizing <s:style>: {recolored_enc_ns}"
         );
 
@@ -11500,7 +11114,10 @@ mod tests {
             );
         }
         assert_eq!(decode_xml_attr_cow("&#000000035;&#x000000023;").as_ref(), "##");
-        assert_eq!(decode_xml_attr_cow("&#xD800;&#x110000;&#0;&#35").as_ref(), "&#xD800;&#x110000;&#0;&#35");
+        assert_eq!(
+            decode_xml_attr_cow("&#xD800;&#x110000;&#0;&#35").as_ref(),
+            "&#xD800;&#x110000;&#0;&#35"
+        );
 
         // R33-01 (P1): Unicode XML namespace prefixes (`<图:g>`, `<中文前缀:rect>`) must never panic
         // during monochrome normalization or adaptive recoloring and must remain valid XML.
@@ -11562,8 +11179,7 @@ mod tests {
         let explicit_stop_sel = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>stop[stop-color^="#"] { stop-opacity:0 }</style><defs><linearGradient id="g"><stop offset="0" stop-color="black"/><stop offset="1" stop-color="black"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/></svg>"##;
         let recolored_exp_stop = recolor_adaptive(explicit_stop_sel, Rgb::new(255, 0, 0));
         assert!(
-            recolored_exp_stop.contains(r#"stop-color="black""#)
-                && !recolored_exp_stop.contains("#ff0000"),
+            recolored_exp_stop.contains(r#"stop-color="black""#) && !recolored_exp_stop.contains("#ff0000"),
             "R35-10: must not rewrite stop-color=black into #ff0000 under [stop-color^=\"#\"]: {recolored_exp_stop}"
         );
 
@@ -11577,13 +11193,31 @@ mod tests {
             .find(|n| n.is_element() && n.tag_name().name() == "rect")
             .unwrap();
         assert_eq!(selector_specificity_if_matches_ns(r"#a\2e b", esc_rect, None), Some((1, 0, 0)));
-        assert_eq!(selector_specificity_if_matches_ns(r"#a\00002eb", esc_rect, None), Some((1, 0, 0)));
+        assert_eq!(
+            selector_specificity_if_matches_ns(r"#a\00002eb", esc_rect, None),
+            Some((1, 0, 0))
+        );
         assert_eq!(selector_specificity_if_matches_ns(r".c\2e d", esc_rect, None), Some((0, 1, 0)));
-        assert_eq!(selector_specificity_if_matches_ns(r"#a #a\2e b", esc_rect, None), Some((2, 0, 0)));
-        assert_eq!(selector_specificity_if_matches_ns(r"rect[data-key=a\2e b]", esc_rect, None), Some((0, 1, 1)));
-        assert_eq!(selector_specificity_if_matches_ns(r"rect[data-key=A\2e B i]", esc_rect, None), Some((0, 1, 1)));
-        assert_eq!(selector_specificity_if_matches_ns(r"rect[data-key=A\2e B s]", esc_rect, None), None);
-        assert_eq!(selector_specificity_if_matches_ns(r"rect[data-key=a\2e b extra]", esc_rect, None), None);
+        assert_eq!(
+            selector_specificity_if_matches_ns(r"#a #a\2e b", esc_rect, None),
+            Some((2, 0, 0))
+        );
+        assert_eq!(
+            selector_specificity_if_matches_ns(r"rect[data-key=a\2e b]", esc_rect, None),
+            Some((0, 1, 1))
+        );
+        assert_eq!(
+            selector_specificity_if_matches_ns(r"rect[data-key=A\2e B i]", esc_rect, None),
+            Some((0, 1, 1))
+        );
+        assert_eq!(
+            selector_specificity_if_matches_ns(r"rect[data-key=A\2e B s]", esc_rect, None),
+            None
+        );
+        assert_eq!(
+            selector_specificity_if_matches_ns(r"rect[data-key=a\2e b extra]", esc_rect, None),
+            None
+        );
 
         // R36-15: Direct `currentColor` / `current&#67;olor` recoloring must NOT rewrite
         // `stop-color` to `#ff0000` when `stop[stop-color^="#"] { stop-opacity:0 }` is present;
@@ -11643,10 +11277,7 @@ mod tests {
                 !supports_color_adaptive(escaped_color),
                 "R38-10: escaped inline color declaration must block root injection: {escaped_color}"
             );
-            assert_eq!(
-                recolor_adaptive(escaped_color, Rgb::new(255, 0, 0)),
-                escaped_color
-            );
+            assert_eq!(recolor_adaptive(escaped_color, Rgb::new(255, 0, 0)), escaped_color);
         }
 
         // R39-10: CSS-escaped paint property (`f\69ll:currentColor`) must be recognized as color-capable.
@@ -11750,7 +11381,10 @@ mod tests {
         let op_unset = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="10" height="10" fill="currentColor"/><rect x="10" width="10" height="10" fill="red" opacity="0" style="opacity:unset"/></svg>"##;
         let op_split = split_mixed_current_color_layers(op_unset).expect("split opacity:unset");
         assert!(
-            op_split.leaves.iter().any(|(is_cc, svg)| !is_cc && svg.contains("x=\"10\"")),
+            op_split
+                .leaves
+                .iter()
+                .any(|(is_cc, svg)| !is_cc && svg.contains("x=\"10\"")),
             "opacity:unset must override opacity=0 and preserve red rect"
         );
 
@@ -11914,7 +11548,10 @@ mod tests {
         // 2. Nested var() fallback with escaped comma in custom property name.
         let esc_comma = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect width="16" height="16" fill="var(--a,var(--b\,c,currentColor))"/></svg>"##;
         let rec_ec = recolor_adaptive(esc_comma, Rgb::new(255, 0, 0));
-        assert!(rec_ec.contains(r##"fill="#ff0000""##), "escaped comma in nested var() must resolve to #ff0000: {rec_ec}");
+        assert!(
+            rec_ec.contains(r##"fill="#ff0000""##),
+            "escaped comma in nested var() must resolve to #ff0000: {rec_ec}"
+        );
 
         // 3. Escaped punctuation before currentColor inside custom property name stays untouched.
         let esc_var_cc = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect width="16" height="16" style="--brand\:currentColor:blue;fill:var(--brand\:currentColor)"/></svg>"##;
@@ -11972,19 +11609,30 @@ mod tests {
         // 1. `@property --brand` with initial-value prevents expanding var(--brand, currentColor).
         let at_prop = r##"<svg xmlns="http://www.w3.org/2000/svg"><style>@property --brand { syntax: "*"; inherits: false; initial-value: red; }</style><rect width="24" height="24" fill="var(--brand,currentColor)"/></svg>"##;
         let rec_ap = recolor_adaptive(at_prop, Rgb::new(0, 0, 255));
-        assert!(rec_ap.contains("var(--brand,currentColor)"), "@property registered var must not expand fallback: {rec_ap}");
+        assert!(
+            rec_ap.contains("var(--brand,currentColor)"),
+            "@property registered var must not expand fallback: {rec_ap}"
+        );
 
         // 2. Defined CSS custom property with unused currentColor fallback does not claim adaptive support.
         let def_var = r##"<svg xmlns="http://www.w3.org/2000/svg" style="--ink:red"><rect width="24" height="24" fill="var(--ink,currentColor)"/></svg>"##;
-        assert!(!supports_color_adaptive(def_var), "defined --ink:red with unused currentColor fallback must not report adaptive support");
+        assert!(
+            !supports_color_adaptive(def_var),
+            "defined --ink:red with unused currentColor fallback must not report adaptive support"
+        );
 
         // 3. ensure_view_box preserves markup when `<style>` contains `[viewBox]` attribute selector.
         let vb_sel = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><style>svg[viewBox] rect { display:none }</style><rect width="24" height="24" fill="red"/></svg>"##;
-        assert_eq!(ensure_view_box(vb_sel), vb_sel, "ensure_view_box must not activate svg[viewBox] rule");
+        assert_eq!(
+            ensure_view_box(vb_sel),
+            vb_sel,
+            "ensure_view_box must not activate svg[viewBox] rule"
+        );
 
         // 4. split_mixed_current_color_layers preserves ancestor `svg { fill:white !important }` inherited into `<defs><mask>`.
         let anc_imp_mask = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" style="fill:black"><style>svg { fill:white !important }</style><defs><mask id="m"><rect width="50" height="50"/></mask></defs><rect width="50" height="50" fill="currentColor" mask="url(#m)"/><rect x="50" width="50" height="50" fill="red"/></svg>"##;
-        let aim_split = split_mixed_current_color_layers(anc_imp_mask).expect("split ancestor !important mask");
+        let aim_split =
+            split_mixed_current_color_layers(anc_imp_mask).expect("split ancestor !important mask");
         assert!(
             aim_split.leaves[0].1.contains("fill:white"),
             "inert <defs> must bake inherited !important fill:white: {}",
@@ -12006,28 +11654,48 @@ mod tests {
         // 1. Inline `--ink` on sibling `<g>` does not block fallback resolution on outside `<rect>`.
         let scoped_var = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><g style="--ink:blue"><rect width="10" height="10" fill="var(--ink,currentColor)"/></g><rect x="10" width="10" height="10" fill="var(--ink,currentColor)" stroke="currentColor"/></svg>"##;
         let rec_sv = recolor_adaptive(scoped_var, Rgb::new(255, 0, 0));
-        assert!(rec_sv.contains(r#"fill="var(--ink,currentColor)""#), "scoped <g> rect must keep var(--ink,...): {rec_sv}");
-        assert!(rec_sv.contains(r##"fill="#ff0000""##), "outside rect must resolve fallback to #ff0000: {rec_sv}");
+        assert!(
+            rec_sv.contains(r#"fill="var(--ink,currentColor)""#),
+            "scoped <g> rect must keep var(--ink,...): {rec_sv}"
+        );
+        assert!(
+            rec_sv.contains(r##"fill="#ff0000""##),
+            "outside rect must resolve fallback to #ff0000: {rec_sv}"
+        );
 
         // 2. recolor_data_uri resolves undefined var(--ink, currentColor) fallback.
         let uri = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_uri = recolor_data_uri(uri, Rgb::new(255, 0, 0));
-        assert!(rec_uri.contains("%23ff0000"), "recolor_data_uri must resolve undefined var() fallback to %23ff0000: {rec_uri}");
+        assert!(
+            rec_uri.contains("%23ff0000"),
+            "recolor_data_uri must resolve undefined var() fallback to %23ff0000: {rec_uri}"
+        );
 
         // 3. ensure_view_box respects inline CSS `style="width:24px;height:24px"` overriding XML 48x48.
         let css_dim = r##"<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" style="width:24px;height:24px"><rect width="24" height="24" fill="red"/></svg>"##;
         let vb_out = ensure_view_box(css_dim);
-        assert!(vb_out.contains(r#"viewBox="0 0 24 24""#), "ensure_view_box must use inline CSS 24x24: {vb_out}");
+        assert!(
+            vb_out.contains(r#"viewBox="0 0 24 24""#),
+            "ensure_view_box must use inline CSS 24x24: {vb_out}"
+        );
 
         // 4. Inert `#tile { fill: inherit !important }` preserves `fill:inherit` for `<use>` instances.
         let use_inh = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><style>#tile { fill: inherit !important }</style><defs fill="black"><rect id="tile" width="20" height="20"/><mask id="m"><use href="#tile" fill="white"/></mask></defs><rect width="20" height="20" fill="currentColor" mask="url(#m)"/><rect x="20" width="20" height="20" fill="red"/></svg>"##;
         let ui_split = split_mixed_current_color_layers(use_inh).expect("split use inherit");
-        assert!(ui_split.leaves[0].1.contains("fill:inherit"), "#tile must bake fill:inherit, not fill:black: {}", ui_split.leaves[0].1);
+        assert!(
+            ui_split.leaves[0].1.contains("fill:inherit"),
+            "#tile must bake fill:inherit, not fill:black: {}",
+            ui_split.leaves[0].1
+        );
 
         // 5. Inherited font-relative `stroke-width="1em"` is not re-baked onto child with different `font-size`.
         let em_sw = r##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><style>rect { stroke: red !important }</style><g font-size="10px" stroke-width="1em"><rect x="30" y="30" width="60" height="60" font-size="40px" fill="currentColor"/></g></svg>"##;
         let es_split = split_mixed_current_color_layers(em_sw).expect("split em stroke-width");
-        assert!(!es_split.leaves[1].1.contains("stroke-width:1em;"), "must not bake inherited 1em onto child rect: {}", es_split.leaves[1].1);
+        assert!(
+            !es_split.leaves[1].1.contains("stroke-width:1em;"),
+            "must not bake inherited 1em onto child rect: {}",
+            es_split.leaves[1].1
+        );
     }
 
     #[test]
@@ -12035,27 +11703,49 @@ mod tests {
         // 1. recolor_data_uri preserves trailing `#fragment` outside percent-encoded SVG payload.
         let frag_uri = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/svg%3E#v";
         let rec_frag = recolor_data_uri(frag_uri, Rgb::new(255, 0, 0));
-        assert!(rec_frag.ends_with("#v"), "recolor_data_uri must keep #v fragment unencoded: {rec_frag}");
-        assert!(!rec_frag.contains("%23v"), "recolor_data_uri must not percent-encode #v into SVG: {rec_frag}");
-        assert!(rec_frag.contains("%23ff0000"), "recolor_data_uri must recolor fallback to %23ff0000: {rec_frag}");
+        assert!(
+            rec_frag.ends_with("#v"),
+            "recolor_data_uri must keep #v fragment unencoded: {rec_frag}"
+        );
+        assert!(
+            !rec_frag.contains("%23v"),
+            "recolor_data_uri must not percent-encode #v into SVG: {rec_frag}"
+        );
+        assert!(
+            rec_frag.contains("%23ff0000"),
+            "recolor_data_uri must recolor fallback to %23ff0000: {rec_frag}"
+        );
 
         // 2. Non-`<defs>` element targeted by `<use style="--ink:red">` keeps `var(--ink,currentColor)`.
         let use_var = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect id="r" width="10" height="10" fill="var(--ink,currentColor)"/><use href="#r" x="10" style="--ink:blue"/></svg>"##;
         let rec_uv = recolor_adaptive(use_var, Rgb::new(255, 0, 0));
-        assert!(rec_uv.contains(r#"fill="var(--ink,currentColor)""#), "<use>-referenced rect must keep var(--ink,currentColor): {rec_uv}");
+        assert!(
+            rec_uv.contains(r#"fill="var(--ink,currentColor)""#),
+            "<use>-referenced rect must keep var(--ink,currentColor): {rec_uv}"
+        );
 
         // 3. `visibility="hidden"` leaf inside `clipPathUnits="objectBoundingBox"` refuses split cleanly.
         let hidden_obb = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><defs><clipPath id="c" clipPathUnits="objectBoundingBox"><rect width="0.5" height="1"/></clipPath></defs><g clip-path="url(#c)"><rect width="50" height="50" fill="currentColor"/><rect x="50" width="50" height="50" fill="red"/><rect x="100" width="100" height="50" visibility="hidden" fill="blue"/></g></svg>"##;
-        assert!(split_mixed_current_color_layers(hidden_obb).is_none(), "hidden leaf under OBB clipPath must decline split");
+        assert!(
+            split_mixed_current_color_layers(hidden_obb).is_none(),
+            "hidden leaf under OBB clipPath must decline split"
+        );
 
         // 4. `alpha_mask_subtree_uses_external_current_color` handles `url(#p) fallback` syntax.
         let pat_fb = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><defs><mask id="lm"><rect width="10" height="10" fill="currentColor"/></mask><pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="white" mask="url(#lm)"/></pattern><mask id="m" mask-type="alpha"><rect width="20" height="20" fill="url(#p) red"/></mask></defs><rect width="20" height="20" fill="blue" mask="url(#m)"/><rect width="5" height="5" fill="currentColor"/></svg>"##;
-        assert!(split_mixed_current_color_layers(pat_fb).is_none(), "alpha mask referencing url(#p) with fallback whose pattern uses luminance currentColor mask must decline split");
+        assert!(
+            split_mixed_current_color_layers(pat_fb).is_none(),
+            "alpha mask referencing url(#p) with fallback whose pattern uses luminance currentColor mask must decline split"
+        );
 
         // 5. `style="stroke-width:inherit"` on child inheriting `1em` is preserved when `baked.stroke_width` is `None`.
         let inh_em = r##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><style>rect { stroke: red !important }</style><g font-size="10px" stroke-width="1em"><rect x="30" y="30" width="60" height="60" font-size="40px" stroke-width="0" style="stroke-width:inherit" fill="currentColor"/></g></svg>"##;
         let inh_split = split_mixed_current_color_layers(inh_em).expect("split inherit em stroke-width");
-        assert!(inh_split.leaves[1].1.contains("stroke-width:inherit"), "must preserve inline stroke-width:inherit when baked.stroke_width is None: {}", inh_split.leaves[1].1);
+        assert!(
+            inh_split.leaves[1].1.contains("stroke-width:inherit"),
+            "must preserve inline stroke-width:inherit when baked.stroke_width is None: {}",
+            inh_split.leaves[1].1
+        );
     }
 
     #[test]
@@ -12063,21 +11753,36 @@ mod tests {
         // 1. Unmatched CSS rule `.other { --ink: blue }` does not block `var(--ink,currentColor)` fallback.
         let dead_rule = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Cstyle%3E.other%7B--ink:blue%7D%3C/style%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_dead = recolor_data_uri(dead_rule, Rgb::new(255, 0, 0));
-        assert!(rec_dead.contains("%23ff0000"), "unmatched .other rule must not block fallback expansion: {rec_dead}");
+        assert!(
+            rec_dead.contains("%23ff0000"),
+            "unmatched .other rule must not block fallback expansion: {rec_dead}"
+        );
 
         // 2. Attribute selector protecting `fill="var(--ink,currentColor)"` still injects root `color="#ff0000"`.
         let attr_sel_var = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Cstyle%3Erect%5Bfill=%22var(--ink,currentColor)%22%5D%7Bopacity:.5%7D%3C/style%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_asv = recolor_data_uri(attr_sel_var, Rgb::new(255, 0, 0));
-        assert!(rec_asv.contains("color%3D%22%23ff0000%22"), "must inject root color when attr selector protects var(--ink,currentColor): {rec_asv}");
-        assert!(rec_asv.contains("var(--ink,currentColor)"), "must preserve fill attribute for selector match: {rec_asv}");
+        assert!(
+            rec_asv.contains("color%3D%22%23ff0000%22"),
+            "must inject root color when attr selector protects var(--ink,currentColor): {rec_asv}"
+        );
+        assert!(
+            rec_asv.contains("var(--ink,currentColor)"),
+            "must preserve fill attribute for selector match: {rec_asv}"
+        );
 
         // 3. `opacity="0"` child under `objectBoundingBox` clipPath refuses split so bbox is not shrunk.
         let op0_obb = r##"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="10"><defs><clipPath id="c" clipPathUnits="objectBoundingBox"><rect width="0.5" height="1"/></clipPath></defs><g clip-path="url(#c)" fill="currentColor"><rect width="10" height="10"/><rect x="10" width="10" height="10" opacity="0"/></g><rect x="20" width="10" height="10" fill="red"/></svg>"##;
-        assert!(split_mixed_current_color_layers(op0_obb).is_none(), "opacity=0 child under OBB clipPath must decline split");
+        assert!(
+            split_mixed_current_color_layers(op0_obb).is_none(),
+            "opacity=0 child under OBB clipPath must decline split"
+        );
 
         // 4. Rendered leaf containing a `<linearGradient>` resource refuses split so resource is not deleted.
         let leaf_grad = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="10" height="10" fill="currentColor"><linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient></rect><rect x="10" width="10" height="10" fill="url(#g) blue"/></svg>"##;
-        assert!(split_mixed_current_color_layers(leaf_grad).is_none(), "rendered leaf containing inert gradient must decline split");
+        assert!(
+            split_mixed_current_color_layers(leaf_grad).is_none(),
+            "rendered leaf containing inert gradient must decline split"
+        );
     }
 
     #[test]
@@ -12085,32 +11790,57 @@ mod tests {
         // 1. `@keyframes` declaring `--ink` prevents expanding `var(--ink,currentColor)` and injects root color.
         let kf_var = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><style>@keyframes blink { 0% { --ink: red } 100% { --ink: blue } } rect { animation: blink 1s infinite }</style><rect width="24" height="24" fill="var(--ink,currentColor)"/></svg>"##;
         let rec_kf = recolor_adaptive(kf_var, Rgb::new(0, 255, 0));
-        assert!(rec_kf.contains(r#"fill="var(--ink,currentColor)""#), "@keyframes --ink must keep var(--ink,currentColor): {rec_kf}");
-        assert!(rec_kf.contains(r##"color="#00ff00""##), "must inject root color #00ff00 for fallback: {rec_kf}");
+        assert!(
+            rec_kf.contains(r#"fill="var(--ink,currentColor)""#),
+            "@keyframes --ink must keep var(--ink,currentColor): {rec_kf}"
+        );
+        assert!(
+            rec_kf.contains(r##"color="#00ff00""##),
+            "must inject root color #00ff00 for fallback: {rec_kf}"
+        );
 
         // 2. `<use>` instances where only one defines `--ink` still recolors the other via root `color`.
         let use_uri = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2248%22%20height=%2224%22%3E%3Cdefs%3E%3Crect%20id=%22r%22%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/defs%3E%3Cuse%20href=%22%23r%22%20style=%22--ink:lime%22/%3E%3Cuse%20href=%22%23r%22%20x=%2224%22/%3E%3C/svg%3E";
         let rec_uu = recolor_data_uri(use_uri, Rgb::new(255, 0, 0));
-        assert!(rec_uu.contains("color%3D%22%23ff0000%22"), "must inject root color for un-overridden <use> instance: {rec_uu}");
-        assert!(rec_uu.contains("var(--ink,currentColor)"), "must preserve var(--ink,currentColor) for lime <use> instance: {rec_uu}");
+        assert!(
+            rec_uu.contains("color%3D%22%23ff0000%22"),
+            "must inject root color for un-overridden <use> instance: {rec_uu}"
+        );
+        assert!(
+            rec_uu.contains("var(--ink,currentColor)"),
+            "must preserve var(--ink,currentColor) for lime <use> instance: {rec_uu}"
+        );
 
         // 3. Unregistered `--ink: initial` is guaranteed-invalid and expands `var(--ink,currentColor)`.
         let init_uri = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20style=%22--ink:initial;fill:var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_init = recolor_data_uri(init_uri, Rgb::new(255, 0, 0));
-        assert!(rec_init.contains("%23ff0000"), "--ink:initial must expand fallback to %23ff0000: {rec_init}");
+        assert!(
+            rec_init.contains("%23ff0000"),
+            "--ink:initial must expand fallback to %23ff0000: {rec_init}"
+        );
 
         // 4. `fill-opacity="0"` leaf under `objectBoundingBox` clipPath declines split so OBB is not shrunk.
         let fo0_obb = r##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><defs><clipPath id="c" clipPathUnits="objectBoundingBox"><rect width=".5" height="1"/></clipPath></defs><g clip-path="url(#c)" fill="currentColor"><rect width="50" height="40"/><rect x="50" width="50" height="40" fill-opacity="0"/></g><rect x="100" width="20" height="40" fill="red"/></svg>"##;
-        assert!(split_mixed_current_color_layers(fo0_obb).is_none(), "fill-opacity=0 leaf under OBB clipPath must decline split");
+        assert!(
+            split_mixed_current_color_layers(fo0_obb).is_none(),
+            "fill-opacity=0 leaf under OBB clipPath must decline split"
+        );
 
         // 5. `<mask fill="inherit">` under `<svg>` with `fill:white !important` bakes `fill:white` instead of `fill:inherit`.
         let mask_imp = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40" style="fill:black"><style>svg { fill:white !important }</style><mask id="m" fill="inherit"><rect width="80" height="40"/></mask><rect width="80" height="40" fill="currentColor" mask="url(#m)"/><rect x="80" width="20" height="40" fill="red"/></svg>"##;
         let mi_split = split_mixed_current_color_layers(mask_imp).expect("split mask boundary !important");
-        assert!(mi_split.leaves[0].1.contains("fill:white"), "mask boundary must bake resolved ancestor fill:white, not inherit: {}", mi_split.leaves[0].1);
+        assert!(
+            mi_split.leaves[0].1.contains("fill:white"),
+            "mask boundary must bake resolved ancestor fill:white, not inherit: {}",
+            mi_split.leaves[0].1
+        );
 
         // 6. Inline CSS `style="stroke:currentColor;stroke-width:8"` inside `<g clip-path>` marks clip unsafe and declines split.
         let inline_st_clip = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><defs><clipPath id="c"><path d="M4.5 4h1v8h-1Z M6.5 4h1v8h-1Z M8.5 4h1v8h-1Z M10.5 4h1v8h-1Z"/></clipPath></defs><g clip-path="url(#c)"><rect x="4" y="4" width="8" height="8" fill="red" style="stroke:currentColor;stroke-width:8"/></g></svg>"##;
-        assert!(split_mixed_current_color_layers(inline_st_clip).is_none(), "inline stroked mixed-paint child under userSpaceOnUse clipPath must decline split");
+        assert!(
+            split_mixed_current_color_layers(inline_st_clip).is_none(),
+            "inline stroked mixed-paint child under userSpaceOnUse clipPath must decline split"
+        );
     }
 
     #[test]
@@ -12118,22 +11848,37 @@ mod tests {
         // 1. Stylesheet `--ink: red !important` beats inline normal `--ink: initial`.
         let imp_var = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><style>rect{--ink:red!important}</style><rect width="24" height="24" style="--ink:initial;fill:var(--ink,currentColor)"/></svg>"##;
         let rec_iv = recolor_adaptive(imp_var, Rgb::new(0, 0, 255));
-        assert!(rec_iv.contains("var(--ink,currentColor)"), "!important --ink must beat inline --ink:initial: {rec_iv}");
-        assert!(!rec_iv.contains("#0000ff"), "must not replace fixed red --ink with #0000ff: {rec_iv}");
+        assert!(
+            rec_iv.contains("var(--ink,currentColor)"),
+            "!important --ink must beat inline --ink:initial: {rec_iv}"
+        );
+        assert!(
+            !rec_iv.contains("#0000ff"),
+            "must not replace fixed red --ink with #0000ff: {rec_iv}"
+        );
 
         // 2. Inactive `@media print` does not define `--ink` for screen rendering.
         let media_print = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Cstyle%3E@media%20print%7Brect%7B--ink:red%7D%7D%3C/style%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_mp = recolor_data_uri(media_print, Rgb::new(0, 0, 255));
-        assert!(rec_mp.contains("%230000ff"), "@media print --ink must not block fallback recolor: {rec_mp}");
+        assert!(
+            rec_mp.contains("%230000ff"),
+            "@media print --ink must not block fallback recolor: {rec_mp}"
+        );
 
         // 3. Unregistered `--ink: unset` with no ancestor definition expands `var(--ink,currentColor)`.
         let unset_var = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20style=%22--ink:unset;fill:var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_uv = recolor_data_uri(unset_var, Rgb::new(255, 0, 0));
-        assert!(rec_uv.contains("%23ff0000"), "--ink:unset without ancestor def must expand fallback to %23ff0000: {rec_uv}");
+        assert!(
+            rec_uv.contains("%23ff0000"),
+            "--ink:unset without ancestor def must expand fallback to %23ff0000: {rec_uv}"
+        );
 
         // 4. Hidden leaf under `maskContentUnits="objectBoundingBox"` declines mixed-color split so OBB is preserved.
         let obb_mask_hidden = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><defs><mask id="m" maskContentUnits="objectBoundingBox"><rect width=".5" height="1" fill="white"/></mask></defs><g mask="url(#m)"><rect width="40" height="40" fill="currentColor"/><rect x="80" width="20" height="40" visibility="hidden"/></g><rect x="90" width="10" height="40" fill="red"/></svg>"##;
-        assert!(split_mixed_current_color_layers(obb_mask_hidden).is_none(), "hidden leaf under OBB mask must decline split");
+        assert!(
+            split_mixed_current_color_layers(obb_mask_hidden).is_none(),
+            "hidden leaf under OBB mask must decline split"
+        );
     }
 
     #[test]
@@ -12141,28 +11886,51 @@ mod tests {
         // 1. Guaranteed-invalid custom prop chain `--ink: var(--theme)` expands `var(--ink, currentColor)`.
         let invalid_chain = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20style=%22--ink:var(--theme);fill:var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_ic = recolor_data_uri(invalid_chain, Rgb::new(255, 0, 0));
-        assert!(rec_ic.contains("%23ff0000"), "undefined var(--theme) makes --ink invalid and must recolor fallback to %23ff0000: {rec_ic}");
+        assert!(
+            rec_ic.contains("%23ff0000"),
+            "undefined var(--theme) makes --ink invalid and must recolor fallback to %23ff0000: {rec_ic}"
+        );
 
         // 2. Inline `--ink: inherit` beats stylesheet `--ink: initial` and keeps ancestor `--ink: blue`.
         let inherit_beats_init = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" style="--ink:blue"><style>rect{--ink:initial}</style><rect width="24" height="24" style="--ink:inherit;fill:var(--ink,currentColor)"/></svg>"##;
         let rec_ibi = recolor_adaptive(inherit_beats_init, Rgb::new(255, 0, 0));
-        assert!(rec_ibi.contains("var(--ink,currentColor)"), "inline --ink:inherit must override stylesheet --ink:initial: {rec_ibi}");
-        assert!(!rec_ibi.contains("#ff0000"), "must not recolor inherited blue --ink to #ff0000: {rec_ibi}");
+        assert!(
+            rec_ibi.contains("var(--ink,currentColor)"),
+            "inline --ink:inherit must override stylesheet --ink:initial: {rec_ibi}"
+        );
+        assert!(
+            !rec_ibi.contains("#ff0000"),
+            "must not recolor inherited blue --ink to #ff0000: {rec_ibi}"
+        );
 
         // 3. Conditional `@media (prefers-color-scheme: dark)` preserves `var(--ink,currentColor)` AND injects root color for light theme.
         let cond_media = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Cstyle%3E@media%20(prefers-color-scheme:dark)%7Brect%7B--ink:white%7D%7D%3C/style%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_cm = recolor_data_uri(cond_media, Rgb::new(255, 0, 0));
-        assert!(rec_cm.contains("var(--ink,currentColor)"), "conditional @media must preserve var(--ink,currentColor) for dark mode: {rec_cm}");
-        assert!(rec_cm.contains("%23ff0000"), "conditional @media must inject root color %23ff0000 for light mode fallback: {rec_cm}");
+        assert!(
+            rec_cm.contains("var(--ink,currentColor)"),
+            "conditional @media must preserve var(--ink,currentColor) for dark mode: {rec_cm}"
+        );
+        assert!(
+            rec_cm.contains("%23ff0000"),
+            "conditional @media must inject root color %23ff0000 for light mode fallback: {rec_cm}"
+        );
 
         // 4. Zero-area horizontal `<line>` with OBB currentColor gradient falls back to fixed `red` (not tinted).
         let obb_line_fb = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><defs><linearGradient id="g"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><rect width="20" height="20" fill="currentColor"/><rect x="30" width="20" height="20" fill="blue"/><line x1="10" y1="40" x2="90" y2="40" stroke="url(#g) red" stroke-width="12"/></svg>"##;
         let split = split_mixed_current_color_layers(obb_line_fb).expect("split mixed obb line fallback");
         // Adjacent fixed leaves (blue rect + horizontal line with OBB gradient red fallback) merge into one fixed leaf.
-        assert_eq!(split.leaves.len(), 2, "blue rect and fixed-fallback line must merge into 1 fixed leaf");
+        assert_eq!(
+            split.leaves.len(),
+            2,
+            "blue rect and fixed-fallback line must merge into 1 fixed leaf"
+        );
         assert!(split.leaves[0].0, "first leaf must be currentColor");
         assert!(!split.leaves[1].0, "second leaf must be fixed");
-        assert!(split.leaves[1].1.contains("<line"), "horizontal line with OBB gradient + red fallback must belong to the fixed leaf: {}", split.leaves[1].1);
+        assert!(
+            split.leaves[1].1.contains("<line"),
+            "horizontal line with OBB gradient + red fallback must belong to the fixed leaf: {}",
+            split.leaves[1].1
+        );
     }
 
     #[test]
@@ -12170,28 +11938,47 @@ mod tests {
         // 1. Inherited computed custom property `--ink: var(--base)` stays valid when child resets `--base: initial`.
         let inh_var = r##"<svg xmlns="http://www.w3.org/2000/svg" style="--base:red;--ink:var(--base)"><rect width="24" height="24" style="--base:initial" fill="var(--ink,currentColor)"/></svg>"##;
         let rec_iv = recolor_adaptive(inh_var, Rgb::new(0, 0, 255));
-        assert!(rec_iv.contains("var(--ink,currentColor)"), "child --base:initial must not invalidate inherited --ink: {rec_iv}");
-        assert!(!rec_iv.contains("#0000ff"), "must keep fixed red --ink instead of recoloring to blue: {rec_iv}");
+        assert!(
+            rec_iv.contains("var(--ink,currentColor)"),
+            "child --base:initial must not invalidate inherited --ink: {rec_iv}"
+        );
+        assert!(
+            !rec_iv.contains("#0000ff"),
+            "must keep fixed red --ink instead of recoloring to blue: {rec_iv}"
+        );
 
         // 2. Self-referential custom property `--ink: var(--ink, red)` is cyclic (guaranteed-invalid), so outer fallback recolors.
         let self_cycle = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20style=%22--ink:var(--ink,red);fill:var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_sc = recolor_data_uri(self_cycle, Rgb::new(0, 0, 255));
-        assert!(rec_sc.contains("%230000ff"), "cyclic --ink:var(--ink,red) must be invalid and recolor outer fallback to %230000ff: {rec_sc}");
+        assert!(
+            rec_sc.contains("%230000ff"),
+            "cyclic --ink:var(--ink,red) must be invalid and recolor outer fallback to %230000ff: {rec_sc}"
+        );
 
         // 3. `<style media="print">` is inactive on screen and must not suppress `currentColor` fallback.
         let style_print = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cstyle%20media=%22print%22%3Erect%7B--ink:red%7D%3C/style%3E%3Crect%20width=%2224%22%20height=%2224%22%20fill=%22var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_sp = recolor_data_uri(style_print, Rgb::new(0, 0, 255));
-        assert!(rec_sp.contains("%230000ff"), "<style media=print> must not define --ink for screen: {rec_sp}");
+        assert!(
+            rec_sp.contains("%230000ff"),
+            "<style media=print> must not define --ink for screen: {rec_sp}"
+        );
 
         // 4. `<rect width="100%" height="100%" fill="url(#g)"/>` with currentColor gradient stays in currentColor leaf.
         let pct_rect_grad = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><defs><linearGradient id="g"><stop stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".5"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="6" cy="6" r="3" fill="currentColor"/><circle cx="18" cy="18" r="3" fill="red"/></svg>"##;
         let prg_split = split_mixed_current_color_layers(pct_rect_grad).expect("split pct rect grad");
         assert_eq!(prg_split.leaves.len(), 2);
-        assert!(prg_split.leaves[0].0 && prg_split.leaves[0].1.contains("<rect"), "100%x100% rect with currentColor gradient must stay in currentColor leaf: {}", prg_split.leaves[0].1);
+        assert!(
+            prg_split.leaves[0].0 && prg_split.leaves[0].1.contains("<rect"),
+            "100%x100% rect with currentColor gradient must stay in currentColor leaf: {}",
+            prg_split.leaves[0].1
+        );
 
         // 5. Filtered child under `<g clip-path>` declines disjoint bbox split so `feOffset` overlap isn't double-clipped.
         let filter_clip = r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"><defs><clipPath id="c"><rect x="4.5" width="1" height="16"/></clipPath><filter id="move" filterUnits="userSpaceOnUse" x="0" y="0" width="32" height="16"><feOffset dx="-16"/></filter></defs><g clip-path="url(#c)"><rect width="16" height="16" fill="currentColor"/><rect x="16" width="16" height="16" fill="red" filter="url(#move)"/></g></svg>"##;
-        assert!(split_mixed_current_color_layers(filter_clip).is_none(), "filtered child inside clipped mixed group must decline split");
+        assert!(
+            split_mixed_current_color_layers(filter_clip).is_none(),
+            "filtered child inside clipped mixed group must decline split"
+        );
     }
 
     #[test]
@@ -12199,24 +11986,40 @@ mod tests {
         // 1. Self-referential custom property `--ink: var(--ink, red)` must NOT have its own RHS rewritten to `red`.
         let self_rhs = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect width="24" height="24" style="--ink:var(--ink,red);fill:var(--ink)"/></svg>"##;
         let rec_sr = recolor_adaptive(self_rhs, Rgb::new(0, 0, 255));
-        assert!(rec_sr.contains("--ink:var(--ink,red)"), "must not rewrite cyclic --ink RHS into --ink:red: {rec_sr}");
+        assert!(
+            rec_sr.contains("--ink:var(--ink,red)"),
+            "must not rewrite cyclic --ink RHS into --ink:red: {rec_sr}"
+        );
 
         // 2. Downstream `--b: var(--a, red)` referencing cyclic `--a: var(--a)` falls back to `red` (valid, not tinted).
         let downstream_fb = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect width="24" height="24" style="--a:var(--a);--b:var(--a,red)" fill="var(--b,currentColor)"/></svg>"##;
         let rec_df = recolor_adaptive(downstream_fb, Rgb::new(0, 0, 255));
-        assert!(rec_df.contains("var(--b,currentColor)"), "valid --b must preserve var(--b,currentColor): {rec_df}");
-        assert!(!rec_df.contains("#0000ff"), "valid --b (red) must not be recolored to #0000ff: {rec_df}");
+        assert!(
+            rec_df.contains("var(--b,currentColor)"),
+            "valid --b must preserve var(--b,currentColor): {rec_df}"
+        );
+        assert!(
+            !rec_df.contains("#0000ff"),
+            "valid --b (red) must not be recolored to #0000ff: {rec_df}"
+        );
 
         // 3. `<style media="not all">` is inactive and must not block direct recolor via its `[fill="currentColor"]` selector.
         let not_all_media = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><style media="not all">rect[fill="currentColor"]{color:red}</style><rect width="24" height="24" fill="currentColor"/></svg>"##;
         let rec_nam = recolor_adaptive(not_all_media, Rgb::new(0, 0, 255));
-        assert!(rec_nam.contains(r##"fill="#0000ff""##), "inactive <style media=\"not all\"> must not block direct recolor: {rec_nam}");
+        assert!(
+            rec_nam.contains(r##"fill="#0000ff""##),
+            "inactive <style media=\"not all\"> must not block direct recolor: {rec_nam}"
+        );
 
         // 4. `<line x1="1px" y1="10" x2="1in" y2="90">` is non-degenerate (`1px != 96px`), so OBB currentColor gradient stays in currentColor leaf.
         let abs_unit_line = r##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100"><defs><linearGradient id="g"><stop stop-color="currentColor"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><rect width="20" height="20" fill="currentColor"/><rect x="30" width="20" height="20" fill="blue"/><line x1="1px" y1="10" x2="1in" y2="90" stroke="url(#g) red" stroke-width="10"/></svg>"##;
         let aul_split = split_mixed_current_color_layers(abs_unit_line).expect("split abs unit line");
         assert_eq!(aul_split.leaves.len(), 3, "expected [currentColor, fixed, currentColor] leaves");
-        assert!(aul_split.leaves[2].0 && aul_split.leaves[2].1.contains("<line"), "1px..1in line must stay in currentColor leaf: {}", aul_split.leaves[2].1);
+        assert!(
+            aul_split.leaves[2].0 && aul_split.leaves[2].1.contains("<line"),
+            "1px..1in line must stay in currentColor leaf: {}",
+            aul_split.leaves[2].1
+        );
     }
 
     #[test]
@@ -12224,31 +12027,50 @@ mod tests {
         // 1. Custom property `--ink: var(--brand, currentColor)` used by `fill: var(--ink)` injects root color.
         let cc_prop = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20style=%22--ink:var(--brand,currentColor);fill:var(--ink)%22/%3E%3C/svg%3E";
         let rec_cp = recolor_data_uri(cc_prop, Rgb::new(255, 0, 0));
-        assert!(rec_cp.contains("%23ff0000"), "custom prop resolving to currentColor must inject root color: {rec_cp}");
+        assert!(
+            rec_cp.contains("%23ff0000"),
+            "custom prop resolving to currentColor must inject root color: {rec_cp}"
+        );
 
         // 2. Conditional `@supports not (display: grid) { rect { --ink: initial } }` must not delete inherited `--ink: red`.
         let supports_init = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" style="--ink:red"><style>@supports not (display: grid){rect{--ink:initial}}</style><rect width="24" height="24" fill="var(--ink,currentColor)"/></svg>"##;
         let rec_si = recolor_adaptive(supports_init, Rgb::new(0, 0, 255));
-        assert!(rec_si.contains("var(--ink,currentColor)"), "@supports initial must not erase inherited --ink: {rec_si}");
+        assert!(
+            rec_si.contains("var(--ink,currentColor)"),
+            "@supports initial must not erase inherited --ink: {rec_si}"
+        );
 
         // 3. Expanding `opacity: var(--alpha, 1)` in same inline style must not mask conditional `fill: var(--ink, currentColor)`.
         let cond_sibling = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Cstyle%3E@media%20(prefers-color-scheme:dark)%7Brect%7B--ink:white%7D%7D%3C/style%3E%3Crect%20width=%2224%22%20height=%2224%22%20style=%22fill:var(--ink,currentColor);opacity:var(--alpha,1)%22/%3E%3C/svg%3E";
         let rec_cs = recolor_data_uri(cond_sibling, Rgb::new(255, 0, 0));
-        assert!(rec_cs.contains("var(--ink,currentColor)") && rec_cs.contains("%23ff0000"), "expanding sibling var must still inject root color for conditional currentColor fallback: {rec_cs}");
+        assert!(
+            rec_cs.contains("var(--ink,currentColor)") && rec_cs.contains("%23ff0000"),
+            "expanding sibling var must still inject root color for conditional currentColor fallback: {rec_cs}"
+        );
 
         // 4. Fallback cycle `--base: blue; --ink: var(--base, var(--ink))` makes `--ink` invalid, recoloring outer fallback.
         let fb_cycle = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Crect%20width=%2224%22%20height=%2224%22%20style=%22--base:blue;--ink:var(--base,var(--ink));fill:var(--ink,currentColor)%22/%3E%3C/svg%3E";
         let rec_fc = recolor_data_uri(fb_cycle, Rgb::new(255, 0, 0));
-        assert!(rec_fc.contains("%23ff0000"), "cycle inside fallback must invalidate --ink and recolor outer fallback: {rec_fc}");
+        assert!(
+            rec_fc.contains("%23ff0000"),
+            "cycle inside fallback must invalidate --ink and recolor outer fallback: {rec_fc}"
+        );
 
         // 5. Transparent sibling under OBB `<filter>` declines mixed-color split so filter bbox is preserved.
         let obb_filter = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20"><defs><filter id="f" filterUnits="objectBoundingBox" x="0" y="0" width="50%" height="100%"><feGaussianBlur stdDeviation="1"/></filter></defs><g filter="url(#f)"><rect width="40" height="20" fill="currentColor"/><rect width="100" height="20" opacity="0"/></g><rect x="80" width="20" height="20" fill="red"/></svg>"##;
-        assert!(split_mixed_current_color_layers(obb_filter).is_none(), "transparent sibling under OBB filter must decline split");
+        assert!(
+            split_mixed_current_color_layers(obb_filter).is_none(),
+            "transparent sibling under OBB filter must decline split"
+        );
 
         // 6. Horizontal `<polyline>` with OBB currentColor gradient falls back to fixed `red` leaf.
         let horiz_poly = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><defs><linearGradient id="g" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="currentColor"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><polyline points="5,10 50,10 95,10" fill="none" stroke="url(#g) red" stroke-width="8"/><rect y="22" width="40" height="16" fill="currentColor"/><rect x="60" y="22" width="40" height="16" fill="blue"/></svg>"##;
         let hp_split = split_mixed_current_color_layers(horiz_poly).expect("split horizontal polyline");
-        assert!(!hp_split.leaves[0].0 && hp_split.leaves[0].1.contains("<polyline"), "zero-height polyline with OBB gradient red fallback must go to fixed leaf: {:?}", hp_split.leaves);
+        assert!(
+            !hp_split.leaves[0].0 && hp_split.leaves[0].1.contains("<polyline"),
+            "zero-height polyline with OBB gradient red fallback must go to fixed leaf: {:?}",
+            hp_split.leaves
+        );
     }
 
     #[test]
@@ -12256,27 +12078,47 @@ mod tests {
         // 1. `<use>` target inside `<defs>` with `--ink: var(--brand, currentColor); fill: var(--ink)` injects root color.
         let use_cc_var = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Cdefs%3E%3Crect%20id=%22p%22%20width=%2224%22%20height=%2224%22%20style=%22--ink:var(--brand,currentColor);fill:var(--ink)%22/%3E%3C/defs%3E%3Cuse%20href=%22%23p%22/%3E%3C/svg%3E";
         let rec_ucv = recolor_data_uri(use_cc_var, Rgb::new(255, 0, 0));
-        assert!(rec_ucv.contains("%23ff0000"), "<use> target custom prop currentColor fallback must inject root color: {rec_ucv}");
+        assert!(
+            rec_ucv.contains("%23ff0000"),
+            "<use> target custom prop currentColor fallback must inject root color: {rec_ucv}"
+        );
 
         // 2. Unrelated sibling `<circle color="blue" fill="blue"/>` must not block root color injection for `--ink: currentColor; fill: var(--ink)`.
         let sib_color = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" style="--ink:currentColor;fill:var(--ink)"/><circle cx="12" cy="12" r="4" color="blue" fill="blue"/></svg>"##;
-        assert!(supports_color_adaptive(sib_color), "unrelated sibling color=blue must not disable supports_color_adaptive");
+        assert!(
+            supports_color_adaptive(sib_color),
+            "unrelated sibling color=blue must not disable supports_color_adaptive"
+        );
         let rec_sc = recolor_adaptive(sib_color, Rgb::new(255, 0, 0));
-        assert!(rec_sc.contains(r##"color="#ff0000""##), "must inject root color=#ff0000: {rec_sc}");
+        assert!(
+            rec_sc.contains(r##"color="#ff0000""##),
+            "must inject root color=#ff0000: {rec_sc}"
+        );
 
         // 3. Unmatched `.badge { --ink: blue }` rule must not suppress `.main { fill: var(--ink, currentColor) }` expansion.
         let unmatched_rule = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2224%22%20height=%2224%22%3E%3Cstyle%3E.badge%7B--ink:blue%7D.main%7Bfill:var(--ink,currentColor)%7D%3C/style%3E%3Crect%20class=%22main%22%20width=%2224%22%20height=%2224%22/%3E%3C/svg%3E";
         let rec_ur = recolor_data_uri(unmatched_rule, Rgb::new(255, 0, 0));
-        assert!(rec_ur.contains("%23ff0000"), "unmatched .badge rule must not block .main fallback recolor: {rec_ur}");
+        assert!(
+            rec_ur.contains("%23ff0000"),
+            "unmatched .badge rule must not block .main fallback recolor: {rec_ur}"
+        );
 
         // 4. `<line y1="50%" y2="50">` in `viewBox="0 0 100 100"` has zero height -> OBB gradient falls back to fixed red leaf.
         let pct_eq_line = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><defs><linearGradient id="g"><stop stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".5"/></linearGradient></defs><line x1="0" x2="100" y1="50%" y2="50" stroke-width="40" stroke="url(#g) red"/><rect width="100" height="10" fill="currentColor"/><rect y="90" width="100" height="10" fill="green"/></svg>"##;
         let pel_split = split_mixed_current_color_layers(pct_eq_line).expect("split pct_eq_line");
-        assert!(!pel_split.leaves[0].0 && pel_split.leaves[0].1.contains("<line"), "y1=50% y2=50 horizontal line must go to fixed leaf: {:?}", pel_split.leaves);
+        assert!(
+            !pel_split.leaves[0].0 && pel_split.leaves[0].1.contains("<line"),
+            "y1=50% y2=50 horizontal line must go to fixed leaf: {:?}",
+            pel_split.leaves
+        );
 
         // 5. `<pattern>` containing zero-height `<line stroke="url(#g) red">` classifies as Fixed (not PureCurrentColor).
         let pat_fb_line = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><defs><linearGradient id="g"><stop stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".5"/></linearGradient><pattern id="p" patternUnits="userSpaceOnUse" width="100" height="100"><line x1="0" x2="100" y1="50" y2="50" stroke-width="40" stroke="url(#g) red"/></pattern></defs><rect width="100" height="100" fill="url(#p)"/><rect width="100" height="10" fill="currentColor"/><rect y="90" width="100" height="10" fill="green"/></svg>"##;
         let pfl_split = split_mixed_current_color_layers(pat_fb_line).expect("split pat_fb_line");
-        assert!(!pfl_split.leaves[0].0 && pfl_split.leaves[0].1.contains("url(#p)"), "pattern with fixed fallback line must go to fixed leaf: {:?}", pfl_split.leaves);
+        assert!(
+            !pfl_split.leaves[0].0 && pfl_split.leaves[0].1.contains("url(#p)"),
+            "pattern with fixed fallback line must go to fixed leaf: {:?}",
+            pfl_split.leaves
+        );
     }
 }

@@ -1,0 +1,42 @@
+get_filename_component(_vecanim_prefix "${CMAKE_CURRENT_LIST_DIR}/@VECANIM_CMAKE_TO_PREFIX@" ABSOLUTE)
+get_filename_component(_vecanim_libdir "${_vecanim_prefix}/@VECANIM_REL_LIBDIR@" ABSOLUTE)
+get_filename_component(_vecanim_incdir "${_vecanim_prefix}/@VECANIM_REL_INCLUDEDIR@" ABSOLUTE)
+
+set(VECANIM_HAS_ZERO_ALLOC @VECANIM_HAS_ZERO_ALLOC@)
+
+if(NOT TARGET vecanim::vecanim)
+    if(VECANIM_USE_ZERO_ALLOC AND VECANIM_HAS_ZERO_ALLOC AND EXISTS "${_vecanim_libdir}/libvecanim_zero_alloc.a")
+        set(_vecanim_lib "${_vecanim_libdir}/libvecanim_zero_alloc.a")
+    elseif(EXISTS "${_vecanim_libdir}/libvecanim.a")
+        set(_vecanim_lib "${_vecanim_libdir}/libvecanim.a")
+    elseif(EXISTS "${_vecanim_libdir}/vecanim.lib")
+        set(_vecanim_lib "${_vecanim_libdir}/vecanim.lib")
+    else()
+        message(FATAL_ERROR "vecanim static library not found under '${_vecanim_libdir}'")
+    endif()
+
+    add_library(vecanim::vecanim STATIC IMPORTED)
+    set_target_properties(vecanim::vecanim PROPERTIES
+        IMPORTED_LOCATION "${_vecanim_lib}"
+        INTERFACE_INCLUDE_DIRECTORIES "${_vecanim_incdir}"
+    )
+    set(_vecanim_sys_libs "@VECANIM_CMAKE_LINK_LIBS@")
+    if(NOT _vecanim_sys_libs STREQUAL "")
+        set_target_properties(vecanim::vecanim PROPERTIES
+            INTERFACE_LINK_LIBRARIES "${_vecanim_sys_libs}"
+        )
+    endif()
+endif()
+
+if(NOT TARGET vecanim::vecanim_c)
+    add_library(vecanim::vecanim_c INTERFACE IMPORTED)
+    set_target_properties(vecanim::vecanim_c PROPERTIES
+        INTERFACE_LINK_LIBRARIES vecanim::vecanim
+    )
+endif()
+
+unset(_vecanim_sys_libs)
+unset(_vecanim_lib)
+unset(_vecanim_incdir)
+unset(_vecanim_libdir)
+unset(_vecanim_prefix)

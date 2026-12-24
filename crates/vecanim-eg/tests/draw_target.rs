@@ -45,11 +45,7 @@ impl DrawTarget for TestDisplay {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         for Pixel(pt, color) in pixels {
-            if pt.x >= 0
-                && pt.y >= 0
-                && (pt.x as u32) < self.width
-                && (pt.y as u32) < self.height
-            {
+            if pt.x >= 0 && pt.y >= 0 && (pt.x as u32) < self.width && (pt.y as u32) < self.height {
                 self.pixels[(pt.y as u32 * self.width + pt.x as u32) as usize] = color;
             }
         }
@@ -140,19 +136,27 @@ fn transparent_edge_pixels_do_not_overwrite_foreground_with_background() {
 
     let mut display = TestDisplay::new(16, 16, Rgb565::RED);
     {
-        let mut surf = EmbeddedGraphicsSurface::new(
-            &mut display,
-            Point::zero(),
-            Size::new(16, 16),
-            Rgb::new(0, 0, 255),
-        );
+        let mut surf =
+            EmbeddedGraphicsSurface::new(&mut display, Point::zero(), Size::new(16, 16), Rgb::new(0, 0, 255));
         // alpha=1, cov=10 -> div255(10) == 0: must leave RED untouched!
         surf.blend_solid_span(4, 2, 8, [0, 255, 0, 1], 10);
         surf.blend_rgba_span(6, 2, &[[0, 255, 0, 1], [0, 255, 0, 255]], 10);
     }
-    assert_eq!(display.get(4, 4), Rgb565::RED, "blend_solid_span with effective alpha 0 overwrote foreground");
-    assert_eq!(display.get(2, 6), Rgb565::RED, "blend_rgba_span with effective alpha 0 overwrote foreground");
-    assert_ne!(display.get(3, 6), Rgb565::RED, "blend_rgba_span with non-zero effective alpha should draw");
+    assert_eq!(
+        display.get(4, 4),
+        Rgb565::RED,
+        "blend_solid_span with effective alpha 0 overwrote foreground"
+    );
+    assert_eq!(
+        display.get(2, 6),
+        Rgb565::RED,
+        "blend_rgba_span with effective alpha 0 overwrote foreground"
+    );
+    assert_ne!(
+        display.get(3, 6),
+        Rgb565::RED,
+        "blend_rgba_span with non-zero effective alpha should draw"
+    );
 }
 
 #[test]

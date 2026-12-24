@@ -5,15 +5,19 @@
 
 use core::f32::consts::PI;
 
-use vecanim_ir::math::{atan2f, ceilf, cosf, fabsf, sinf, sqrtf, transform_point};
-use vecanim_ir::{F32Iter, GeomRef, IrLineCap, IrLineJoin, IrPathCmd, MAX_DASHES};
 #[cfg(feature = "alloc")]
 use vecanim_ir::IrGeom;
+use vecanim_ir::math::{atan2f, ceilf, cosf, fabsf, hypotf, sinf, sqrtf, transform_point};
+use vecanim_ir::{F32Iter, GeomRef, IrLineCap, IrLineJoin, IrPathCmd, MAX_DASHES};
 
-use crate::geom::{DEVICE_FLATNESS, affine_max_scale, flatten_cubic, flatten_quad, for_each_geom_cmd};
 #[cfg(feature = "alloc")]
 use crate::geom::for_each_owned_geom_cmd;
-use crate::raster::EdgeSink;
+use crate::geom::{
+    DEVICE_FLATNESS, STROKE_FLATNESS, affine_max_scale, flatten_cubic, flatten_cubic_dev_y_clipped,
+    flatten_cubic_stroke_y_clipped, flatten_quad, flatten_quad_dev_y_clipped, flatten_quad_stroke_y_clipped,
+    for_each_geom_cmd,
+};
+use crate::raster::{EdgeFeeder, EdgeSink};
 
 /// Compact inline stack cache for dash patterns (128 bytes instead of 4 KB).
 const INLINE_DASHES: usize = 32;
@@ -42,8 +46,14 @@ pub(crate) struct StrokeStyle<'a> {
 
 #[derive(Clone, Copy)]
 enum DashStorage<'a> {
-    Inline { buf: [f32; INLINE_DASHES], len: usize },
-    Stream { iter: F32Iter<'a>, len: usize },
+    Inline {
+        buf: [f32; INLINE_DASHES],
+        len: usize,
+    },
+    Stream {
+        iter: F32Iter<'a>,
+        len: usize,
+    },
     #[cfg(feature = "alloc")]
     Slice(&'a [f32]),
 }
@@ -56,46 +66,76 @@ impl DashStorage<'_> {
             Self::Stream { iter, len } => {
                 let mut it = *iter;
                 it.nth(idx % *len).unwrap_or(0.0) as f64
-            }
+            },
             #[cfg(feature = "alloc")]
             Self::Slice(s) => s[idx % s.len()] as f64,
         }
     }
 }
 
-/// Feeds the stroked outline of `geom` (expanded in user space, then transformed by `ctm`)
-/// directly into `sink` without heap allocation.
-pub(crate) fn feed_stroked_geom(
-    geom: GeomRef<'_>,
-    style: StrokeStyle<'_>,
-    ctm: [f32; 6],
-    sink: &mut dyn EdgeSink,
-) {
-    feed_stroked_with(style, ctm, sink, |f| for_each_geom_cmd(geom, f));
+/// Zero-cost edge feeder for a borrowed [`GeomRef`] stroke.
+pub(crate) struct StrokedGeom<'a> {
+    pub(crate) geom: GeomRef<'a>,
+    pub(crate) style: StrokeStyle<'a>,
+    pub(crate) ctm: [f32; 6],
 }
 
-/// Feeds the stroked outline of an owned `IrGeom` directly into `sink` without heap allocation.
+impl EdgeFeeder for StrokedGeom<'_> {
+    #[inline]
+    fn feed<S: EdgeSink>(&mut self, sink: &mut S) {
+        feed_stroked_with(self.style, self.ctm, sink, |f| for_each_geom_cmd(self.geom, f));
+    }
+}
+
+/// Zero-cost edge feeder for an owned [`IrGeom`] stroke.
 #[cfg(feature = "alloc")]
-pub(crate) fn feed_owned_stroked_geom(
-    geom: &IrGeom,
-    style: StrokeStyle<'_>,
-    ctm: [f32; 6],
-    sink: &mut dyn EdgeSink,
-) {
-    feed_stroked_with(style, ctm, sink, |f| for_each_owned_geom_cmd(geom, f));
+pub(crate) struct OwnedStrokedGeom<'a> {
+    pub(crate) geom: &'a IrGeom,
+    pub(crate) style: StrokeStyle<'a>,
+    pub(crate) ctm: [f32; 6],
 }
 
-fn feed_stroked_with(
+#[cfg(feature = "alloc")]
+impl EdgeFeeder for OwnedStrokedGeom<'_> {
+    #[inline]
+    fn feed<S: EdgeSink>(&mut self, sink: &mut S) {
+        feed_stroked_with(self.style, self.ctm, sink, |f| for_each_owned_geom_cmd(self.geom, f));
+    }
+}
+
+/// Returns `Some(scale)` when `ctm` is a uniform similarity transform (rotation + uniform scale +
+/// optional reflection + translation), allowing stroke expansion directly in device space with
+/// exact geometry and zero per-segment affine transforms.
+#[inline]
+fn uniform_similarity_scale(ctm: [f32; 6]) -> Option<f32> {
+    let [a, b, c, d, e, f] = ctm;
+    if !(a.is_finite() && b.is_finite() && c.is_finite() && d.is_finite() && e.is_finite() && f.is_finite()) {
+        return None;
+    }
+    let sx2 = a * a + b * b;
+    let sy2 = c * c + d * d;
+    if sx2 <= 1e-8 || sx2 >= 1e12 || sy2 <= 1e-8 || sy2 >= 1e12 {
+        return None;
+    }
+    let dot = a * c + b * d;
+    if fabsf(sx2 - sy2) <= 1e-4 * sx2 && fabsf(dot) <= 1e-4 * sx2 {
+        Some(sqrtf(sx2))
+    } else {
+        None
+    }
+}
+
+fn feed_stroked_with<S: EdgeSink>(
     style: StrokeStyle<'_>,
     ctm: [f32; 6],
-    sink: &mut dyn EdgeSink,
+    sink: &mut S,
     walk: impl FnOnce(&mut dyn FnMut(IrPathCmd)),
 ) {
     if !style.width.is_finite() || style.width <= 0.0 {
         return;
     }
     let scale = affine_max_scale(ctm);
-    let user_tol = (DEVICE_FLATNESS / scale).clamp(1e-4, 0.5);
+    let user_tol = (STROKE_FLATNESS / scale).clamp(1e-4, 0.5);
     let tol_sq = user_tol * user_tol;
     let hw = style.width * 0.5;
     let hw_dev = hw * scale;
@@ -125,7 +165,7 @@ fn feed_stroked_with(
                     dash_len += 1;
                 }
             }
-        }
+        },
         #[cfg(feature = "alloc")]
         StrokeDash::Slice(slice) => {
             for &d in slice.iter().take(MAX_DASHES) {
@@ -142,7 +182,7 @@ fn feed_stroked_with(
                 }
                 dash_len += 1;
             }
-        }
+        },
     }
 
     let mut has_dashes = false;
@@ -178,22 +218,74 @@ fn feed_stroked_with(
         }
     } else {
         match style.dasharray {
-            StrokeDash::Stream(iter) => DashStorage::Stream {
-                iter,
-                len: dash_len,
-            },
+            StrokeDash::Stream(iter) => DashStorage::Stream { iter, len: dash_len },
             #[cfg(feature = "alloc")]
             StrokeDash::Slice(slice) => DashStorage::Slice(&slice[..dash_len]),
         }
     };
 
+    let round_chord_dot_thresh = {
+        let radius = hw_dev.max(0.5);
+        if radius > DEVICE_FLATNESS {
+            let cos_half = (1.0 - DEVICE_FLATNESS / radius).clamp(-1.0, 1.0);
+            2.0 * cos_half * cos_half - 1.0
+        } else {
+            -1.0
+        }
+    };
+    // For smooth curve vertices with `Miter` joins, a single bevel chord deviates from the
+    // outer miter apex by `hw_dev * (1 - cos(theta)) / (2 * cos(theta/2)) <= 0.08 px`.
+    let miter_chord_dot_thresh = {
+        let radius = hw_dev.max(0.5);
+        (1.0 - (0.16 / radius).min(0.25)).clamp(0.75, 0.9999)
+    };
+
+    let (clip_y_min, clip_y_max) = if !has_dashes && let Some((_, cy0, _, cy1)) = sink.clip_bounds() {
+        let y_scale = hypotf(ctm[1], ctm[3]);
+        let y_pad = hw * y_scale * style.miter_limit.max(1.5) + 2.0;
+        (cy0 - y_pad, cy1 + y_pad)
+    } else {
+        (f32::NEG_INFINITY, f32::INFINITY)
+    };
+
+    let dev_sim_scale = if !has_dashes {
+        uniform_similarity_scale(ctm)
+    } else {
+        None
+    };
+    let dev_mode = dev_sim_scale.is_some();
+    let eff_hw = match dev_sim_scale {
+        Some(s) => hw * s,
+        None => hw,
+    };
+    let dot_dir = match dev_sim_scale {
+        Some(s) if s > 0.0 => (ctm[0] / s, ctm[1] / s),
+        _ => (1.0, 0.0),
+    };
+    let eff_tol_sq = if dev_mode {
+        STROKE_FLATNESS * STROKE_FLATNESS
+    } else {
+        tol_sq
+    };
+    let eff_ctm = if dev_mode {
+        [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    } else {
+        ctm
+    };
+
     let mut emitter = StrokeEmitter {
-        hw,
+        hw: eff_hw,
         hw_dev,
+        is_identity_ctm: dev_mode,
+        dot_dir,
+        round_chord_dot_thresh,
+        miter_chord_dot_thresh,
+        clip_y_min,
+        clip_y_max,
         cap: style.cap,
         join: style.join,
         miter_limit: style.miter_limit.max(1.0),
-        ctm,
+        ctm: eff_ctm,
         sink,
         has_dashes,
         dashes,
@@ -237,87 +329,238 @@ fn feed_stroked_with(
         has_cur: false,
     };
 
-    walk(&mut |cmd| match cmd {
-        IrPathCmd::MoveTo(x, y) => {
-            emitter.finish_subpath(false);
-            emitter.begin_subpath((x, y));
-        }
-        IrPathCmd::LineTo(x, y) => {
-            if !emitter.subpath_open && !emitter.has_cur {
-                emitter.begin_subpath((x, y));
-            } else {
-                if !emitter.subpath_open {
-                    let c = emitter.subpath_cur;
-                    emitter.begin_subpath(c);
+    if dev_mode {
+        let clip_finite = clip_y_min.is_finite();
+        walk(&mut |cmd| match cmd {
+            IrPathCmd::MoveTo(x, y) => {
+                emitter.finish_subpath(false);
+                emitter.begin_subpath(transform_point(ctm, x, y));
+            },
+            IrPathCmd::LineTo(x, y) => {
+                let pt = transform_point(ctm, x, y);
+                if !emitter.subpath_open && !emitter.has_cur {
+                    emitter.begin_subpath(pt);
+                } else {
+                    if !emitter.subpath_open {
+                        let c = emitter.subpath_cur;
+                        emitter.begin_subpath(c);
+                    }
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    emitter.push_segment(p0, pt);
+                    emitter.subpath_cur = pt;
                 }
-                emitter.subpath_has_draw_cmd = true;
-                let p0 = emitter.subpath_cur;
-                emitter.push_segment(p0, (x, y));
-                emitter.subpath_cur = (x, y);
-            }
-        }
-        IrPathCmd::QuadTo(x1, y1, x, y) => {
-            if !emitter.subpath_open && !emitter.has_cur {
-                emitter.begin_subpath((x, y));
-            } else {
-                if !emitter.subpath_open {
-                    let c = emitter.subpath_cur;
-                    emitter.begin_subpath(c);
+            },
+            IrPathCmd::QuadTo(x1, y1, x, y) => {
+                let p1 = transform_point(ctm, x1, y1);
+                let p2 = transform_point(ctm, x, y);
+                if !emitter.subpath_open && !emitter.has_cur {
+                    emitter.begin_subpath(p2);
+                } else {
+                    if !emitter.subpath_open {
+                        let c = emitter.subpath_cur;
+                        emitter.begin_subpath(c);
+                    }
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    if clip_finite {
+                        flatten_quad_stroke_y_clipped(
+                            p0,
+                            p1,
+                            p2,
+                            eff_tol_sq,
+                            clip_y_min,
+                            clip_y_max,
+                            &mut |seg| match seg {
+                                Some((ax, ay, bx, by)) => emitter.push_segment((ax, ay), (bx, by)),
+                                None => {
+                                    emitter.end_run_for_clip();
+                                    emitter.subpath_at_origin = false;
+                                    emitter.subpath_has_segs = true;
+                                },
+                            },
+                        );
+                    } else {
+                        flatten_quad(p0, p1, p2, eff_tol_sq, &mut |ax, ay, bx, by| {
+                            emitter.push_segment((ax, ay), (bx, by));
+                        });
+                    }
+                    emitter.subpath_cur = p2;
                 }
-                emitter.subpath_has_draw_cmd = true;
-                let p0 = emitter.subpath_cur;
-                flatten_quad(p0, (x1, y1), (x, y), tol_sq, &mut |ax, ay, bx, by| {
-                    emitter.push_segment((ax, ay), (bx, by));
-                });
-                emitter.subpath_cur = (x, y);
-            }
-        }
-        IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
-            if !emitter.subpath_open && !emitter.has_cur {
-                emitter.begin_subpath((x, y));
-            } else {
-                if !emitter.subpath_open {
-                    let c = emitter.subpath_cur;
-                    emitter.begin_subpath(c);
+            },
+            IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
+                let p1 = transform_point(ctm, x1, y1);
+                let p2 = transform_point(ctm, x2, y2);
+                let p3 = transform_point(ctm, x, y);
+                if !emitter.subpath_open && !emitter.has_cur {
+                    emitter.begin_subpath(p3);
+                } else {
+                    if !emitter.subpath_open {
+                        let c = emitter.subpath_cur;
+                        emitter.begin_subpath(c);
+                    }
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    if clip_finite {
+                        flatten_cubic_stroke_y_clipped(
+                            p0,
+                            p1,
+                            p2,
+                            p3,
+                            eff_tol_sq,
+                            clip_y_min,
+                            clip_y_max,
+                            &mut |seg| match seg {
+                                Some((ax, ay, bx, by)) => emitter.push_segment((ax, ay), (bx, by)),
+                                None => {
+                                    emitter.end_run_for_clip();
+                                    emitter.subpath_at_origin = false;
+                                    emitter.subpath_has_segs = true;
+                                },
+                            },
+                        );
+                    } else {
+                        flatten_cubic(p0, p1, p2, p3, eff_tol_sq, &mut |ax, ay, bx, by| {
+                            emitter.push_segment((ax, ay), (bx, by));
+                        });
+                    }
+                    emitter.subpath_cur = p3;
                 }
-                emitter.subpath_has_draw_cmd = true;
-                let p0 = emitter.subpath_cur;
-                flatten_cubic(
-                    p0,
-                    (x1, y1),
-                    (x2, y2),
-                    (x, y),
-                    tol_sq,
-                    &mut |ax, ay, bx, by| {
-                        emitter.push_segment((ax, ay), (bx, by));
-                    },
-                );
-                emitter.subpath_cur = (x, y);
-            }
-        }
-        IrPathCmd::Close => {
-            if emitter.subpath_open {
-                emitter.subpath_has_draw_cmd = true;
-                let p0 = emitter.subpath_cur;
-                let p1 = emitter.subpath_start;
-                emitter.push_segment(p0, p1);
-                emitter.subpath_cur = p1;
-                emitter.finish_subpath(true);
-            }
-        }
-    });
+            },
+            IrPathCmd::Close => {
+                if emitter.subpath_open {
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    let p1 = emitter.subpath_start;
+                    emitter.push_segment(p0, p1);
+                    emitter.subpath_cur = p1;
+                    emitter.finish_subpath(true);
+                }
+            },
+        });
+    } else {
+        walk(&mut |cmd| match cmd {
+            IrPathCmd::MoveTo(x, y) => {
+                emitter.finish_subpath(false);
+                emitter.begin_subpath((x, y));
+            },
+            IrPathCmd::LineTo(x, y) => {
+                if !emitter.subpath_open && !emitter.has_cur {
+                    emitter.begin_subpath((x, y));
+                } else {
+                    if !emitter.subpath_open {
+                        let c = emitter.subpath_cur;
+                        emitter.begin_subpath(c);
+                    }
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    emitter.push_segment(p0, (x, y));
+                    emitter.subpath_cur = (x, y);
+                }
+            },
+            IrPathCmd::QuadTo(x1, y1, x, y) => {
+                if !emitter.subpath_open && !emitter.has_cur {
+                    emitter.begin_subpath((x, y));
+                } else {
+                    if !emitter.subpath_open {
+                        let c = emitter.subpath_cur;
+                        emitter.begin_subpath(c);
+                    }
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    if !emitter.has_dashes && clip_y_min.is_finite() {
+                        flatten_quad_dev_y_clipped(
+                            p0,
+                            (x1, y1),
+                            (x, y),
+                            tol_sq,
+                            ctm,
+                            clip_y_min,
+                            clip_y_max,
+                            &mut |seg| match seg {
+                                Some((ax, ay, bx, by)) => emitter.push_segment((ax, ay), (bx, by)),
+                                None => {
+                                    emitter.end_run_for_clip();
+                                    emitter.subpath_at_origin = false;
+                                    emitter.subpath_has_segs = true;
+                                },
+                            },
+                        );
+                    } else {
+                        flatten_quad(p0, (x1, y1), (x, y), tol_sq, &mut |ax, ay, bx, by| {
+                            emitter.push_segment((ax, ay), (bx, by));
+                        });
+                    }
+                    emitter.subpath_cur = (x, y);
+                }
+            },
+            IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
+                if !emitter.subpath_open && !emitter.has_cur {
+                    emitter.begin_subpath((x, y));
+                } else {
+                    if !emitter.subpath_open {
+                        let c = emitter.subpath_cur;
+                        emitter.begin_subpath(c);
+                    }
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    if !emitter.has_dashes && clip_y_min.is_finite() {
+                        flatten_cubic_dev_y_clipped(
+                            p0,
+                            (x1, y1),
+                            (x2, y2),
+                            (x, y),
+                            tol_sq,
+                            ctm,
+                            clip_y_min,
+                            clip_y_max,
+                            &mut |seg| match seg {
+                                Some((ax, ay, bx, by)) => emitter.push_segment((ax, ay), (bx, by)),
+                                None => {
+                                    emitter.end_run_for_clip();
+                                    emitter.subpath_at_origin = false;
+                                    emitter.subpath_has_segs = true;
+                                },
+                            },
+                        );
+                    } else {
+                        flatten_cubic(p0, (x1, y1), (x2, y2), (x, y), tol_sq, &mut |ax, ay, bx, by| {
+                            emitter.push_segment((ax, ay), (bx, by));
+                        });
+                    }
+                    emitter.subpath_cur = (x, y);
+                }
+            },
+            IrPathCmd::Close => {
+                if emitter.subpath_open {
+                    emitter.subpath_has_draw_cmd = true;
+                    let p0 = emitter.subpath_cur;
+                    let p1 = emitter.subpath_start;
+                    emitter.push_segment(p0, p1);
+                    emitter.subpath_cur = p1;
+                    emitter.finish_subpath(true);
+                }
+            },
+        });
+    }
 
     emitter.finish_subpath(false);
 }
 
-struct StrokeEmitter<'a, 'd> {
+struct StrokeEmitter<'a, 'd, S: EdgeSink> {
     hw: f32,
     hw_dev: f32,
+    is_identity_ctm: bool,
+    dot_dir: (f32, f32),
+    round_chord_dot_thresh: f32,
+    miter_chord_dot_thresh: f32,
+    clip_y_min: f32,
+    clip_y_max: f32,
     cap: IrLineCap,
     join: IrLineJoin,
     miter_limit: f32,
     ctm: [f32; 6],
-    sink: &'a mut dyn EdgeSink,
+    sink: &'a mut S,
 
     has_dashes: bool,
     dashes: DashStorage<'d>,
@@ -359,7 +602,7 @@ struct StrokeEmitter<'a, 'd> {
     has_cur: bool,
 }
 
-impl StrokeEmitter<'_, '_> {
+impl<S: EdgeSink> StrokeEmitter<'_, '_, S> {
     fn reset_dash_state(&mut self) {
         if !self.has_dashes {
             self.dash_on = true;
@@ -427,6 +670,37 @@ impl StrokeEmitter<'_, '_> {
     /// `(t_enter, t_exit)` in `0.0..=1.0`, or `None` when completely outside the tile.
     fn visible_segment_interval(&self, p0: (f32, f32), p1: (f32, f32)) -> Option<(f64, f64)> {
         let (cx0, cy0, cx1, cy1) = self.sink.clip_bounds()?;
+        let user_reach_f = self.hw * self.miter_limit.max(1.5);
+        let pad_x_f = user_reach_f * sqrtf(self.ctm[0] * self.ctm[0] + self.ctm[2] * self.ctm[2]) + 2.0;
+        let pad_y_f = user_reach_f * sqrtf(self.ctm[1] * self.ctm[1] + self.ctm[3] * self.ctm[3]) + 2.0;
+        if pad_x_f.is_finite() && pad_y_f.is_finite() {
+            let x0_f = self.ctm[0] * p0.0 + self.ctm[2] * p0.1 + self.ctm[4];
+            let y0_f = self.ctm[1] * p0.0 + self.ctm[3] * p0.1 + self.ctm[5];
+            let x1_f = self.ctm[0] * p1.0 + self.ctm[2] * p1.1 + self.ctm[4];
+            let y1_f = self.ctm[1] * p1.0 + self.ctm[3] * p1.1 + self.ctm[5];
+            let min_xf = cx0 - pad_x_f;
+            let max_xf = cx1 + pad_x_f;
+            let min_yf = cy0 - pad_y_f;
+            let max_yf = cy1 + pad_y_f;
+            if x0_f >= min_xf
+                && x0_f <= max_xf
+                && x1_f >= min_xf
+                && x1_f <= max_xf
+                && y0_f >= min_yf
+                && y0_f <= max_yf
+                && y1_f >= min_yf
+                && y1_f <= max_yf
+            {
+                return Some((0.0, 1.0));
+            }
+            if (x0_f < min_xf && x1_f < min_xf)
+                || (x0_f > max_xf && x1_f > max_xf)
+                || (y0_f < min_yf && y1_f < min_yf)
+                || (y0_f > max_yf && y1_f > max_yf)
+            {
+                return Some((1.0, 0.0));
+            }
+        }
         let user_reach = (self.hw as f64) * (self.miter_limit.max(1.5) as f64);
         let pad_x = user_reach * libm::hypot(self.ctm[0] as f64, self.ctm[2] as f64) + 2.0;
         let pad_y = user_reach * libm::hypot(self.ctm[1] as f64, self.ctm[3] as f64) + 2.0;
@@ -499,6 +773,79 @@ impl StrokeEmitter<'_, '_> {
     }
 
     fn push_segment(&mut self, p0: (f32, f32), p1: (f32, f32)) {
+        // Fast hardware-f32 path for non-dashed segments with normal coordinates (avoids two
+        // software f64 `libm::hypot` calls per flattened Bezier segment on 32-bit MCUs).
+        if !self.has_dashes {
+            if self.is_identity_ctm {
+                if p0.1.max(p1.1) < self.clip_y_min || p0.1.min(p1.1) > self.clip_y_max {
+                    let dx_f = p1.0 - p0.0;
+                    let dy_f = p1.1 - p0.1;
+                    if dx_f * dx_f + dy_f * dy_f > 1e-12 {
+                        self.subpath_has_segs = true;
+                        self.end_run_for_clip();
+                        self.subpath_at_origin = false;
+                    }
+                    return;
+                }
+                let dx_f = p1.0 - p0.0;
+                let dy_f = p1.1 - p0.1;
+                let len_sq = dx_f * dx_f + dy_f * dy_f;
+                if len_sq <= 1e-12 {
+                    return;
+                }
+                if len_sq < 1e18 {
+                    self.subpath_has_segs = true;
+                    let seg_len = sqrtf(len_sq);
+                    let inv_len = 1.0 / seg_len;
+                    let dir = (dx_f * inv_len, dy_f * inv_len);
+                    if self.subpath_first_dir.is_none() {
+                        self.subpath_first_dir = Some(dir);
+                    }
+                    self.emit_run_segment(p0, p1, dir, seg_len);
+                    self.subpath_at_origin = false;
+                    return;
+                }
+            } else {
+                if self.clip_y_min.is_finite() {
+                    let dy0 = self.ctm[1] * p0.0 + self.ctm[3] * p0.1 + self.ctm[5];
+                    let dy1 = self.ctm[1] * p1.0 + self.ctm[3] * p1.1 + self.ctm[5];
+                    if dy0.max(dy1) < self.clip_y_min || dy0.min(dy1) > self.clip_y_max {
+                        let dx_f = p1.0 - p0.0;
+                        let dy_f = p1.1 - p0.1;
+                        if dx_f * dx_f + dy_f * dy_f > 1e-12 {
+                            self.subpath_has_segs = true;
+                            self.end_run_for_clip();
+                            self.subpath_at_origin = false;
+                        }
+                        return;
+                    }
+                }
+                let dx_f = p1.0 - p0.0;
+                let dy_f = p1.1 - p0.1;
+                let len_sq = dx_f * dx_f + dy_f * dy_f;
+                if len_sq > 1e-12 && len_sq < 1e18 {
+                    let dev_dx_f = self.ctm[0] * dx_f + self.ctm[2] * dy_f;
+                    let dev_dy_f = self.ctm[1] * dx_f + self.ctm[3] * dy_f;
+                    let dev_len_sq = dev_dx_f * dev_dx_f + dev_dy_f * dev_dy_f;
+                    if dev_len_sq.is_finite() {
+                        if dev_len_sq <= 1e-12 {
+                            return;
+                        }
+                        self.subpath_has_segs = true;
+                        let seg_len = sqrtf(len_sq);
+                        let inv_len = 1.0 / seg_len;
+                        let dir = (dx_f * inv_len, dy_f * inv_len);
+                        if self.subpath_first_dir.is_none() {
+                            self.subpath_first_dir = Some(dir);
+                        }
+                        self.emit_run_segment(p0, p1, dir, seg_len);
+                        self.subpath_at_origin = false;
+                        return;
+                    }
+                }
+            }
+        }
+
         let dx = p1.0 as f64 - p0.0 as f64;
         let dy = p1.1 as f64 - p0.1 as f64;
         let len = libm::hypot(dx, dy);
@@ -519,7 +866,7 @@ impl StrokeEmitter<'_, '_> {
         }
 
         if !self.has_dashes {
-            self.emit_run_segment(p0, p1, dir);
+            self.emit_run_segment(p0, p1, dir, len as f32);
             self.subpath_at_origin = false;
             return;
         }
@@ -531,7 +878,7 @@ impl StrokeEmitter<'_, '_> {
                 self.end_run_at_gap();
                 self.mark_subpath_gap();
             } else {
-                self.emit_run_segment(p0, p1, dir);
+                self.emit_run_segment(p0, p1, dir, len as f32);
             }
             self.subpath_at_origin = false;
             self.advance_dash_by(len);
@@ -564,10 +911,7 @@ impl StrokeEmitter<'_, '_> {
         let mut zero_steps = 0u32;
         let mut total_steps = 0u32;
         let max_zero_steps = self.pattern_count.max(1) as u32;
-        while dist < end_dist - eps
-            && zero_steps < max_zero_steps
-            && total_steps < UNCLIPPED_DASH_STEP_CAP
-        {
+        while dist < end_dist - eps && zero_steps < max_zero_steps && total_steps < UNCLIPPED_DASH_STEP_CAP {
             total_steps += 1;
             if self.dash_rem <= eps {
                 zero_steps += 1;
@@ -576,10 +920,7 @@ impl StrokeEmitter<'_, '_> {
                     if self.pending_gap_end {
                         self.end_run_at_gap();
                     }
-                    let pt = (
-                        (p0.0 as f64 + dir64.0 * dist) as f32,
-                        (p0.1 as f64 + dir64.1 * dist) as f32,
-                    );
+                    let pt = ((p0.0 as f64 + dir64.0 * dist) as f32, (p0.1 as f64 + dir64.1 * dist) as f32);
                     self.emit_dot_cap(pt, dir);
                 }
                 self.advance_dash();
@@ -597,10 +938,7 @@ impl StrokeEmitter<'_, '_> {
             if next_dist <= dist {
                 break;
             }
-            let a = (
-                (p0.0 as f64 + dir64.0 * dist) as f32,
-                (p0.1 as f64 + dir64.1 * dist) as f32,
-            );
+            let a = ((p0.0 as f64 + dir64.0 * dist) as f32, (p0.1 as f64 + dir64.1 * dist) as f32);
             let b = (
                 (p0.0 as f64 + dir64.0 * next_dist) as f32,
                 (p0.1 as f64 + dir64.1 * next_dist) as f32,
@@ -609,7 +947,7 @@ impl StrokeEmitter<'_, '_> {
                 if self.pending_gap_end {
                     self.end_run_at_gap();
                 }
-                self.emit_run_segment(a, b, dir);
+                self.emit_run_segment(a, b, dir, step as f32);
             } else {
                 if self.pending_gap_end {
                     self.end_run_at_gap();
@@ -642,6 +980,10 @@ impl StrokeEmitter<'_, '_> {
         if a == b {
             return;
         }
+        if self.is_identity_ctm {
+            self.sink.line_to_edge(a.0, a.1, b.0, b.1);
+            return;
+        }
         let ta = transform_point(self.ctm, a.0, a.1);
         let tb = transform_point(self.ctm, b.0, b.1);
         if ta.0.is_finite() && ta.1.is_finite() && tb.0.is_finite() && tb.1.is_finite() {
@@ -649,8 +991,7 @@ impl StrokeEmitter<'_, '_> {
         }
     }
 
-    fn emit_run_segment(&mut self, p0: (f32, f32), p1: (f32, f32), dir: (f32, f32)) {
-        let seg_len = sqrtf((p1.0 - p0.0) * (p1.0 - p0.0) + (p1.1 - p0.1) * (p1.1 - p0.1));
+    fn emit_run_segment(&mut self, p0: (f32, f32), p1: (f32, f32), dir: (f32, f32), seg_len: f32) {
         let n = (-dir.1 * self.hw, dir.0 * self.hw);
         let next_l0_raw = (p0.0 + n.0, p0.1 + n.1);
         let next_r0_raw = (p0.0 - n.0, p0.1 - n.1);
@@ -718,11 +1059,18 @@ impl StrokeEmitter<'_, '_> {
         // General turn: one side is outer (join), the opposite side is concave inner (miter-trimmed
         // when the inner intersection lies safely within both adjacent segments, eliminating
         // overlapping offset quads and double-counted AA on curved strokes).
-        let denom = 1.0 + f64::from(dot_t);
-        let trim_dist = if denom > 1e-6 {
-            (f64::from(self.hw) * f64::from(fabsf(cross_t)) / denom) as f32
+        let denom_f = 1.0 + dot_t;
+        let (trim_dist, k_f) = if denom_f > 1e-4 {
+            let k = self.hw / denom_f;
+            (k * fabsf(cross_t), k)
         } else {
-            f32::INFINITY
+            let denom = 1.0 + f64::from(dot_t);
+            if denom > 1e-6 {
+                let k = f64::from(self.hw) / denom;
+                ((k * f64::from(fabsf(cross_t))) as f32, k as f32)
+            } else {
+                (f32::INFINITY, 0.0)
+            }
         };
 
         let mut next_l0 = next_l0_raw;
@@ -736,10 +1084,7 @@ impl StrokeEmitter<'_, '_> {
                 && trim_dist <= (self.seg_len - self.seg_trim_l).max(0.0)
                 && trim_dist <= seg_len * 0.5;
             if can_trim {
-                let k = f64::from(self.hw) / denom;
-                let mx = f64::from(v.0) + f64::from(-prev_dir.1 - dir.1) * k;
-                let my = f64::from(v.1) + f64::from(prev_dir.0 + dir.0) * k;
-                let m_in = (mx as f32, my as f32);
+                let m_in = (v.0 + (-prev_dir.1 - dir.1) * k_f, v.1 + (prev_dir.0 + dir.0) * k_f);
                 self.emit_edge(self.seg_l0, m_in);
                 next_l0 = m_in;
                 next_trim_l = trim_dist;
@@ -749,24 +1094,47 @@ impl StrokeEmitter<'_, '_> {
                 self.emit_edge(v, next_l0_raw);
             }
             // Outer RIGHT contour runs backward: `next_r0_raw -> (outer join) -> prev_r1_raw -> seg_r0`.
-            self.emit_outer_join_edges(
-                v,
-                next_r0_raw,
-                prev_r1_raw,
-                (dir.1, -dir.0),
-                (prev_dir.1, -prev_dir.0),
-            );
-            self.emit_edge(prev_r1_raw, self.seg_r0);
+            // Merge collinear outer miter edges directly through `m_out` (1 edge instead of 2-3).
+            let use_outer_miter = denom_f > 1e-4
+                && match self.join {
+                    IrLineJoin::Miter => {
+                        (2.0 / denom_f) <= (self.miter_limit * self.miter_limit) * (1.0 + 1e-6)
+                    },
+                    IrLineJoin::Round => dot_t >= self.round_chord_dot_thresh,
+                    IrLineJoin::Bevel => false,
+                };
+            if use_outer_miter {
+                let m_out = (v.0 + (prev_dir.1 + dir.1) * k_f, v.1 + (-prev_dir.0 - dir.0) * k_f);
+                if m_out.0.is_finite() && m_out.1.is_finite() {
+                    self.emit_edge(m_out, self.seg_r0);
+                    next_r0 = m_out;
+                } else {
+                    self.emit_outer_join_edges(
+                        v,
+                        next_r0_raw,
+                        prev_r1_raw,
+                        (dir.1, -dir.0),
+                        (prev_dir.1, -prev_dir.0),
+                    );
+                    self.emit_edge(prev_r1_raw, self.seg_r0);
+                }
+            } else {
+                self.emit_outer_join_edges(
+                    v,
+                    next_r0_raw,
+                    prev_r1_raw,
+                    (dir.1, -dir.0),
+                    (prev_dir.1, -prev_dir.0),
+                );
+                self.emit_edge(prev_r1_raw, self.seg_r0);
+            }
         } else {
             // Outer side is LEFT (`+n`); inner concave side is RIGHT (`-n`).
             let can_trim = trim_dist.is_finite()
                 && trim_dist <= (self.seg_len - self.seg_trim_r).max(0.0)
                 && trim_dist <= seg_len * 0.5;
             if can_trim {
-                let k = f64::from(self.hw) / denom;
-                let mx = f64::from(v.0) + f64::from(prev_dir.1 + dir.1) * k;
-                let my = f64::from(v.1) + f64::from(-prev_dir.0 - dir.0) * k;
-                let m_in = (mx as f32, my as f32);
+                let m_in = (v.0 + (prev_dir.1 + dir.1) * k_f, v.1 + (-prev_dir.0 - dir.0) * k_f);
                 self.emit_edge(m_in, self.seg_r0);
                 next_r0 = m_in;
                 next_trim_r = trim_dist;
@@ -776,14 +1144,39 @@ impl StrokeEmitter<'_, '_> {
                 self.emit_edge(prev_r1_raw, self.seg_r0);
             }
             // Outer LEFT contour runs forward: `seg_l0 -> prev_l1_raw -> (outer join) -> next_l0_raw`.
-            self.emit_edge(self.seg_l0, prev_l1_raw);
-            self.emit_outer_join_edges(
-                v,
-                prev_l1_raw,
-                next_l0_raw,
-                (-prev_dir.1, prev_dir.0),
-                (-dir.1, dir.0),
-            );
+            let use_outer_miter = denom_f > 1e-4
+                && match self.join {
+                    IrLineJoin::Miter => {
+                        (2.0 / denom_f) <= (self.miter_limit * self.miter_limit) * (1.0 + 1e-6)
+                    },
+                    IrLineJoin::Round => dot_t >= self.round_chord_dot_thresh,
+                    IrLineJoin::Bevel => false,
+                };
+            if use_outer_miter {
+                let m_out = (v.0 + (-prev_dir.1 - dir.1) * k_f, v.1 + (prev_dir.0 + dir.0) * k_f);
+                if m_out.0.is_finite() && m_out.1.is_finite() {
+                    self.emit_edge(self.seg_l0, m_out);
+                    next_l0 = m_out;
+                } else {
+                    self.emit_edge(self.seg_l0, prev_l1_raw);
+                    self.emit_outer_join_edges(
+                        v,
+                        prev_l1_raw,
+                        next_l0_raw,
+                        (-prev_dir.1, prev_dir.0),
+                        (-dir.1, dir.0),
+                    );
+                }
+            } else {
+                self.emit_edge(self.seg_l0, prev_l1_raw);
+                self.emit_outer_join_edges(
+                    v,
+                    prev_l1_raw,
+                    next_l0_raw,
+                    (-prev_dir.1, prev_dir.0),
+                    (-dir.1, dir.0),
+                );
+            }
         }
 
         self.seg_p0 = p0;
@@ -939,7 +1332,7 @@ impl StrokeEmitter<'_, '_> {
                 && matches!(self.cap, IrLineCap::Round | IrLineCap::Square)
                 && (!self.has_dashes || self.dash_on)
             {
-                self.emit_dot_cap(self.subpath_start, (1.0, 0.0));
+                self.emit_dot_cap(self.subpath_start, self.dot_dir);
             }
         } else {
             self.end_run_on_finish(closed);
@@ -956,34 +1349,28 @@ impl StrokeEmitter<'_, '_> {
     }
 
     /// Emits an open cap contour connecting `p_from` to `p_to` around endpoint `p` in direction `out_dir`.
-    fn emit_open_cap(
-        &mut self,
-        p: (f32, f32),
-        p_from: (f32, f32),
-        p_to: (f32, f32),
-        out_dir: (f32, f32),
-    ) {
+    fn emit_open_cap(&mut self, p: (f32, f32), p_from: (f32, f32), p_to: (f32, f32), out_dir: (f32, f32)) {
         match self.cap {
             IrLineCap::Butt => {
                 self.emit_edge(p_from, p_to);
-            }
+            },
             IrLineCap::Square => {
                 let c0 = (p_from.0 + out_dir.0 * self.hw, p_from.1 + out_dir.1 * self.hw);
                 let c1 = (p_to.0 + out_dir.0 * self.hw, p_to.1 + out_dir.1 * self.hw);
                 self.emit_edge(p_from, c0);
                 self.emit_edge(c0, c1);
                 self.emit_edge(c1, p_to);
-            }
+            },
             IrLineCap::Round => {
                 let a0 = atan2f(p_from.1 - p.1, p_from.0 - p.0);
                 self.emit_arc_polyline(p, p_from, p_to, a0, -PI);
-            }
+            },
         }
     }
 
     fn emit_dot_cap(&mut self, p: (f32, f32), dir: (f32, f32)) {
         match self.cap {
-            IrLineCap::Butt => {}
+            IrLineCap::Butt => {},
             IrLineCap::Square => {
                 let a = (p.0 - dir.0 * self.hw, p.1 - dir.1 * self.hw);
                 let b = (p.0 + dir.0 * self.hw, p.1 + dir.1 * self.hw);
@@ -997,11 +1384,11 @@ impl StrokeEmitter<'_, '_> {
                 self.emit_edge(q1, q2);
                 self.emit_edge(q2, q3);
                 self.emit_edge(q3, q0);
-            }
+            },
             IrLineCap::Round => {
                 let start = (p.0 + self.hw, p.1);
                 self.emit_arc_polyline(p, start, start, 0.0, -2.0 * PI);
-            }
+            },
         }
     }
 
@@ -1017,11 +1404,32 @@ impl StrokeEmitter<'_, '_> {
         match self.join {
             IrLineJoin::Bevel => {
                 self.emit_edge(q_from, q_to);
-            }
+            },
             IrLineJoin::Miter => {
-                let denom = 1.0
-                    + f64::from(u_from.0) * f64::from(u_to.0)
-                    + f64::from(u_from.1) * f64::from(u_to.1);
+                let dot = u_from.0 * u_to.0 + u_from.1 * u_to.1;
+                if dot >= self.miter_chord_dot_thresh {
+                    self.emit_edge(q_from, q_to);
+                    return;
+                }
+                let denom_f = 1.0 + dot;
+                if denom_f > 1e-4 {
+                    let ml = self.miter_limit;
+                    if (2.0 / denom_f) <= (ml * ml) * (1.0 + 1e-6) {
+                        let k = self.hw / denom_f;
+                        let mx = v.0 + (u_from.0 + u_to.0) * k;
+                        let my = v.1 + (u_from.1 + u_to.1) * k;
+                        if mx.is_finite() && my.is_finite() {
+                            let m = (mx, my);
+                            self.emit_edge(q_from, m);
+                            self.emit_edge(m, q_to);
+                            return;
+                        }
+                    }
+                    self.emit_edge(q_from, q_to);
+                    return;
+                }
+                let denom =
+                    1.0 + f64::from(u_from.0) * f64::from(u_to.0) + f64::from(u_from.1) * f64::from(u_to.1);
                 let ml = f64::from(self.miter_limit);
                 if denom > 0.0 && (2.0 / denom) <= (ml * ml) * (1.0 + 1e-6) {
                     let k = f64::from(self.hw) / denom;
@@ -1035,8 +1443,15 @@ impl StrokeEmitter<'_, '_> {
                     }
                 }
                 self.emit_edge(q_from, q_to);
-            }
+            },
             IrLineJoin::Round => {
+                // Smooth flattened Bezier vertices turn by a few degrees: when a single chord's
+                // sagitta is already within `DEVICE_FLATNESS`, skip all trig calls completely.
+                let dot = u_from.0 * u_to.0 + u_from.1 * u_to.1;
+                if dot >= self.round_chord_dot_thresh {
+                    self.emit_edge(q_from, q_to);
+                    return;
+                }
                 let a0 = atan2f(u_from.1, u_from.0);
                 let a1 = atan2f(u_to.1, u_to.0);
                 let mut sweep = a1 - a0;
@@ -1047,7 +1462,7 @@ impl StrokeEmitter<'_, '_> {
                     sweep += 2.0 * PI;
                 }
                 self.emit_arc_polyline(v, q_from, q_to, a0, sweep);
-            }
+            },
         }
     }
 
@@ -1072,16 +1487,24 @@ impl StrokeEmitter<'_, '_> {
         } else {
             0.7
         };
-        let steps = (ceilf(abs_sweep / max_step) as u32).clamp(2, 160);
+        let steps = (ceilf(abs_sweep / max_step) as u32).clamp(1, 160);
+        if steps == 1 {
+            self.emit_edge(p_from, p_to);
+            return;
+        }
         let d_angle = sweep / steps as f32;
+        let cd = cosf(d_angle);
+        let sd = sinf(d_angle);
+        let mut rx = cosf(start_angle) * self.hw;
+        let mut ry = sinf(start_angle) * self.hw;
 
         let mut prev = p_from;
-        for i in 1..steps {
-            let ang = start_angle + d_angle * i as f32;
-            let next = (
-                center.0 + cosf(ang) * self.hw,
-                center.1 + sinf(ang) * self.hw,
-            );
+        for _ in 1..steps {
+            let nrx = rx * cd - ry * sd;
+            let nry = rx * sd + ry * cd;
+            rx = nrx;
+            ry = nry;
+            let next = (center.0 + rx, center.1 + ry);
             self.emit_edge(prev, next);
             prev = next;
         }

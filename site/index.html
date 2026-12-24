@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vecanim: Pure-Rust vector, animation, and 2D rig engine</title>
+  <meta name="description" content="Pure-Rust no_std ahead-of-time vector animation and interactive 2D rig engine compiling SVG, SMIL, CSS, Lottie, and Inochi2D into VA01 binaries for embedded MCUs, native apps, and WebAssembly.">
+  <link rel="icon" type="image/png" href="./assets/logo.png">
+  <link rel="preload" href="./assets/fonts/switzer-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/switzer-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/geist-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-nav">
+    <div class="container site-nav__inner">
+      <a class="brand" href="./" aria-label="vecanim home">
+        <span class="brand__mark" aria-hidden="true">
+          <canvas id="nav-brand-canvas" width="64" height="64"></canvas>
+        </span>
+        <span class="brand__wordmark">
+          <span>v</span><span>e</span><span>c</span><span>a</span><span>n</span><span>i</span><span>m</span>
+        </span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="#characters">Characters</a></li>
+          <li><a href="#targets">Targets</a></li>
+          <li><a href="#kubai">Kubai</a></li>
+          <li><a href="#benchmarks">Benchmarks</a></li>
+          <li><a href="#pipeline">Pipeline</a></li>
+          <li><a href="#crates">Crates</a></li>
+        </ul>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn--nav" href="https://github.com/honsunrise/vecanim">GitHub</a>
+        <a class="btn btn--nav" href="https://docs.rs/vecanim">Docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy reveal">
+          <div class="hero__eyebrow">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span class="hero__brand-tag">vecanim · VA01 v5 · Pure Rust no_std</span>
+          </div>
+          <h1 id="hero-title">Vector motion compiled for every target.</h1>
+          <p class="lead">One compact <code>.va</code> binary format with header-declared intra/inter-frame codecs, a 1-bit dense analytical rasterizer, and Live2D-style rigged puppets across microcontrollers, native apps, and WebAssembly.</p>
+        </div>
+
+        <div class="instrument reveal" data-slot="hero" data-kind="product" data-loop data-alt="Live vecanim WebAssembly renderer playing compiled VA01 vector animations">
+          <div class="instrument__bar" data-keep>
+            <div class="scene-tabs" id="hero-scene-tabs" role="tablist" aria-label="Compiled VA01 timeline scenes">
+              <button class="scene-tab" type="button" role="tab" aria-selected="true" data-scene="smil_orbital">Orbital gauge</button>
+              <button class="scene-tab" type="button" role="tab" aria-selected="false" data-scene="bad_apple">Bad Apple!! (3:39)</button>
+              <button class="scene-tab" type="button" role="tab" aria-selected="false" data-scene="layered_folder">Kubai folder</button>
+              <button class="scene-tab" type="button" role="tab" aria-selected="false" data-scene="lottie_leapfrog">Lottie leap</button>
+            </div>
+          </div>
+
+          <div class="instrument__stage" data-keep>
+            <div class="stage-viewport">
+              <canvas id="hero-canvas" width="560" height="560" aria-label="Live vecanim WebAssembly vector animation preview"></canvas>
+              <div class="stage-status" id="hero-status" hidden></div>
+              <noscript>
+                <div class="stage-fallback">Enable JavaScript for WebAssembly playback.</div>
+              </noscript>
+            </div>
+
+            <aside class="stage-telemetry" aria-label="Live scene measurements">
+              <dl class="telemetry-list">
+                <div class="telemetry-row">
+                  <dt>Scene</dt>
+                  <dd id="meta-title">Orbital Gauge</dd>
+                </div>
+                <div class="telemetry-row">
+                  <dt>Source format</dt>
+                  <dd id="meta-source">SVG + SMIL</dd>
+                </div>
+                <div class="telemetry-row">
+                  <dt>Binary size</dt>
+                  <dd id="meta-va01">Loading…</dd>
+                </div>
+                <div class="telemetry-row">
+                  <dt>WASM render</dt>
+                  <dd id="meta-render" class="is-signal">Loading…</dd>
+                </div>
+                <div class="telemetry-row">
+                  <dt>Runtime mode</dt>
+                  <dd id="meta-mode">zero-alloc stream</dd>
+                </div>
+              </dl>
+
+              <div class="swatch-bar" role="group" aria-label="Runtime tint colour">
+                <button class="swatch-default" type="button" aria-pressed="true" data-tint="default">Default</button>
+                <span class="swatch-divider" aria-hidden="true"></span>
+                <button class="swatch swatch--orange" type="button" aria-label="Orange accent" aria-pressed="false" data-tint="255,107,43"></button>
+                <button class="swatch swatch--sky" type="button" aria-label="Sky accent" aria-pressed="false" data-tint="56,189,248"></button>
+                <button class="swatch swatch--emerald" type="button" aria-label="Green accent" aria-pressed="false" data-tint="52,211,153"></button>
+                <button class="swatch swatch--amber" type="button" aria-label="Amber accent" aria-pressed="false" data-tint="251,191,36"></button>
+                <button class="swatch swatch--ink" type="button" aria-label="Light ink" aria-pressed="false" data-tint="243,242,238"></button>
+              </div>
+            </aside>
+          </div>
+
+          <div class="instrument__scrub" data-keep>
+            <button class="scrub-toggle" type="button" id="hero-play" data-loop-toggle>Pause</button>
+            <label class="visually-hidden" for="hero-scrubber">Timeline position in milliseconds</label>
+            <input class="scrub-range" id="hero-scrubber" type="range" min="0" max="2600" value="0" step="16">
+            <span class="scrub-time" id="hero-time">0 ms</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="characters" aria-labelledby="characters-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2 id="characters-title">Interactive 2D Character Studio</h2>
+          <p class="lead">Two Live2D-class rig routes compiled into the same <code>.va</code> format: pure cel-vector Bézier layers (Route A) and Inochi2D textured ArtMeshes with RGSS4 anti-aliasing (Route B).</p>
+        </div>
+
+        <div class="rig-studio reveal">
+          <div class="rig-studio__bar">
+            <div class="scene-tabs" id="rig-model-tabs" role="tablist" aria-label="Interactive rigged characters">
+              <button class="scene-tab" type="button" role="tab" aria-selected="true" data-rig-model="puppet_vector">Route A · Sora (Vector Rig)</button>
+              <button class="scene-tab" type="button" role="tab" aria-selected="false" data-rig-model="puppet_mesh">Route B · Aka (Inochi2D Mesh)</button>
+            </div>
+            <div class="rig-studio__stats">
+              <span class="rig-pill"><span class="live-dot" aria-hidden="true"></span><span id="rig-meta-render">— ms</span></span>
+              <span class="rig-pill" id="rig-meta-size">—</span>
+              <span class="rig-pill" id="rig-meta-spec">17 SVG layers · 0 textures</span>
+            </div>
+          </div>
+
+          <div class="rig-studio__body">
+            <div class="rig-stage">
+              <canvas id="rig-canvas" width="680" height="680" aria-label="Interactive Live2D character preview"></canvas>
+              <div class="stage-status" id="rig-status" hidden></div>
+              <div class="rig-stage__hint" id="rig-stage-hint">Move pointer to track gaze · Click to pulse smile</div>
+            </div>
+
+            <div class="rig-panel">
+              <div class="rig-block">
+                <div class="rig-block__head">
+                  <h3>Action Presets</h3>
+                  <span class="rig-block__note" id="rig-active-preset">Idle</span>
+                </div>
+                <div class="preset-grid" id="rig-presets" role="group" aria-label="Character action presets">
+                  <button class="preset-btn is-active" type="button" data-rig-preset="idle">Idle</button>
+                  <button class="preset-btn" type="button" data-rig-preset="greet">Greet</button>
+                  <button class="preset-btn" type="button" data-rig-preset="happy_blink">Happy Blink</button>
+                  <button class="preset-btn" type="button" data-rig-preset="look_around">Look Around</button>
+                  <button class="preset-btn" type="button" data-rig-preset="talk">Talk</button>
+                  <button class="preset-btn" type="button" data-rig-preset="nod">Nod</button>
+                </div>
+              </div>
+
+              <div class="rig-block">
+                <div class="rig-block__head">
+                  <h3>State Controls</h3>
+                  <div class="rig-quick-btns">
+                    <button class="copy-btn" type="button" id="rig-bounce-btn">Bounce Physics</button>
+                    <button class="copy-btn" type="button" id="rig-reset-btn">Reset</button>
+                  </div>
+                </div>
+
+                <div class="rig-sliders">
+                  <label class="rig-slider">
+                    <span class="rig-slider__row">
+                      <span>Head &amp; Gaze X</span>
+                      <output id="rig-val-gx">0%</output>
+                    </span>
+                    <input class="scrub-range scrub-range--compact" id="rig-gx" type="range" min="-100" max="100" value="0" step="1">
+                  </label>
+
+                  <label class="rig-slider">
+                    <span class="rig-slider__row">
+                      <span>Head &amp; Gaze Y</span>
+                      <output id="rig-val-gy">0%</output>
+                    </span>
+                    <input class="scrub-range scrub-range--compact" id="rig-gy" type="range" min="-100" max="100" value="0" step="1">
+                  </label>
+
+                  <label class="rig-slider">
+                    <span class="rig-slider__row">
+                      <span>Mouth Open</span>
+                      <output id="rig-val-mouth">0%</output>
+                    </span>
+                    <input class="scrub-range scrub-range--compact" id="rig-mouth" type="range" min="0" max="100" value="0" step="1">
+                  </label>
+
+                  <label class="rig-slider">
+                    <span class="rig-slider__row">
+                      <span>Eye Blink</span>
+                      <output id="rig-val-blink">0%</output>
+                    </span>
+                    <input class="scrub-range scrub-range--compact" id="rig-blink" type="range" min="0" max="100" value="0" step="1">
+                  </label>
+
+                  <label class="rig-slider">
+                    <span class="rig-slider__row">
+                      <span>Breath Phase</span>
+                      <output id="rig-val-breath">Auto</output>
+                    </span>
+                    <input class="scrub-range scrub-range--compact" id="rig-breath" type="range" min="-100" max="100" value="0" step="1" disabled>
+                  </label>
+                </div>
+
+                <div class="rig-toggles" role="group" aria-label="Automatic rig controllers">
+                  <label class="rig-toggle">
+                    <input type="checkbox" id="rig-opt-pointer" checked>
+                    <span>Pointer Follow</span>
+                  </label>
+                  <label class="rig-toggle">
+                    <input type="checkbox" id="rig-opt-blink" checked>
+                    <span>Auto Blink</span>
+                  </label>
+                  <label class="rig-toggle">
+                    <input type="checkbox" id="rig-opt-breath" checked>
+                    <span>Auto Breath</span>
+                  </label>
+                  <label class="rig-toggle">
+                    <input type="checkbox" id="rig-opt-physics" checked>
+                    <span>Spring Physics</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="targets" aria-labelledby="targets-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2 id="targets-title">One binary across three runtimes</h2>
+          <p class="lead">Compile offline once; execute on microcontrollers, native apps, and browsers.</p>
+        </div>
+
+        <div class="reveal" data-switch>
+          <div class="target-tabs" role="tablist" aria-label="Target runtimes">
+            <button class="scene-tab" type="button" role="tab" id="tab-embedded" aria-controls="panel-embedded" aria-selected="true">Embedded no_std</button>
+            <button class="scene-tab" type="button" role="tab" id="tab-native" aria-controls="panel-native" aria-selected="false" tabindex="-1">Native Rust</button>
+            <button class="scene-tab" type="button" role="tab" id="tab-wasm" aria-controls="panel-wasm" aria-selected="false" tabindex="-1">WebAssembly</button>
+          </div>
+
+          <article class="target-panel" role="tabpanel" id="panel-embedded" aria-labelledby="tab-embedded">
+            <div class="target-panel__summary">
+              <div>
+                <h3>Zero-allocation ROM streaming and reusable scratch compositing</h3>
+                <p>Stream <code>.va</code> assets directly from Flash/ROM with an 8 KB stack cell buffer (including zero-RAM QPath and single-hop GOP codecs), or pass a reusable <code>RenderScratch</code> for groups, clips, masks, and rigged puppets on any <code>#![no_std]</code> target.</p>
+              </div>
+              <dl class="target-facts">
+                <div><dt>Runtime</dt><dd>#![no_std], optional alloc</dd></div>
+                <div><dt>Hardware verified</dt><dd>ESP32-P4 @ 360 MHz (single core)</dd></div>
+                <div><dt>Surfaces</dt><dd>Rgb565, Alpha8, DrawTarget</dd></div>
+              </dl>
+            </div>
+            <div class="code-frame">
+              <span class="code-frame__file">src/main.rs</span>
+              <pre><code>static ICON: &amp;[u8] = include_bytes!("bell_ring.va");
+let asset = AssetRef::parse(ICON).unwrap();
+let mut surface = Rgb565Surface::new(128, 128, fb).unwrap();
+let mut cells = [CellNode::default(); 512];
+render_stream(&amp;asset, opts, &amp;mut surface, &amp;mut cells, &amp;mut overrides, None)?;</code></pre>
+            </div>
+          </article>
+
+          <article class="target-panel" role="tabpanel" id="panel-native" aria-labelledby="tab-native" hidden>
+            <div class="target-panel__summary">
+              <div>
+                <h3>Full compositing, rigged puppets, and canonical SVG</h3>
+                <p>Enable <code>alloc</code> for isolated group opacity, nested clip paths, luminance/alpha masks, Lottie track mattes, Route A/B interactive rigs, tiled multi-core rendering, and <code>emit_svg</code>.</p>
+              </div>
+              <dl class="target-facts">
+                <div><dt>Compiler</dt><dd>SVG, SMIL, CSS, Lottie, Inochi2D</dd></div>
+                <div><dt>Verification</dt><dd>165+ automated tests (48 fidelity, 5 rig E2E)</dd></div>
+                <div><dt>Runtime parsers</dt><dd>0</dd></div>
+              </dl>
+            </div>
+            <div class="code-frame">
+              <span class="code-frame__file">src/render.rs</span>
+              <pre><code>let bytes = compile_lottie_to_bytes(json, LottieOptions::default())?;
+let asset = CompiledAsset::decode(&amp;bytes)?;
+let rgba = rasterize_rgba(&amp;asset, 128, 128, opts).unwrap();
+let svg = emit_svg(&amp;asset, opts);</code></pre>
+            </div>
+          </article>
+
+          <article class="target-panel" role="tabpanel" id="panel-wasm" aria-labelledby="tab-wasm" hidden>
+            <div class="target-panel__summary">
+              <div>
+                <h3>Direct wasm32-unknown-unknown</h3>
+                <p>Zero npm packages or JS animation runtime. Every icon, rig, emblem, and video canvas on this page renders directly from <code>vecanim.wasm</code> with HiDPI physical pixel matching.</p>
+              </div>
+              <dl class="target-facts">
+                <div><dt>Target</dt><dd>wasm32-unknown-unknown</dd></div>
+                <div><dt>Capabilities</dt><dd>Vector + Video + Route A/B Rigs</dd></div>
+                <div><dt>JS packages</dt><dd>0</dd></div>
+              </dl>
+            </div>
+            <div class="code-frame">
+              <span class="code-frame__file">site/app.js</span>
+              <pre><code>const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+const { load_va01, render_rgba, render_rig_rgba } = instance.exports;
+const handle = load_va01(assetPtr, va01Bytes.length);
+render_rgba(handle, 560, 560, timeMs, 255, 107, 43, 1, 0, outPtr);</code></pre>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--wide" id="kubai" aria-labelledby="kubai-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2 id="kubai-title">Kubai motion icons live in VA01</h2>
+          <p class="lead">Curated <code>nsh-icons</code> Kubai vector binaries (74.3 KB total) shared byte-for-byte between WebAssembly and M5Stack Tab5. Click any icon to inspect it on the hero stage.</p>
+        </div>
+
+        <div class="kubai-toolbar reveal">
+          <div class="kubai-filters" id="kubai-filters" role="tablist" aria-label="Filter Kubai icon style">
+            <button class="scene-tab" type="button" role="tab" aria-selected="true" data-kubai-filter="all">All</button>
+            <button class="scene-tab" type="button" role="tab" aria-selected="false" data-kubai-filter="layered">Layered</button>
+            <button class="scene-tab" type="button" role="tab" aria-selected="false" data-kubai-filter="duotone">Duotone</button>
+            <button class="scene-tab" type="button" role="tab" aria-selected="false" data-kubai-filter="line">Line</button>
+          </div>
+          <span class="kubai-toolbar__meta measure"><span>74.3 KB total</span> · <span>128×128 single-core ESP32-P4</span></span>
+        </div>
+
+        <div class="kubai-gallery reveal" id="kubai-gallery" aria-live="polite">
+          <button class="kubai-cell" type="button" data-kubai-style="layered" data-pick-scene="layered_folder">
+            <canvas width="144" height="144" data-va01-canvas="layered_folder" aria-label="Kubai layered folder animation"></canvas>
+            <span class="kubai-cell__name">Folder</span>
+            <span class="kubai-cell__bytes">25.1 KB · 85 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="layered" data-pick-scene="layered_calendar_check">
+            <canvas width="144" height="144" data-va01-canvas="layered_calendar_check" aria-label="Kubai layered calendar animation"></canvas>
+            <span class="kubai-cell__name">Calendar</span>
+            <span class="kubai-cell__bytes">7.0 KB · 70 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="layered" data-pick-scene="layered_bell_ring">
+            <canvas width="144" height="144" data-va01-canvas="layered_bell_ring" aria-label="Kubai layered bell ring animation"></canvas>
+            <span class="kubai-cell__name">Bell Ring</span>
+            <span class="kubai-cell__bytes">4.3 KB · 99 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="layered" data-pick-scene="layered_cloud_sun">
+            <canvas width="144" height="144" data-va01-canvas="layered_cloud_sun" aria-label="Kubai layered cloud sun animation"></canvas>
+            <span class="kubai-cell__name">Cloud Sun</span>
+            <span class="kubai-cell__bytes">3.3 KB · 100 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="layered" data-pick-scene="layered_camera">
+            <canvas width="144" height="144" data-va01-canvas="layered_camera" aria-label="Kubai layered camera animation"></canvas>
+            <span class="kubai-cell__name">Camera</span>
+            <span class="kubai-cell__bytes">7.0 KB · 131 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="layered" data-pick-scene="layered_alarm_clock">
+            <canvas width="144" height="144" data-va01-canvas="layered_alarm_clock" aria-label="Kubai layered alarm clock animation"></canvas>
+            <span class="kubai-cell__name">Alarm</span>
+            <span class="kubai-cell__bytes">5.7 KB · 93 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="duotone" data-pick-scene="duotone_cloud_lightning">
+            <canvas width="144" height="144" data-va01-canvas="duotone_cloud_lightning" aria-label="Kubai duotone storm animation"></canvas>
+            <span class="kubai-cell__name">Storm</span>
+            <span class="kubai-cell__bytes">1.6 KB · 128 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="duotone" data-pick-scene="duotone_battery_charging">
+            <canvas width="144" height="144" data-va01-canvas="duotone_battery_charging" aria-label="Kubai duotone charging animation"></canvas>
+            <span class="kubai-cell__name">Charging</span>
+            <span class="kubai-cell__bytes">1.0 KB · 131 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="duotone" data-pick-scene="duotone_compass">
+            <canvas width="144" height="144" data-va01-canvas="duotone_compass" aria-label="Kubai duotone compass animation"></canvas>
+            <span class="kubai-cell__name">Compass</span>
+            <span class="kubai-cell__bytes">1.4 KB · 131 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="duotone" data-pick-scene="duotone_cpu">
+            <canvas width="144" height="144" data-va01-canvas="duotone_cpu" aria-label="Kubai duotone processor animation"></canvas>
+            <span class="kubai-cell__name">Processor</span>
+            <span class="kubai-cell__bytes">2.4 KB · 129 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="duotone" data-pick-scene="duotone_flame">
+            <canvas width="144" height="144" data-va01-canvas="duotone_flame" aria-label="Kubai duotone flame animation"></canvas>
+            <span class="kubai-cell__name">Flame</span>
+            <span class="kubai-cell__bytes">2.0 KB · 131 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="duotone" data-pick-scene="duotone_coffee">
+            <canvas width="144" height="144" data-va01-canvas="duotone_coffee" aria-label="Kubai duotone coffee animation"></canvas>
+            <span class="kubai-cell__name">Coffee</span>
+            <span class="kubai-cell__bytes">2.4 KB · 129 FPS</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="line" data-pick-scene="line_bluetooth_searching">
+            <canvas width="144" height="144" data-va01-canvas="line_bluetooth_searching" aria-label="Kubai line bluetooth animation"></canvas>
+            <span class="kubai-cell__name">Bluetooth</span>
+            <span class="kubai-cell__bytes">527 B · zero-alloc</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="line" data-pick-scene="line_bell_ring">
+            <canvas width="144" height="144" data-va01-canvas="line_bell_ring" aria-label="Kubai line alert animation"></canvas>
+            <span class="kubai-cell__name">Alert</span>
+            <span class="kubai-cell__bytes">2.7 KB · zero-alloc</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="line" data-pick-scene="line_clock">
+            <canvas width="144" height="144" data-va01-canvas="line_clock" aria-label="Kubai line clock animation"></canvas>
+            <span class="kubai-cell__name">Clock</span>
+            <span class="kubai-cell__bytes">997 B · zero-alloc</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="line" data-pick-scene="line_brush">
+            <canvas width="144" height="144" data-va01-canvas="line_brush" aria-label="Kubai line brush animation"></canvas>
+            <span class="kubai-cell__name">Brush</span>
+            <span class="kubai-cell__bytes">2.4 KB · masked</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="line" data-pick-scene="line_cloud_sync">
+            <canvas width="144" height="144" data-va01-canvas="line_cloud_sync" aria-label="Kubai line cloud sync animation"></canvas>
+            <span class="kubai-cell__name">Cloud Sync</span>
+            <span class="kubai-cell__bytes">1.1 KB · zero-alloc</span>
+          </button>
+          <button class="kubai-cell" type="button" data-kubai-style="line" data-pick-scene="line_calendar_days">
+            <canvas width="144" height="144" data-va01-canvas="line_calendar_days" aria-label="Kubai line schedule animation"></canvas>
+            <span class="kubai-cell__name">Schedule</span>
+            <span class="kubai-cell__bytes">3.4 KB · masked</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="benchmarks" aria-labelledby="bench-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2 id="bench-title">Benchmarks &amp; Compression</h2>
+          <p class="lead">Measured performance across three concrete dimensions: rasterizer speed vs FreeType <code>ftgrays</code>, single-core ESP32-P4 live FPS, and <code>VA01 v5</code> asset compression.</p>
+        </div>
+
+        <div class="bench-kpis reveal">
+          <div class="kpi-card">
+            <span class="kpi-card__label">Rasterizer peak speedup</span>
+            <strong class="kpi-card__value is-signal">3.99×</strong>
+            <span class="kpi-card__sub">1-bit dense prefix-sum vs ftgrays (384-edge glyph, exact 256-level AA)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-card__label">MCU single-core frame rate</span>
+            <strong class="kpi-card__value">68–131<span class="kpi-card__unit">FPS</span></strong>
+            <span class="kpi-card__sub">M5Stack Tab5 (ESP32-P4 @ 360 MHz, Core 0, 128×128 RGB565)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-card__label">Inochi2D model compression</span>
+            <strong class="kpi-card__value">9.9×<span class="kpi-card__unit">smaller</span></strong>
+            <span class="kpi-card__sub">17.7 MB Aka.inx → 1.71 MB (Web 256px) / 1.10 MB (Tab5 128px)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-card__label">Minimum runtime heap</span>
+            <strong class="kpi-card__value">0<span class="kpi-card__unit">B heap</span></strong>
+            <span class="kpi-card__sub">Direct Flash ROM streaming with 8 KB stack cell buffer (512 cells)</span>
+          </div>
+        </div>
+
+        <div class="bench-grid reveal">
+          <div class="bench-card">
+            <div class="bench-card__head">
+              <h3>1. Rasterizer Speed vs FreeType <code>ftgrays</code></h3>
+              <span class="bench-badge">Algorithmic microbenchmark · same exact AA</span>
+            </div>
+            <p class="bench-card__desc">Row-interleaved 1-bit dirty masks replace sorted per-row linked lists with branchless O(1) accumulation and zero per-shape <code>memset</code>. Automatically falls back to banded linked lists when buffers are smaller.</p>
+            <div class="bench-bars">
+              <div class="bench-bar">
+                <div class="bench-bar__meta">
+                  <span>Dense glyph (384 edges)</span>
+                  <strong class="is-signal">3.99× faster</strong>
+                </div>
+                <div class="bench-bar__track"><div class="bench-bar__fill" style="--bar: 100%"></div></div>
+              </div>
+              <div class="bench-bar">
+                <div class="bench-bar__meta">
+                  <span>Multi-stroke icon (256 edges)</span>
+                  <strong class="is-signal">2.11× faster</strong>
+                </div>
+                <div class="bench-bar__track"><div class="bench-bar__fill" style="--bar: 53%"></div></div>
+              </div>
+              <div class="bench-bar">
+                <div class="bench-bar__meta">
+                  <span>Simple filled path (24 edges)</span>
+                  <strong class="is-signal">1.65× faster</strong>
+                </div>
+                <div class="bench-bar__track"><div class="bench-bar__fill" style="--bar: 41%"></div></div>
+              </div>
+            </div>
+
+            <div class="crates-table-wrap bench-subtable">
+              <table class="crates-table bench-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Tab5 Core 0 icon (128×128)</th>
+                    <th scope="col">ftgrays</th>
+                    <th scope="col">1-bit dense</th>
+                    <th scope="col">Measured FPS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">layered_calendar_check</th>
+                    <td class="measure">13.6–16.3 ms</td>
+                    <td class="measure">11.9–12.4 ms</td>
+                    <td class="measure is-signal">68.4–69.5 FPS</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">layered_alarm_clock</th>
+                    <td class="measure">11.3–12.0 ms</td>
+                    <td class="measure">9.2–10.3 ms</td>
+                    <td class="measure is-signal">80.5–92.9 FPS</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">layered_folder</th>
+                    <td class="measure">9.8–12.6 ms</td>
+                    <td class="measure">9.0–9.3 ms</td>
+                    <td class="measure is-signal">83.0–85.0 FPS</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">layered_bell_ring</th>
+                    <td class="measure">8.6–9.8 ms</td>
+                    <td class="measure">6.8–7.4 ms</td>
+                    <td class="measure is-signal">96.7–99.3 FPS</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">layered_cloud_sun</th>
+                    <td class="measure">6.8–7.1 ms</td>
+                    <td class="measure">6.1–6.4 ms</td>
+                    <td class="measure is-signal">97.4–100.1 FPS</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">layered_camera</th>
+                    <td class="measure">5.0–5.1 ms</td>
+                    <td class="measure">4.2–4.6 ms</td>
+                    <td class="measure is-signal">127.6–131.2 FPS</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bench-card">
+            <div class="bench-card__head">
+              <h3>2. VA01 v5 Binary Compression</h3>
+              <span class="bench-badge">Real compiled assets on this page</span>
+            </div>
+            <p class="bench-card__desc">Each <code>.va</code> header declares its exact codec: raw float paths for tiny icons, quantized GOP + LZ4 for vector video, and area-box downsampled <code>Rgb565A8 + LZ4</code> for Inochi2D rigs.</p>
+
+            <div class="crates-table-wrap">
+              <table class="crates-table bench-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Asset class</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">VA01 v5</th>
+                    <th scope="col">Codec &amp; runtime</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">vecanim Emblem</th>
+                    <td class="measure">1.1 KB SVG</td>
+                    <td class="measure is-signal">~0.8 KB</td>
+                    <td class="measure">raw-f32 · zero-alloc</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Kubai icon set (18×)</th>
+                    <td class="measure">2.5 MB frames</td>
+                    <td class="measure is-signal">74.3 KB</td>
+                    <td class="measure">v5 tracks · 34× smaller</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Bad Apple!! (3:39)</th>
+                    <td class="measure">9.4 MB MP4</td>
+                    <td class="measure is-signal">4.0 MB</td>
+                    <td class="measure">gop-chain+lz4 · vector</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Bad Apple!! (30s Tab5)</th>
+                    <td class="measure">9.4 MB MP4</td>
+                    <td class="measure is-signal">641 KB</td>
+                    <td class="measure">gop-1hop · 0-scratch ROM</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Sora · Vector Rig (A)</th>
+                    <td class="measure">6.0 MB layers</td>
+                    <td class="measure is-signal">112 KB</td>
+                    <td class="measure">17 SVG layers · 0 textures</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Aka · Inochi2D (B)</th>
+                    <td class="measure">17.7 MB .inx</td>
+                    <td class="measure is-signal">1.71 MB</td>
+                    <td class="measure">Rgb565A8+lz4 · 76 meshes</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="bench-notes">
+              <div>
+                <strong>1-bpp luminance masks</strong>
+                <span>Exploits sRGB luminance linearity to cut SVG/Lottie mask memory by 4× vs RGBA pixmaps.</span>
+              </div>
+              <div>
+                <strong>Zero runtime JS</strong>
+                <span>Lottie After Effects expressions evaluate AOT during compilation into integer-ms keyframes.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="pipeline" aria-labelledby="pipeline-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2 id="pipeline-title">Compilation &amp; Execution Pipeline</h2>
+          <p class="lead">All parsing, CSS cascade, JS expressions, and texture downsampling happen offline. Targets receive a single deterministic <code>.va</code> binary.</p>
+        </div>
+
+        <ol class="pipe-flow reveal" aria-label="Four-stage vecanim pipeline">
+          <li class="pipe-stage">
+            <span class="pipe-stage__num">01</span>
+            <h3>Author &amp; Import</h3>
+            <p>SVG + SMIL + CSS, Lottie JSON (with AE expressions), traced video frames, or Live2D / Inochi2D <code>.inp/.inx</code>.</p>
+            <div class="pipe-stage__tags"><code>SVG</code><code>Lottie</code><code>.inp</code></div>
+          </li>
+          <li class="pipe-stage__arrow" aria-hidden="true"><span class="pipe-beam"></span></li>
+          <li class="pipe-stage">
+            <span class="pipe-stage__num">02</span>
+            <h3>AOT Compile</h3>
+            <p>Resolves selectors, bakes JS expressions to integer-ms tracks, builds QPath/GOP deltas, and area-box downsamples rig textures.</p>
+            <div class="pipe-stage__tags"><code>vecanim-compiler</code></div>
+          </li>
+          <li class="pipe-stage__arrow" aria-hidden="true"><span class="pipe-beam"></span></li>
+          <li class="pipe-stage">
+            <span class="pipe-stage__num">03</span>
+            <h3>VA01 v5 Binary</h3>
+            <p>One versioned <code>.va</code> container carrying header-declared codecs (Raw, QPath, GOP, LZ4) or unified Rigged IR (payload tag 2).</p>
+            <div class="pipe-stage__tags"><code>vecanim-ir</code><code>.va</code></div>
+          </li>
+          <li class="pipe-stage__arrow" aria-hidden="true"><span class="pipe-beam"></span></li>
+          <li class="pipe-stage">
+            <span class="pipe-stage__num">04</span>
+            <h3>Target Runtime</h3>
+            <p>Streams directly from Flash ROM or renders with 1-bit dense AA, RGSS4 textured meshes, WarpGrids, and spring physics.</p>
+            <div class="pipe-stage__tags"><code>MCU</code><code>WASM</code><code>Native</code></div>
+          </li>
+        </ol>
+
+        <div class="pinned reveal">
+          <div class="pinned__visual">
+            <div class="pinned__canvas-wrap">
+              <canvas id="pin-canvas" width="440" height="440" aria-label="Pinned VA01 stage inspector preview"></canvas>
+            </div>
+            <div class="pinned__readout">
+              <div>
+                <span>Binary ratio</span>
+                <strong id="pin-size">Loading…</strong>
+              </div>
+              <div>
+                <span>Cycle &amp; Codec</span>
+                <strong id="pin-duration">2600 ms loop</strong>
+              </div>
+              <div>
+                <span>Execution path</span>
+                <strong id="pin-path">render_stream</strong>
+              </div>
+            </div>
+            <pre class="pinned__svg"><code id="pin-svg-code">Canonical SVG preview.</code></pre>
+          </div>
+
+          <div class="pinned__steps">
+            <article class="pin-step is-active" data-pin-scene="smil_orbital">
+              <div class="pin-step__head">
+                <h3>1. SVG, SMIL &amp; CSS Cascade</h3>
+                <button class="copy-btn" type="button" data-pin-pick="smil_orbital">Inspect</button>
+              </div>
+              <p>Resolves specificity, CSS custom properties, <code>currentColor</code> slots, and dash animations offline into zero-alloc integer-ms tracks while preserving canonical <code>emit_svg</code> export.</p>
+            </article>
+            <article class="pin-step" data-pin-scene="lottie_dna">
+              <div class="pin-step__head">
+                <h3>2. Lottie Layers &amp; AOT Expressions</h3>
+                <button class="copy-btn" type="button" data-pin-pick="lottie_dna">Inspect</button>
+              </div>
+              <p>Compiles shapes, precomps, repeaters, merge paths, trim paths, and After Effects JS expressions offline via QuickJS—requiring zero runtime JS engine.</p>
+            </article>
+            <article class="pin-step" data-pin-scene="duotone_compass">
+              <div class="pin-step__head">
+                <h3>3. Multi-Surface Output &amp; emit_svg</h3>
+                <button class="copy-btn" type="button" data-pin-pick="duotone_compass">Inspect</button>
+              </div>
+              <p>The exact same decoded IR rasterizes to <code>Rgb565Surface</code>, <code>Rgba8888Surface</code>, <code>embedded-graphics</code> displays, or crisp canonical SVG markup.</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--tight" id="crates" aria-labelledby="crates-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2 id="crates-title">Workspace Crates &amp; Layering</h2>
+          <p class="lead">Strict bottom-up modularity: keep the compiler on your build host and link only the <code>no_std</code> runtime crates your target needs.</p>
+        </div>
+
+        <div class="crate-layers reveal">
+          <div class="crate-tier">
+            <div class="crate-tier__label">
+              <span>Tier 1 · Build-Time AOT</span>
+              <span class="env-pill env-pill--std">std · host only</span>
+            </div>
+            <div class="crate-cards crate-cards--single">
+              <article class="crate-card">
+                <div class="crate-card__head">
+                  <h3><code>vecanim-compiler</code></h3>
+                  <span class="env-pill env-pill--std">std</span>
+                </div>
+                <p>Compiles SVG, SMIL, CSS, Lottie JSON (with QuickJS expressions), layered Vector Rigs, and Inochi2D <code>.inp/.inx</code> into <code>VA01 v5</code> binaries.</p>
+                <div class="crate-card__foot">
+                  <span>Depends on: <code>vecanim-ir</code>, <code>vecanim-rig</code>, <code>vecanim-mesh</code></span>
+                  <span>Use in: build scripts, CLIs, asset pipelines</span>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div class="crate-tier">
+            <div class="crate-tier__label">
+              <span>Tier 2 · Shared Binary Format &amp; IR</span>
+              <span class="env-pill env-pill--nostd">no_std · zero-alloc</span>
+            </div>
+            <div class="crate-cards crate-cards--single">
+              <article class="crate-card">
+                <div class="crate-card__head">
+                  <h3><code>vecanim-ir</code></h3>
+                  <span class="env-pill env-pill--nostd">no_std</span>
+                </div>
+                <p>Zero-copy <code>VA01 v5</code> streaming reader (<code>AssetRef</code>), integer-ms timeline evaluation, QPath/GOP/LZ4 codecs, and unified vector + rig IR schema.</p>
+                <div class="crate-card__foot">
+                  <span>Depends on: <code>libm</code> only</span>
+                  <span>Use in: custom renderers, decoders, Flash readers</span>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div class="crate-tier">
+            <div class="crate-tier__label">
+              <span>Tier 3 · Core Vector Engine &amp; Display Adapter</span>
+              <span class="env-pill env-pill--nostd">no_std · optional alloc</span>
+            </div>
+            <div class="crate-cards">
+              <article class="crate-card">
+                <div class="crate-card__head">
+                  <h3><code>vecanim</code></h3>
+                  <span class="env-pill env-pill--nostd">no_std</span>
+                </div>
+                <p>1-bit dense &amp; banded 256-level analytical AA rasterizer, gradients, strokes/dashes, 1-bpp luminance masks, RGB565/RGBA8888 surfaces, and <code>emit_svg</code>.</p>
+                <div class="crate-card__foot">
+                  <span>Depends on: <code>vecanim-ir</code></span>
+                  <span>Use in: every embedded, native, and WASM target</span>
+                </div>
+              </article>
+              <article class="crate-card">
+                <div class="crate-card__head">
+                  <h3><code>vecanim-eg</code></h3>
+                  <span class="env-pill env-pill--nostd">no_std</span>
+                </div>
+                <p>Zero-allocation adapter streaming analytical scanlines directly to any <code>embedded-graphics-core</code> <code>DrawTarget</code> (SPI/I2C OLED, TFT, e-paper).</p>
+                <div class="crate-card__foot">
+                  <span>Depends on: <code>vecanim</code>, <code>embedded-graphics-core</code></span>
+                  <span>Use in: MCU projects already on embedded-graphics</span>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div class="crate-tier">
+            <div class="crate-tier__label">
+              <span>Tier 4 · Interactive 2D Character Rigs (Optional)</span>
+              <span class="env-pill env-pill--alloc">no_std + alloc</span>
+            </div>
+            <div class="crate-cards">
+              <article class="crate-card">
+                <div class="crate-card__head">
+                  <h3><code>vecanim-rig</code></h3>
+                  <span class="env-pill env-pill--alloc">no_std + alloc</span>
+                </div>
+                <p>1D/2D parameter keyform blending, 2D lattice <code>WarpGrid</code> path/mesh deformation, damped pendulum &amp; spring physics, and gaze/blink/breath controllers.</p>
+                <div class="crate-card__foot">
+                  <span>Depends on: <code>vecanim-ir</code></span>
+                  <span>Use in: interactive Route A/B puppets</span>
+                </div>
+              </article>
+              <article class="crate-card">
+                <div class="crate-card__head">
+                  <h3><code>vecanim-mesh</code></h3>
+                  <span class="env-pill env-pill--alloc">no_std + alloc</span>
+                </div>
+                <p>Watertight 2D textured triangle rasterizer with soft-border bilinear + RGSS4 minification AA, <code>Composite</code> groups, clip/dodge masks, and 5 blend modes.</p>
+                <div class="crate-card__foot">
+                  <span>Depends on: <code>vecanim</code>, <code>vecanim-rig</code></span>
+                  <span>Use in: unified Route A + Route B rig rendering</span>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="close-band" id="install" aria-labelledby="install-title">
+      <div class="container close-band__grid reveal">
+        <div class="close-band__copy">
+          <h2 id="install-title">Add vecanim to your target</h2>
+          <p>Start with zero-alloc embedded rendering, add the offline compiler for build-time assets, or include <code>vecanim-mesh</code> for interactive 2D puppets.</p>
+        </div>
+
+        <div class="install-rows">
+          <div class="install-row">
+            <span class="install-row__label">Embedded</span>
+            <code>cargo add vecanim --no-default-features</code>
+            <button class="copy-btn" type="button" data-copy="cargo add vecanim --no-default-features">Copy</button>
+          </div>
+          <div class="install-row">
+            <span class="install-row__label">Native / WASM</span>
+            <code>cargo add vecanim vecanim-compiler</code>
+            <button class="copy-btn" type="button" data-copy="cargo add vecanim vecanim-compiler">Copy</button>
+          </div>
+          <div class="install-row">
+            <span class="install-row__label">2D Puppets</span>
+            <code>cargo add vecanim-rig vecanim-mesh</code>
+            <button class="copy-btn" type="button" data-copy="cargo add vecanim-rig vecanim-mesh">Copy</button>
+          </div>
+          <div class="install-row">
+            <span class="install-row__label">Display adapter</span>
+            <code>cargo add vecanim-eg</code>
+            <button class="copy-btn" type="button" data-copy="cargo add vecanim-eg">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__mast">
+        <canvas id="footer-brand-canvas" width="96" height="96" aria-hidden="true"></canvas>
+        <span class="footer__wordmark">vecanim</span>
+      </div>
+      <div class="footer__bottom">
+        <ul class="footer__links">
+          <li><a href="https://github.com/honsunrise/vecanim">Repository</a></li>
+          <li><a href="https://crates.io/crates/vecanim">crates.io</a></li>
+          <li><a href="https://docs.rs/vecanim">Documentation</a></li>
+          <li><a href="https://github.com/honsunrise/vecanim/tree/main/examples/tab5-kubai">Tab5 Kubai demo</a></li>
+          <li><a href="https://github.com/honsunrise/nsh-icons">nsh-icons Kubai</a></li>
+        </ul>
+        <p class="footer__legal">MIT License. Pure Rust. Inochi2D demo model “Aka” by seagetch (CC-BY 4.0).</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+prefix=@VECANIM_PC_PREFIX@
+exec_prefix=${prefix}
+libdir=@VECANIM_PC_LIBDIR@
+includedir=@VECANIM_PC_INCLUDEDIR@
+
+Name: vecanim
+Description: Zero-allocation vector animation and 2D character rigging engine (C ABI)
+URL: https://github.com/honsunrise/vecanim
+Version: @VECANIM_VERSION@
+Libs: "-L${libdir}" -lvecanim
+Libs.private: @VECANIM_LIBS_PRIVATE@
+Cflags: "-I${includedir}"

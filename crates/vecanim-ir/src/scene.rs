@@ -1,22 +1,25 @@
 //! Owned `alloc` representation, binary `VA01` encoder/decoder, and scene evaluator.
 
 use alloc::borrow::Cow;
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use crate::math::{mul_affine, IDENTITY_TRANSFORM};
+use crate::math::{IDENTITY_TRANSFORM, mul_affine};
+use crate::qpath::{DEFAULT_GOP_SIZE, decode_gop_track_owned, encode_gop_track};
+use crate::rig::{IrRigScene, decode_rig_scene, encode_rig_scene};
 use crate::stream::{
     Reader, decode_channel, decode_color, decode_opt_anim_header, decode_paint, decode_path_cmd,
     decode_seg_easing, decode_track_timing,
 };
 use crate::timing::{AnimationSpec, Easing, PlaybackMode, RestAnchor};
 use crate::types::{
-    AssetFlags, IrAnimHeader, IrChannel, IrColor, IrDirection, IrError, IrGradientKind,
-    IrGradientStop, IrLineCap, IrLineJoin, IrPaint, IrPathCmd, IrSegEasing, IrSpreadMethod,
-    IrStepPos, IrTrackTiming, IrTransformOp, MAX_CLIP_ITEMS, MAX_CMDS, MAX_DASHES, MAX_FRAMES,
-    MAX_KEYFRAMES, MAX_NODES, MAX_STOPS, MAX_STRING_BYTES, MAX_TRACKS, VA01_MAGIC, VA01_VERSION,
-    eval_transform_parts, lerp_color, lerp_f32,
+    AssetFlags, CodecConfig, IrAnimHeader, IrChannel, IrColor, IrDirection, IrError, IrGradientKind,
+    IrGradientStop, IrLineCap, IrLineJoin, IrPaint, IrPathCmd, IrSegEasing, IrSpreadMethod, IrStepPos,
+    IrTrackTiming, IrTransformOp, MAX_CLIP_ITEMS, MAX_CMDS, MAX_DASHES, MAX_FRAMES, MAX_KEYFRAMES, MAX_NODES,
+    MAX_STOPS, MAX_STRING_BYTES, MAX_TRACKS, MAX_TREE_DEPTH, PathCodec, VA01_MAGIC, VA01_MIN_VERSION,
+    VA01_VERSION, eval_transform_parts, lerp_color, lerp_f32,
 };
 
 /// Top-level owned `VA01` compiled vector/animation asset.
@@ -43,11 +46,18 @@ impl CompiledAsset {
         bytes.len() >= 5 && bytes[..4] == VA01_MAGIC
     }
 
-    /// Encodes this compiled asset into deterministic `VA01` binary bytes.
+    /// Encodes this compiled asset into deterministic `VA01` binary bytes using [`CodecConfig::RAW`].
     pub fn encode(&self) -> Vec<u8> {
+        self.encode_with_codec(CodecConfig::RAW, DEFAULT_GOP_SIZE)
+    }
+
+    /// Encodes this compiled asset into `VA01 v5` binary bytes using the header-declared `codec`
+    /// and GOP interval `gop_size` (used for discrete `PathMorph` tracks when `codec.path_codec != RawF32`).
+    pub fn encode_with_codec(&self, codec: CodecConfig, gop_size: u8) -> Vec<u8> {
         let mut w = Writer::new();
         w.bytes(&VA01_MAGIC);
         w.u8(VA01_VERSION);
+        w.u8(codec.to_byte());
         w.u16(self.flags.0);
         w.f32_arr4(self.view_box);
         w.opt_f32(self.width);
@@ -56,8 +66,8 @@ impl CompiledAsset {
         match &self.payload {
             IrPayload::Vector(scene) => {
                 w.u8(0);
-                encode_scene(&mut w, scene);
-            }
+                encode_scene(&mut w, scene, codec, gop_size);
+            },
             IrPayload::BakedFrames {
                 static_svg,
                 anim_frames,
@@ -69,28 +79,43 @@ impl CompiledAsset {
                     w.var_u32(*t_ms);
                     w.str(svg);
                 }
-            }
+            },
+            IrPayload::Rigged(rig) => {
+                w.u8(2);
+                encode_rig_scene(&mut w, rig, codec, gop_size);
+            },
         }
         w.buf
     }
 
-    /// Decodes a `VA01` binary payload with full bounds validation.
+    /// Decodes a `VA01` binary payload (versions 4 and 5) with full bounds validation.
     pub fn decode(bytes: &[u8]) -> Result<Self, IrError> {
+        let (asset, _version, _codec) = Self::decode_with_header(bytes)?;
+        Ok(asset)
+    }
+
+    /// Decodes a `VA01` binary payload and also returns `(schema_version, codec)` from the header.
+    pub fn decode_with_header(bytes: &[u8]) -> Result<(Self, u8, CodecConfig), IrError> {
         let mut r = Reader::new(bytes);
         if r.fixed::<4>()? != VA01_MAGIC {
             return Err(IrError::InvalidMagic);
         }
         let version = r.u8()?;
-        if version != VA01_VERSION {
+        if !(VA01_MIN_VERSION..=VA01_VERSION).contains(&version) {
             return Err(IrError::UnsupportedVersion(version));
         }
+        let codec = if version >= 5 {
+            CodecConfig::from_byte(r.u8()?)?
+        } else {
+            CodecConfig::RAW
+        };
         let flags = AssetFlags(r.u16()?);
         let view_box = r.f32_arr4()?;
         let width = r.opt_f32()?;
         let height = r.opt_f32()?;
         let anim = decode_opt_anim_header(&mut r)?;
         let payload = match r.u8()? {
-            0 => IrPayload::Vector(decode_scene(&mut r)?),
+            0 => IrPayload::Vector(decode_scene(&mut r, codec)?),
             1 => {
                 let static_svg = read_string(&mut r, MAX_STRING_BYTES)?;
                 let count = r.var_usize(MAX_FRAMES)?;
@@ -104,27 +129,31 @@ impl CompiledAsset {
                     static_svg,
                     anim_frames,
                 }
-            }
+            },
+            2 => IrPayload::Rigged(Box::new(decode_rig_scene(&mut r, codec)?)),
             tag => return Err(IrError::InvalidTag("payload", tag)),
         };
         if r.pos != r.bytes.len() {
             return Err(IrError::InvalidTag("trailing", r.bytes[r.pos]));
         }
-        Ok(Self {
-            flags,
-            view_box,
-            width,
-            height,
-            anim,
-            payload,
-        })
+        Ok((
+            Self {
+                flags,
+                view_box,
+                width,
+                height,
+                anim,
+                payload,
+            },
+            version,
+            codec,
+        ))
     }
 
     /// Whether this asset accepts adaptive colour tinting.
     #[inline]
     pub const fn supports_color(&self) -> bool {
-        self.flags.contains(AssetFlags::SUPPORTS_COLOR)
-            && !self.flags.contains(AssetFlags::NO_DERIVATIVES)
+        self.flags.contains(AssetFlags::SUPPORTS_COLOR) && !self.flags.contains(AssetFlags::NO_DERIVATIVES)
     }
 
     /// Whether every visible paint uses `currentColor`.
@@ -157,6 +186,12 @@ impl CompiledAsset {
         self.flags.contains(AssetFlags::NO_DERIVATIVES)
     }
 
+    /// Whether this asset is an interactive rigged 2D puppet (`IrPayload::Rigged`).
+    #[inline]
+    pub const fn is_rigged(&self) -> bool {
+        self.flags.contains(AssetFlags::RIGGED)
+    }
+
     /// Returns the precomputed [`AnimationSpec`], if animated.
     #[inline]
     pub const fn animation_spec(&self) -> Option<AnimationSpec> {
@@ -179,6 +214,8 @@ pub enum IrPayload {
         /// Optional pre-sampled `(time_ms, svg)` animation frames.
         anim_frames: Vec<(u32, String)>,
     },
+    /// Interactive parameter-driven 2D rigged puppet (Vector and/or textured Mesh parts).
+    Rigged(Box<IrRigScene>),
 }
 
 /// Owned gradient paint server stored in `IrScene::gradients`.
@@ -465,9 +502,10 @@ impl IrScene {
             }
             for item in &cp.items {
                 if let IrGeom::Path(cmds) = &item.geom
-                    && cmds.len() > MAX_CMDS {
-                        return false;
-                    }
+                    && cmds.len() > MAX_CMDS
+                {
+                    return false;
+                }
             }
         }
         for node in &self.nodes {
@@ -476,9 +514,10 @@ impl IrScene {
                     return false;
                 }
                 if let IrGeom::Path(cmds) = &s.geom
-                    && cmds.len() > MAX_CMDS {
-                        return false;
-                    }
+                    && cmds.len() > MAX_CMDS
+                {
+                    return false;
+                }
             }
         }
         let val_ok = |v: &IrTrackValue| match v {
@@ -490,9 +529,7 @@ impl IrScene {
             return false;
         }
         for tr in &self.tracks {
-            if tr.keyframes.len() > MAX_KEYFRAMES
-                || tr.keyframes.iter().any(|kf| !val_ok(&kf.value))
-            {
+            if tr.keyframes.len() > MAX_KEYFRAMES || tr.keyframes.iter().any(|kf| !val_ok(&kf.value)) {
                 return false;
             }
         }
@@ -540,30 +577,63 @@ impl IrScene {
         }
     }
 
-    fn apply_tracks_into(
-        &self,
+    /// Evaluates the scene graph at `time_ms` reusing `scratch` that was ALREADY initialized
+    /// from this exact `IrScene` (only resetting nodes targeted by `self.tracks`).
+    ///
+    /// Falls back to full initialization when `scratch.len() != self.nodes.len()`.
+    pub fn eval_at_into_reuse<'a>(
+        &'a self,
         base_view_box: [f32; 4],
         time_ms: u32,
-        nodes: &mut [IrNode],
-    ) -> [f32; 4] {
+        scratch: &'a mut Vec<IrNode>,
+    ) -> EvaluatedScene<'a> {
+        if self.tracks.is_empty() {
+            return EvaluatedScene {
+                scene: self,
+                view_box: base_view_box,
+                nodes: Cow::Borrowed(&self.nodes),
+            };
+        }
+        if scratch.len() != self.nodes.len() {
+            reset_nodes_from(scratch, &self.nodes);
+        } else {
+            for ov in &self.static_overrides {
+                let idx = ov.target_node as usize;
+                if idx < self.nodes.len() {
+                    reset_single_node(&mut scratch[idx], &self.nodes[idx]);
+                }
+            }
+            for track in &self.tracks {
+                let idx = track.target_node as usize;
+                if idx < self.nodes.len() {
+                    reset_single_node(&mut scratch[idx], &self.nodes[idx]);
+                }
+            }
+        }
+        let view_box = self.apply_tracks_into(base_view_box, time_ms, scratch);
+        EvaluatedScene {
+            scene: self,
+            view_box,
+            nodes: Cow::Borrowed(scratch.as_slice()),
+        }
+    }
+
+    fn apply_tracks_into(&self, base_view_box: [f32; 4], time_ms: u32, nodes: &mut [IrNode]) -> [f32; 4] {
         let mut view_box = base_view_box;
         for track in &self.tracks {
-            let Some((local_ms, is_before_start)) =
-                crate::types::eval_track_time_ext(track.timing, time_ms)
+            let Some((local_ms, is_before_start)) = crate::types::eval_track_time_ext(track.timing, time_ms)
             else {
                 continue;
             };
-            if let Some(val) =
-                sample_keyframes(track.channel, &track.keyframes, local_ms, is_before_start)
-            {
-                apply_channel_value(
-                    nodes,
-                    &mut view_box,
-                    track.target_node,
-                    track.channel,
-                    val,
-                );
-            }
+            apply_sampled_track_in_place(
+                nodes,
+                &mut view_box,
+                track.target_node,
+                track.channel,
+                &track.keyframes,
+                local_ms,
+                is_before_start,
+            );
         }
         view_box
     }
@@ -590,13 +660,7 @@ impl IrScene {
         let mut nodes = self.nodes.clone();
         let mut view_box = base_view_box;
         for ov in &self.static_overrides {
-            apply_channel_value(
-                &mut nodes,
-                &mut view_box,
-                ov.target_node,
-                ov.channel,
-                ov.value.clone(),
-            );
+            apply_channel_value(&mut nodes, &mut view_box, ov.target_node, ov.channel, ov.value.clone());
         }
         EvaluatedScene {
             scene: self,
@@ -631,13 +695,7 @@ impl IrScene {
         reset_nodes_from(scratch, &self.nodes);
         let mut view_box = base_view_box;
         for ov in &self.static_overrides {
-            apply_channel_value(
-                scratch,
-                &mut view_box,
-                ov.target_node,
-                ov.channel,
-                ov.value.clone(),
-            );
+            apply_channel_value(scratch, &mut view_box, ov.target_node, ov.channel, ov.value.clone());
         }
         EvaluatedScene {
             scene: self,
@@ -645,45 +703,311 @@ impl IrScene {
             nodes: Cow::Borrowed(scratch.as_slice()),
         }
     }
+
+    /// Inspects streaming capabilities (`nested clips` and `isolated group opacity`) across
+    /// reachable nodes, static overrides, and animation tracks.
+    pub fn stream_caps(&self) -> crate::stream::StreamSceneCaps {
+        let mut caps = crate::stream::StreamSceneCaps::default();
+        let has_dyn = self.static_overrides.iter().any(|o| {
+            matches!(
+                o.channel,
+                IrChannel::Opacity | IrChannel::Visibility | IrChannel::FillColor | IrChannel::StrokeColor
+            )
+        }) || self.tracks.iter().any(|t| {
+            matches!(
+                t.channel,
+                IrChannel::Opacity | IrChannel::Visibility | IrChannel::FillColor | IrChannel::StrokeColor
+            )
+        });
+        let mut ancestors = [0usize; (MAX_TREE_DEPTH as usize) * 2 + 3];
+        let mut budget = self.nodes.len().saturating_mul(8).max(256);
+        self.inspect_range_stream_caps(
+            self.root_children.clone(),
+            false,
+            0,
+            has_dyn,
+            &mut ancestors,
+            &mut budget,
+            &mut caps,
+        );
+        caps
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn inspect_range_stream_caps(
+        &self,
+        range: Range<u32>,
+        clip_active: bool,
+        depth: u8,
+        has_dyn: bool,
+        ancestors: &mut [usize; (MAX_TREE_DEPTH as usize) * 2 + 3],
+        budget: &mut usize,
+        caps: &mut crate::stream::StreamSceneCaps,
+    ) {
+        if depth > MAX_TREE_DEPTH.saturating_mul(2) || *budget == 0 {
+            return;
+        }
+        let start = range.start as usize;
+        let end = (range.end as usize).min(self.nodes.len());
+        for idx in start.min(end)..end {
+            if *budget == 0 || (caps.has_nested_clips && caps.has_isolated_group_opacity) {
+                return;
+            }
+            *budget -= 1;
+            let summary = if has_dyn {
+                self.owned_node_track_summary(idx as u32)
+            } else {
+                crate::stream::NodeTrackSummary::default()
+            };
+            match &self.nodes[idx] {
+                IrNode::Group(g) => {
+                    let d = depth as usize;
+                    if ancestors[..d].contains(&idx) {
+                        continue;
+                    }
+                    let can_be_vis = (g.visible || summary.can_be_visible)
+                        && (g.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if !can_be_vis {
+                        continue;
+                    }
+                    if g.clip_id.is_some() && clip_active {
+                        caps.has_nested_clips = true;
+                    }
+                    let can_be_translucent =
+                        (g.opacity > 0.0 && g.opacity < 1.0 - 1e-4) || summary.can_be_translucent;
+                    if can_be_translucent
+                        && !caps.has_isolated_group_opacity
+                        && !self.owned_group_allows_opacity_fold(g.children.clone(), has_dyn)
+                    {
+                        caps.has_isolated_group_opacity = true;
+                    }
+                    if d + 1 < ancestors.len() {
+                        ancestors[d] = idx;
+                        self.inspect_range_stream_caps(
+                            g.children.clone(),
+                            clip_active || g.clip_id.is_some(),
+                            depth + 1,
+                            has_dyn,
+                            ancestors,
+                            budget,
+                            caps,
+                        );
+                    }
+                },
+                IrNode::Shape(s) => {
+                    let can_be_vis = (s.visible || summary.can_be_visible)
+                        && (s.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if can_be_vis && clip_active && s.clip_id.is_some() {
+                        caps.has_nested_clips = true;
+                    }
+                },
+            }
+        }
+    }
+
+    fn owned_group_allows_opacity_fold(&self, range: Range<u32>, has_dyn: bool) -> bool {
+        let mut leaves = 0usize;
+        let mut ancestors = [0usize; (MAX_TREE_DEPTH as usize) + 2];
+        let mut budget = self.nodes.len().saturating_mul(4).max(128);
+        self.count_owned_foldable_leaves(range, 0, has_dyn, &mut ancestors, &mut budget, &mut leaves)
+            && leaves <= 1
+    }
+
+    fn count_owned_foldable_leaves(
+        &self,
+        range: Range<u32>,
+        depth: u8,
+        has_dyn: bool,
+        ancestors: &mut [usize; (MAX_TREE_DEPTH as usize) + 2],
+        budget: &mut usize,
+        leaves: &mut usize,
+    ) -> bool {
+        if depth > MAX_TREE_DEPTH || *budget == 0 {
+            return false;
+        }
+        let start = range.start as usize;
+        let end = (range.end as usize).min(self.nodes.len());
+        for idx in start.min(end)..end {
+            if *budget == 0 {
+                return false;
+            }
+            *budget -= 1;
+            let summary = if has_dyn {
+                self.owned_node_track_summary(idx as u32)
+            } else {
+                crate::stream::NodeTrackSummary::default()
+            };
+            match &self.nodes[idx] {
+                IrNode::Group(cg) => {
+                    let d = depth as usize;
+                    if ancestors[..d].contains(&idx) {
+                        continue;
+                    }
+                    let can_be_vis = (cg.visible || summary.can_be_visible)
+                        && (cg.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if !can_be_vis {
+                        continue;
+                    }
+                    if cg.mask_id.is_some() || cg.clip_id.is_some() || d + 1 >= ancestors.len() {
+                        return false;
+                    }
+                    ancestors[d] = idx;
+                    if !self.count_owned_foldable_leaves(
+                        cg.children.clone(),
+                        depth + 1,
+                        has_dyn,
+                        ancestors,
+                        budget,
+                        leaves,
+                    ) {
+                        return false;
+                    }
+                },
+                IrNode::Shape(cs) => {
+                    let can_be_vis = (cs.visible || summary.can_be_visible)
+                        && (cs.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if !can_be_vis {
+                        continue;
+                    }
+                    if cs.mask_id.is_some() || cs.clip_id.is_some() {
+                        return false;
+                    }
+                    let can_fill = !matches!(cs.fill, IrPaint::None) || summary.has_fill_paint;
+                    let can_stroke = !matches!(cs.stroke, IrPaint::None) || summary.has_stroke_paint;
+                    if can_fill && can_stroke {
+                        return false;
+                    }
+                    if can_fill || can_stroke {
+                        *leaves += 1;
+                        if *leaves > 1 {
+                            return false;
+                        }
+                    }
+                },
+            }
+        }
+        true
+    }
+
+    fn owned_node_track_summary(&self, target: u32) -> crate::stream::NodeTrackSummary {
+        let mut out = crate::stream::NodeTrackSummary::default();
+        for ov in &self.static_overrides {
+            if ov.target_node != target {
+                continue;
+            }
+            match ov.channel {
+                IrChannel::Opacity => {
+                    if let IrTrackValue::Scalar(v) = ov.value {
+                        let c = v.clamp(0.0, 1.0);
+                        if c > 0.0 {
+                            out.can_have_positive_opacity = true;
+                        }
+                        if c > 0.0 && c < 1.0 - 1e-4 {
+                            out.can_be_translucent = true;
+                        }
+                    }
+                },
+                IrChannel::Visibility => {
+                    if let IrTrackValue::Scalar(v) = ov.value
+                        && v >= 0.5
+                    {
+                        out.can_be_visible = true;
+                    }
+                },
+                IrChannel::FillColor => out.has_fill_paint = true,
+                IrChannel::StrokeColor => out.has_stroke_paint = true,
+                _ => {},
+            }
+        }
+        for tr in &self.tracks {
+            if tr.target_node != target {
+                continue;
+            }
+            let mut prev_op: Option<(f32, IrSegEasing)> = None;
+            for kf in &tr.keyframes {
+                match tr.channel {
+                    IrChannel::Opacity => {
+                        if let IrTrackValue::Scalar(v) = kf.value {
+                            let c = v.clamp(0.0, 1.0);
+                            if c > 0.0 {
+                                out.can_have_positive_opacity = true;
+                            }
+                            if c > 0.0 && c < 1.0 - 1e-4 {
+                                out.can_be_translucent = true;
+                            }
+                            if let Some((pc, pe)) = prev_op
+                                && !matches!(
+                                    pe,
+                                    IrSegEasing::Discrete
+                                        | IrSegEasing::Steps(1, IrStepPos::JumpStart | IrStepPos::JumpEnd)
+                                )
+                                && (pc - c).abs() > 1e-4
+                                && pc.max(c) > 0.0
+                            {
+                                out.can_be_translucent = true;
+                            }
+                            prev_op = Some((c, kf.easing));
+                        }
+                    },
+                    IrChannel::Visibility => {
+                        if let IrTrackValue::Scalar(v) = kf.value
+                            && v >= 0.5
+                        {
+                            out.can_be_visible = true;
+                        }
+                    },
+                    IrChannel::FillColor => out.has_fill_paint = true,
+                    IrChannel::StrokeColor => out.has_stroke_paint = true,
+                    _ => {},
+                }
+            }
+        }
+        out
+    }
+}
+
+#[inline]
+fn reset_single_node(dst: &mut IrNode, src: &IrNode) {
+    match (dst, src) {
+        (IrNode::Group(d), IrNode::Group(s)) => {
+            d.transform = s.transform;
+            d.opacity = s.opacity;
+            d.visible = s.visible;
+            d.clip_id = s.clip_id;
+            d.mask_id = s.mask_id;
+            d.children = s.children.clone();
+        },
+        (IrNode::Shape(d), IrNode::Shape(s)) => {
+            match (&mut d.geom, &s.geom) {
+                (IrGeom::Path(dc), IrGeom::Path(sc)) => dc.clone_from(sc),
+                _ => d.geom = s.geom.clone(),
+            }
+            d.fill = s.fill;
+            d.fill_opacity = s.fill_opacity;
+            d.fill_rule_evenodd = s.fill_rule_evenodd;
+            d.stroke = s.stroke;
+            d.stroke_opacity = s.stroke_opacity;
+            d.stroke_width = s.stroke_width;
+            d.stroke_linecap = s.stroke_linecap;
+            d.stroke_linejoin = s.stroke_linejoin;
+            d.stroke_miterlimit = s.stroke_miterlimit;
+            d.stroke_dasharray.clone_from(&s.stroke_dasharray);
+            d.stroke_dashoffset = s.stroke_dashoffset;
+            d.paint_order_stroke_first = s.paint_order_stroke_first;
+            d.transform = s.transform;
+            d.opacity = s.opacity;
+            d.visible = s.visible;
+            d.clip_id = s.clip_id;
+            d.mask_id = s.mask_id;
+        },
+        (d, s) => *d = s.clone(),
+    }
 }
 
 fn reset_nodes_from(dst: &mut Vec<IrNode>, src: &[IrNode]) {
     let shared = dst.len().min(src.len());
     for i in 0..shared {
-        match (&mut dst[i], &src[i]) {
-            (IrNode::Group(d), IrNode::Group(s)) => {
-                d.transform = s.transform;
-                d.opacity = s.opacity;
-                d.visible = s.visible;
-                d.clip_id = s.clip_id;
-                d.mask_id = s.mask_id;
-                d.children = s.children.clone();
-            }
-            (IrNode::Shape(d), IrNode::Shape(s)) => {
-                match (&mut d.geom, &s.geom) {
-                    (IrGeom::Path(dc), IrGeom::Path(sc)) => dc.clone_from(sc),
-                    _ => d.geom = s.geom.clone(),
-                }
-                d.fill = s.fill;
-                d.fill_opacity = s.fill_opacity;
-                d.fill_rule_evenodd = s.fill_rule_evenodd;
-                d.stroke = s.stroke;
-                d.stroke_opacity = s.stroke_opacity;
-                d.stroke_width = s.stroke_width;
-                d.stroke_linecap = s.stroke_linecap;
-                d.stroke_linejoin = s.stroke_linejoin;
-                d.stroke_miterlimit = s.stroke_miterlimit;
-                d.stroke_dasharray.clone_from(&s.stroke_dasharray);
-                d.stroke_dashoffset = s.stroke_dashoffset;
-                d.paint_order_stroke_first = s.paint_order_stroke_first;
-                d.transform = s.transform;
-                d.opacity = s.opacity;
-                d.visible = s.visible;
-                d.clip_id = s.clip_id;
-                d.mask_id = s.mask_id;
-            }
-            (d, s) => *d = s.clone(),
-        }
+        reset_single_node(&mut dst[i], &src[i]);
     }
     if dst.len() > src.len() {
         dst.truncate(src.len());
@@ -692,12 +1016,7 @@ fn reset_nodes_from(dst: &mut Vec<IrNode>, src: &[IrNode]) {
     }
 }
 
-fn lerp_track_value(
-    channel: IrChannel,
-    a: &IrTrackValue,
-    b: &IrTrackValue,
-    t: f32,
-) -> IrTrackValue {
+fn lerp_track_value(channel: IrChannel, a: &IrTrackValue, b: &IrTrackValue, t: f32) -> IrTrackValue {
     if t == 0.0 {
         return a.clone();
     }
@@ -722,7 +1041,7 @@ fn lerp_track_value(
                 lerp_f32(origin[0], y[1], t),
                 lerp_f32(origin[1], y[2], t),
             ])
-        }
+        },
         (IrTrackValue::Vec3(x), IrTrackValue::Scalar(y))
             if matches!(
                 channel,
@@ -740,13 +1059,11 @@ fn lerp_track_value(
                 lerp_f32(x[1], origin[0], t),
                 lerp_f32(x[2], origin[1], t),
             ])
-        }
-        (IrTrackValue::Scalar(x), IrTrackValue::Scalar(y)) => {
-            IrTrackValue::Scalar(lerp_f32(*x, *y, t))
-        }
+        },
+        (IrTrackValue::Scalar(x), IrTrackValue::Scalar(y)) => IrTrackValue::Scalar(lerp_f32(*x, *y, t)),
         (IrTrackValue::Vec2(x), IrTrackValue::Vec2(y)) => {
             IrTrackValue::Vec2([lerp_f32(x[0], y[0], t), lerp_f32(x[1], y[1], t)])
-        }
+        },
         (IrTrackValue::Vec3(x), IrTrackValue::Vec3(y)) => IrTrackValue::Vec3([
             lerp_f32(x[0], y[0], t),
             lerp_f32(x[1], y[1], t),
@@ -766,9 +1083,7 @@ fn lerp_track_value(
             lerp_f32(x[4], y[4], t),
             lerp_f32(x[5], y[5], t),
         ]),
-        (IrTrackValue::Color(x), IrTrackValue::Color(y)) => {
-            IrTrackValue::Color(lerp_color(*x, *y, t))
-        }
+        (IrTrackValue::Color(x), IrTrackValue::Color(y)) => IrTrackValue::Color(lerp_color(*x, *y, t)),
         (IrTrackValue::FloatList(x), IrTrackValue::FloatList(y)) => {
             if let Some(len) = crate::stream::dash_list_lcm(x.len(), y.len()) {
                 IrTrackValue::FloatList(
@@ -781,26 +1096,25 @@ fn lerp_track_value(
             } else {
                 IrTrackValue::FloatList(x.clone())
             }
-        }
+        },
         (IrTrackValue::PathCmds(x), IrTrackValue::PathCmds(y)) if x.len() == y.len() => {
             let mut out = Vec::with_capacity(x.len());
             for (ca, cb) in x.iter().zip(y.iter()) {
                 let cmd = match (*ca, *cb) {
                     (IrPathCmd::MoveTo(x1, y1), IrPathCmd::MoveTo(x2, y2)) => {
                         IrPathCmd::MoveTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
-                    }
+                    },
                     (IrPathCmd::LineTo(x1, y1), IrPathCmd::LineTo(x2, y2)) => {
                         IrPathCmd::LineTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
-                    }
-                    (
-                        IrPathCmd::QuadTo(ax1, ay1, ax, ay),
-                        IrPathCmd::QuadTo(bx1, by1, bx, by),
-                    ) => IrPathCmd::QuadTo(
-                        lerp_f32(ax1, bx1, t),
-                        lerp_f32(ay1, by1, t),
-                        lerp_f32(ax, bx, t),
-                        lerp_f32(ay, by, t),
-                    ),
+                    },
+                    (IrPathCmd::QuadTo(ax1, ay1, ax, ay), IrPathCmd::QuadTo(bx1, by1, bx, by)) => {
+                        IrPathCmd::QuadTo(
+                            lerp_f32(ax1, bx1, t),
+                            lerp_f32(ay1, by1, t),
+                            lerp_f32(ax, bx, t),
+                            lerp_f32(ay, by, t),
+                        )
+                    },
                     (
                         IrPathCmd::CubicTo(ax1, ay1, ax2, ay2, ax, ay),
                         IrPathCmd::CubicTo(bx1, by1, bx2, by2, bx, by),
@@ -818,38 +1132,167 @@ fn lerp_track_value(
                 out.push(cmd);
             }
             IrTrackValue::PathCmds(out)
-        }
-        _ => if t >= 1.0 { b.clone() } else { a.clone() },
+        },
+        _ => {
+            if t >= 1.0 {
+                b.clone()
+            } else {
+                a.clone()
+            }
+        },
     }
 }
 
-fn sample_keyframes(
+fn apply_sampled_track_in_place(
+    nodes: &mut [IrNode],
+    view_box: &mut [f32; 4],
+    target_node: u32,
     channel: IrChannel,
     keyframes: &[IrKeyframe],
     local_ms: u32,
     is_before_start: bool,
-) -> Option<IrTrackValue> {
-    let first = keyframes.first()?;
-    if keyframes.len() == 1
-        || local_ms < first.time_ms
-        || (is_before_start && local_ms == first.time_ms)
-    {
-        return Some(first.value.clone());
+) {
+    let Some(first) = keyframes.first() else {
+        return;
+    };
+    let (a_val, b_val, t) =
+        if keyframes.len() == 1 || local_ms < first.time_ms || (is_before_start && local_ms == first.time_ms)
+        {
+            (&first.value, &first.value, 0.0f32)
+        } else {
+            let Some(last) = keyframes.last() else {
+                return;
+            };
+            if local_ms >= last.time_ms {
+                (&last.value, &last.value, 0.0f32)
+            } else {
+                let right = keyframes.partition_point(|kf| kf.time_ms <= local_ms);
+                let a = &keyframes[right - 1];
+                let b = &keyframes[right];
+                if matches!(a.easing, IrSegEasing::Discrete) {
+                    (&a.value, &a.value, 0.0f32)
+                } else {
+                    let span = b.time_ms.saturating_sub(a.time_ms);
+                    let dt = local_ms.saturating_sub(a.time_ms);
+                    let eased = a.easing.evaluate_ms_with_before(dt, span, is_before_start);
+                    (&a.value, &b.value, eased)
+                }
+            }
+        };
+
+    // Zero-allocation in-place fast paths for `PathMorph` and `StrokeDasharray`
+    // (reuses the target shape's existing `Vec` capacity across frames).
+    if matches!(channel, IrChannel::PathMorph) {
+        if let Some(IrNode::Shape(s)) = nodes.get_mut(target_node as usize) {
+            match (a_val, b_val) {
+                (IrTrackValue::PathCmds(xa), IrTrackValue::PathCmds(xb)) => {
+                    let dst = match &mut s.geom {
+                        IrGeom::Path(v) => v,
+                        geom => {
+                            *geom = IrGeom::Path(Vec::with_capacity(xa.len()));
+                            let IrGeom::Path(v) = geom else {
+                                unreachable!()
+                            };
+                            v
+                        },
+                    };
+                    if t == 0.0 {
+                        dst.clone_from(xa);
+                    } else if t == 1.0 {
+                        dst.clone_from(xb);
+                    } else if xa.len() == xb.len() {
+                        dst.clear();
+                        dst.reserve(xa.len());
+                        let mut matched = true;
+                        for (ca, cb) in xa.iter().zip(xb.iter()) {
+                            let cmd = match (*ca, *cb) {
+                                (IrPathCmd::MoveTo(x1, y1), IrPathCmd::MoveTo(x2, y2)) => {
+                                    IrPathCmd::MoveTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
+                                },
+                                (IrPathCmd::LineTo(x1, y1), IrPathCmd::LineTo(x2, y2)) => {
+                                    IrPathCmd::LineTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
+                                },
+                                (
+                                    IrPathCmd::QuadTo(ax1, ay1, ax, ay),
+                                    IrPathCmd::QuadTo(bx1, by1, bx, by),
+                                ) => IrPathCmd::QuadTo(
+                                    lerp_f32(ax1, bx1, t),
+                                    lerp_f32(ay1, by1, t),
+                                    lerp_f32(ax, bx, t),
+                                    lerp_f32(ay, by, t),
+                                ),
+                                (
+                                    IrPathCmd::CubicTo(ax1, ay1, ax2, ay2, ax, ay),
+                                    IrPathCmd::CubicTo(bx1, by1, bx2, by2, bx, by),
+                                ) => IrPathCmd::CubicTo(
+                                    lerp_f32(ax1, bx1, t),
+                                    lerp_f32(ay1, by1, t),
+                                    lerp_f32(ax2, bx2, t),
+                                    lerp_f32(ay2, by2, t),
+                                    lerp_f32(ax, bx, t),
+                                    lerp_f32(ay, by, t),
+                                ),
+                                (IrPathCmd::Close, IrPathCmd::Close) => IrPathCmd::Close,
+                                _ => {
+                                    matched = false;
+                                    break;
+                                },
+                            };
+                            dst.push(cmd);
+                        }
+                        if !matched {
+                            if t >= 1.0 {
+                                dst.clone_from(xb);
+                            } else {
+                                dst.clone_from(xa);
+                            }
+                        }
+                    } else if t >= 1.0 {
+                        dst.clone_from(xb);
+                    } else {
+                        dst.clone_from(xa);
+                    }
+                },
+                _ => {
+                    let chosen = if t >= 1.0 { b_val } else { a_val };
+                    if let IrTrackValue::PathCmds(cmds) = chosen {
+                        match &mut s.geom {
+                            IrGeom::Path(dst) => dst.clone_from(cmds),
+                            geom => *geom = IrGeom::Path(cmds.clone()),
+                        }
+                    }
+                },
+            }
+        }
+        return;
     }
-    let last = keyframes.last()?;
-    if local_ms >= last.time_ms {
-        return Some(last.value.clone());
+
+    if matches!(channel, IrChannel::StrokeDasharray) {
+        if let Some(IrNode::Shape(s)) = nodes.get_mut(target_node as usize)
+            && let (IrTrackValue::FloatList(xa), IrTrackValue::FloatList(xb)) = (a_val, b_val)
+        {
+            if t == 0.0 {
+                s.stroke_dasharray.clone_from(xa);
+            } else if t == 1.0 {
+                s.stroke_dasharray.clone_from(xb);
+            } else if let Some(len) = crate::stream::dash_list_lcm(xa.len(), xb.len()) {
+                s.stroke_dasharray.clear();
+                s.stroke_dasharray.reserve(len);
+                for i in 0..len {
+                    s.stroke_dasharray
+                        .push(lerp_f32(xa[i % xa.len()], xb[i % xb.len()], t));
+                }
+            } else if t >= 0.5 {
+                s.stroke_dasharray.clone_from(xb);
+            } else {
+                s.stroke_dasharray.clone_from(xa);
+            }
+        }
+        return;
     }
-    let right = keyframes.partition_point(|kf| kf.time_ms <= local_ms);
-    let a = &keyframes[right - 1];
-    let b = &keyframes[right];
-    if matches!(a.easing, IrSegEasing::Discrete) {
-        return Some(a.value.clone());
-    }
-    let span = b.time_ms.saturating_sub(a.time_ms);
-    let dt = local_ms.saturating_sub(a.time_ms);
-    let eased = a.easing.evaluate_ms_with_before(dt, span, is_before_start);
-    Some(lerp_track_value(channel, &a.value, &b.value, eased))
+
+    let val = lerp_track_value(channel, a_val, b_val, t);
+    apply_channel_value(nodes, view_box, target_node, channel, val);
 }
 
 fn eval_transform_op(op: IrTransformOp, val: &IrTrackValue, origin: [f32; 2]) -> [f32; 6] {
@@ -884,25 +1327,17 @@ fn apply_channel_value(
     match (channel, node, val) {
         (IrChannel::Opacity, IrNode::Group(g), IrTrackValue::Scalar(v)) => {
             g.opacity = v.clamp(0.0, 1.0);
-        }
+        },
         (IrChannel::Opacity, IrNode::Shape(s), IrTrackValue::Scalar(v)) => {
             s.opacity = v.clamp(0.0, 1.0);
-        }
+        },
         (IrChannel::Visibility, IrNode::Group(g), IrTrackValue::Scalar(v)) => {
             g.visible = v >= 0.5;
-        }
+        },
         (IrChannel::Visibility, IrNode::Shape(s), IrTrackValue::Scalar(v)) => {
             s.visible = v >= 0.5;
-        }
-        (
-            IrChannel::Transform {
-                op,
-                origin,
-                additive,
-            },
-            node,
-            val,
-        ) => {
+        },
+        (IrChannel::Transform { op, origin, additive }, node, val) => {
             let m = eval_transform_op(op, &val, origin);
             let slot = match node {
                 IrNode::Group(g) => &mut g.transform,
@@ -913,31 +1348,31 @@ fn apply_channel_value(
             } else {
                 *slot = m;
             }
-        }
+        },
         (IrChannel::FillOpacity, IrNode::Shape(s), IrTrackValue::Scalar(v)) => {
             s.fill_opacity = v.clamp(0.0, 1.0);
-        }
+        },
         (IrChannel::StrokeOpacity, IrNode::Shape(s), IrTrackValue::Scalar(v)) => {
             s.stroke_opacity = v.clamp(0.0, 1.0);
-        }
+        },
         (IrChannel::StrokeDashoffset, IrNode::Shape(s), IrTrackValue::Scalar(v)) => {
             s.stroke_dashoffset = v;
-        }
+        },
         (IrChannel::StrokeWidth, IrNode::Shape(s), IrTrackValue::Scalar(v)) => {
             s.stroke_width = v.max(0.0);
-        }
+        },
         (IrChannel::StrokeDasharray, IrNode::Shape(s), IrTrackValue::FloatList(list)) => {
             s.stroke_dasharray = list;
-        }
+        },
         (IrChannel::FillColor, IrNode::Shape(s), IrTrackValue::Color(c)) => {
             s.fill = IrPaint::Solid(c);
-        }
+        },
         (IrChannel::StrokeColor, IrNode::Shape(s), IrTrackValue::Color(c)) => {
             s.stroke = IrPaint::Solid(c);
-        }
+        },
         (IrChannel::PathMorph, IrNode::Shape(s), IrTrackValue::PathCmds(cmds)) => {
             s.geom = IrGeom::Path(cmds);
-        }
+        },
         (
             IrChannel::RectX,
             IrNode::Shape(IrShape {
@@ -1074,92 +1509,92 @@ fn apply_channel_value(
             }),
             IrTrackValue::Scalar(v),
         ) => *y2 = v,
-        _ => {}
+        _ => {},
     }
 }
 
 // --- Compact Binary Writer & Owned Decoder ----------------------------------
 
-struct Writer {
-    buf: Vec<u8>,
+pub(crate) struct Writer {
+    pub(crate) buf: Vec<u8>,
 }
 
 impl Writer {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             buf: Vec::with_capacity(256),
         }
     }
 
-    fn u8(&mut self, v: u8) {
+    pub(crate) fn u8(&mut self, v: u8) {
         self.buf.push(v);
     }
 
-    fn bool(&mut self, v: bool) {
+    pub(crate) fn bool(&mut self, v: bool) {
         self.u8(u8::from(v));
     }
 
-    fn u16(&mut self, v: u16) {
+    pub(crate) fn u16(&mut self, v: u16) {
         self.buf.extend_from_slice(&v.to_le_bytes());
     }
 
-    fn u32(&mut self, v: u32) {
+    pub(crate) fn u32(&mut self, v: u32) {
         self.buf.extend_from_slice(&v.to_le_bytes());
     }
 
-    fn f32(&mut self, v: f32) {
+    pub(crate) fn f32(&mut self, v: f32) {
         self.buf.extend_from_slice(&v.to_le_bytes());
     }
 
-    fn f32_arr2(&mut self, v: [f32; 2]) {
+    pub(crate) fn f32_arr2(&mut self, v: [f32; 2]) {
         for x in v {
             self.f32(x);
         }
     }
 
-    fn f32_arr4(&mut self, v: [f32; 4]) {
+    pub(crate) fn f32_arr4(&mut self, v: [f32; 4]) {
         for x in v {
             self.f32(x);
         }
     }
 
-    fn f32_arr6(&mut self, v: [f32; 6]) {
+    pub(crate) fn f32_arr6(&mut self, v: [f32; 6]) {
         for x in v {
             self.f32(x);
         }
     }
 
-    fn opt_f32(&mut self, v: Option<f32>) {
+    pub(crate) fn opt_f32(&mut self, v: Option<f32>) {
         match v {
             Some(x) => {
                 self.u8(1);
                 self.f32(x);
-            }
+            },
             None => self.u8(0),
         }
     }
 
-    fn opt_var_u32(&mut self, v: Option<u32>) {
+    pub(crate) fn opt_var_u32(&mut self, v: Option<u32>) {
         match v {
             Some(x) => {
                 self.u8(1);
                 self.var_u32(x);
-            }
+            },
             None => self.u8(0),
         }
     }
 
-    fn opt_u16(&mut self, v: Option<u16>) {
+    pub(crate) fn opt_u16(&mut self, v: Option<u16>) {
         match v {
             Some(x) => {
                 self.u8(1);
                 self.u16(x);
-            }
+            },
             None => self.u8(0),
         }
     }
 
-    fn var_u32(&mut self, mut v: u32) {
+    pub(crate) fn var_u32(&mut self, mut v: u32) {
         loop {
             let mut b = (v & 0x7f) as u8;
             v >>= 7;
@@ -1173,25 +1608,25 @@ impl Writer {
         }
     }
 
-    fn var_usize(&mut self, v: usize) {
+    pub(crate) fn var_usize(&mut self, v: usize) {
         self.var_u32(v.min(u32::MAX as usize) as u32);
     }
 
-    fn bytes(&mut self, b: &[u8]) {
+    pub(crate) fn bytes(&mut self, b: &[u8]) {
         self.buf.extend_from_slice(b);
     }
 
-    fn str(&mut self, s: &str) {
+    pub(crate) fn str(&mut self, s: &str) {
         self.var_usize(s.len());
         self.bytes(s.as_bytes());
     }
 
-    fn range(&mut self, r: &Range<u32>) {
+    pub(crate) fn range(&mut self, r: &Range<u32>) {
         self.var_u32(r.start);
         self.var_u32(r.end);
     }
 
-    fn write_length_prefixed(&mut self, f: impl FnOnce(&mut Writer)) {
+    pub(crate) fn write_length_prefixed(&mut self, f: impl FnOnce(&mut Writer)) {
         let mut sub = Writer::new();
         f(&mut sub);
         self.var_usize(sub.buf.len());
@@ -1199,7 +1634,7 @@ impl Writer {
     }
 }
 
-fn read_string(r: &mut Reader<'_>, max: usize) -> Result<String, IrError> {
+pub(crate) fn read_string(r: &mut Reader<'_>, max: usize) -> Result<String, IrError> {
     let len = r.var_usize(max)?;
     let slice = r.sub_slice(len)?;
     let s = core::str::from_utf8(slice).map_err(|_| IrError::InvalidUtf8)?;
@@ -1213,7 +1648,7 @@ fn encode_easing(w: &mut Writer, e: Easing) {
         Easing::CubicBezier(a, b, c, d) => {
             w.u8(2);
             w.f32_arr4([a, b, c, d]);
-        }
+        },
     }
 }
 
@@ -1236,7 +1671,7 @@ fn encode_opt_anim_header(w: &mut Writer, anim: Option<IrAnimHeader>) {
             w.f32(reverse_ms);
             encode_easing(w, forward_easing);
             encode_easing(w, reverse_easing);
-        }
+        },
         PlaybackMode::Phased {
             forward_ms,
             reverse_ms,
@@ -1246,7 +1681,7 @@ fn encode_opt_anim_header(w: &mut Writer, anim: Option<IrAnimHeader>) {
             w.f32(forward_ms);
             w.f32(reverse_ms);
             w.var_usize(forward_count);
-        }
+        },
         PlaybackMode::OneShot {
             duration_ms,
             reset_on_end,
@@ -1254,11 +1689,11 @@ fn encode_opt_anim_header(w: &mut Writer, anim: Option<IrAnimHeader>) {
             w.u8(2);
             w.f32(duration_ms);
             w.bool(reset_on_end);
-        }
+        },
         PlaybackMode::Loop { duration_ms } => {
             w.u8(3);
             w.f32(duration_ms);
-        }
+        },
         PlaybackMode::IntroLoop {
             intro_ms,
             loop_ms,
@@ -1268,7 +1703,7 @@ fn encode_opt_anim_header(w: &mut Writer, anim: Option<IrAnimHeader>) {
             w.f32(intro_ms);
             w.f32(loop_ms);
             w.var_usize(intro_frames);
-        }
+        },
     }
     w.var_u32(h.loop_steady_offset_ms);
     match h.rest_anchor {
@@ -1277,7 +1712,7 @@ fn encode_opt_anim_header(w: &mut Writer, anim: Option<IrAnimHeader>) {
         RestAnchor::LoopPhase(p) => {
             w.u8(2);
             w.f32(p);
-        }
+        },
     }
     w.f32(h.bleed_fraction);
 }
@@ -1288,7 +1723,7 @@ fn encode_color(w: &mut Writer, c: IrColor) {
         IrColor::Rgba(v) => {
             w.u8(1);
             w.u32(v);
-        }
+        },
     }
 }
 
@@ -1298,11 +1733,11 @@ fn encode_paint(w: &mut Writer, p: IrPaint) {
         IrPaint::Solid(c) => {
             w.u8(1);
             encode_color(w, c);
-        }
+        },
         IrPaint::Gradient(id) => {
             w.u8(2);
             w.u16(id);
-        }
+        },
     }
 }
 
@@ -1314,20 +1749,20 @@ fn encode_path_cmds(w: &mut Writer, cmds: &[IrPathCmd]) {
                 w.u8(0);
                 w.f32(x);
                 w.f32(y);
-            }
+            },
             IrPathCmd::LineTo(x, y) => {
                 w.u8(1);
                 w.f32(x);
                 w.f32(y);
-            }
+            },
             IrPathCmd::QuadTo(x1, y1, x, y) => {
                 w.u8(2);
                 w.f32_arr4([x1, y1, x, y]);
-            }
+            },
             IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
                 w.u8(3);
                 w.f32_arr6([x1, y1, x2, y2, x, y]);
-            }
+            },
             IrPathCmd::Close => w.u8(4),
         }
     }
@@ -1347,25 +1782,32 @@ fn encode_geom(w: &mut Writer, g: &IrGeom) {
         IrGeom::Path(cmds) => {
             w.u8(0);
             encode_path_cmds(w, cmds);
-        }
-        IrGeom::Rect { x, y, w: rw, h, rx, ry } => {
+        },
+        IrGeom::Rect {
+            x,
+            y,
+            w: rw,
+            h,
+            rx,
+            ry,
+        } => {
             w.u8(1);
             w.f32_arr6([*x, *y, *rw, *h, *rx, *ry]);
-        }
+        },
         IrGeom::Circle { cx, cy, r } => {
             w.u8(2);
             w.f32(*cx);
             w.f32(*cy);
             w.f32(*r);
-        }
+        },
         IrGeom::Ellipse { cx, cy, rx, ry } => {
             w.u8(3);
             w.f32_arr4([*cx, *cy, *rx, *ry]);
-        }
+        },
         IrGeom::Line { x1, y1, x2, y2 } => {
             w.u8(4);
             w.f32_arr4([*x1, *y1, *x2, *y2]);
-        }
+        },
     }
 }
 
@@ -1375,7 +1817,7 @@ fn decode_geom(r: &mut Reader<'_>) -> Result<IrGeom, IrError> {
         1 => {
             let [x, y, w, h, rx, ry] = r.f32_arr6()?;
             Ok(IrGeom::Rect { x, y, w, h, rx, ry })
-        }
+        },
         2 => Ok(IrGeom::Circle {
             cx: r.f32()?,
             cy: r.f32()?,
@@ -1384,11 +1826,11 @@ fn decode_geom(r: &mut Reader<'_>) -> Result<IrGeom, IrError> {
         3 => {
             let [cx, cy, rx, ry] = r.f32_arr4()?;
             Ok(IrGeom::Ellipse { cx, cy, rx, ry })
-        }
+        },
         4 => {
             let [x1, y1, x2, y2] = r.f32_arr4()?;
             Ok(IrGeom::Line { x1, y1, x2, y2 })
-        }
+        },
         t => Err(IrError::InvalidTag("geom", t)),
     }
 }
@@ -1404,11 +1846,7 @@ fn encode_channel(w: &mut Writer, ch: IrChannel) {
         IrChannel::StrokeDasharray => w.u8(6),
         IrChannel::FillColor => w.u8(7),
         IrChannel::StrokeColor => w.u8(8),
-        IrChannel::Transform {
-            op,
-            origin,
-            additive,
-        } => {
+        IrChannel::Transform { op, origin, additive } => {
             w.u8(9);
             w.u8(match op {
                 IrTransformOp::Translate => 0,
@@ -1420,7 +1858,7 @@ fn encode_channel(w: &mut Writer, ch: IrChannel) {
             });
             w.f32_arr2(origin);
             w.bool(additive);
-        }
+        },
         IrChannel::PathMorph => w.u8(10),
         IrChannel::RectX => w.u8(11),
         IrChannel::RectY => w.u8(12),
@@ -1448,40 +1886,40 @@ fn encode_track_value(w: &mut Writer, v: &IrTrackValue) {
         IrTrackValue::Scalar(x) => {
             w.u8(0);
             w.f32(*x);
-        }
+        },
         IrTrackValue::Vec2(x) => {
             w.u8(1);
             w.f32_arr2(*x);
-        }
+        },
         IrTrackValue::Vec3(x) => {
             w.u8(2);
             w.f32(x[0]);
             w.f32(x[1]);
             w.f32(x[2]);
-        }
+        },
         IrTrackValue::Vec4(x) => {
             w.u8(3);
             w.f32_arr4(*x);
-        }
+        },
         IrTrackValue::Mat6(x) => {
             w.u8(4);
             w.f32_arr6(*x);
-        }
+        },
         IrTrackValue::Color(c) => {
             w.u8(5);
             encode_color(w, *c);
-        }
+        },
         IrTrackValue::FloatList(list) => {
             w.u8(6);
             w.var_usize(list.len());
             for x in list {
                 w.f32(*x);
             }
-        }
+        },
         IrTrackValue::PathCmds(cmds) => {
             w.u8(7);
             encode_path_cmds(w, cmds);
-        }
+        },
     }
 }
 
@@ -1500,13 +1938,13 @@ fn decode_track_value(r: &mut Reader<'_>) -> Result<IrTrackValue, IrError> {
                 list.push(r.f32()?);
             }
             Ok(IrTrackValue::FloatList(list))
-        }
+        },
         7 => Ok(IrTrackValue::PathCmds(decode_path_cmds(r)?)),
         t => Err(IrError::InvalidTag("track_value", t)),
     }
 }
 
-fn encode_scene(w: &mut Writer, scene: &IrScene) {
+pub(crate) fn encode_scene(w: &mut Writer, scene: &IrScene, codec: CodecConfig, gop_size: u8) {
     // 1. Gradients section (length-prefixed, each item length-prefixed for zero-alloc streaming)
     w.write_length_prefixed(|sec| {
         sec.var_usize(scene.gradients.len());
@@ -1516,12 +1954,12 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
                     IrGradientKind::Linear { x1, y1, x2, y2 } => {
                         iw.u8(0);
                         iw.f32_arr4([x1, y1, x2, y2]);
-                    }
+                    },
                     IrGradientKind::Radial { cx, cy, r, fx, fy } => {
                         iw.u8(1);
                         iw.f32_arr4([cx, cy, r, fx]);
                         iw.f32(fy);
-                    }
+                    },
                 }
                 iw.bool(g.user_space_on_use);
                 iw.u8(match g.spread {
@@ -1570,7 +2008,7 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
                     iw.opt_u16(g.clip_id);
                     iw.opt_u16(g.mask_id);
                     iw.range(&g.children);
-                }
+                },
                 IrNode::Shape(s) => {
                     iw.u8(1);
                     encode_geom(iw, &s.geom);
@@ -1602,7 +2040,7 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
                     iw.bool(s.visible);
                     iw.opt_u16(s.clip_id);
                     iw.opt_u16(s.mask_id);
-                }
+                },
             });
         }
     });
@@ -1630,7 +2068,7 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
                     Some(b) => {
                         iw.u8(1);
                         iw.f32_arr4(b);
-                    }
+                    },
                     None => iw.u8(0),
                 }
                 iw.range(&m.children);
@@ -1688,6 +2126,21 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
             if let Some(a) = tr.timing.active_dur_ms {
                 sec.var_u32(a);
             }
+            let use_gop_codec =
+                codec.path_codec != PathCodec::RawF32 && matches!(tr.channel, IrChannel::PathMorph);
+            if use_gop_codec {
+                let can_gop = !tr.keyframes.is_empty()
+                    && tr.keyframes.iter().all(|kf| {
+                        matches!(kf.easing, IrSegEasing::Discrete)
+                            && matches!(kf.value, IrTrackValue::PathCmds(_))
+                    });
+                if can_gop && let Some(gop_bytes) = encode_gop_track(&tr.keyframes, codec, gop_size) {
+                    sec.u8(1);
+                    sec.bytes(&gop_bytes);
+                    continue;
+                }
+                sec.u8(0);
+            }
             sec.var_usize(tr.keyframes.len());
             let mut prev_ms = 0u32;
             for kf in &tr.keyframes {
@@ -1699,7 +2152,7 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
                     IrSegEasing::CubicBezier(pts) => {
                         sec.u8(1);
                         sec.f32_arr4(pts);
-                    }
+                    },
                     IrSegEasing::Steps(cnt, pos) => {
                         sec.u8(2);
                         sec.var_u32(cnt);
@@ -1709,7 +2162,7 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
                             IrStepPos::JumpBoth => 2,
                             IrStepPos::JumpNone => 3,
                         });
-                    }
+                    },
                     IrSegEasing::Discrete => sec.u8(3),
                 }
                 encode_track_value(sec, &kf.value);
@@ -1718,7 +2171,7 @@ fn encode_scene(w: &mut Writer, scene: &IrScene) {
     });
 }
 
-fn decode_scene(r: &mut Reader<'_>) -> Result<IrScene, IrError> {
+pub(crate) fn decode_scene(r: &mut Reader<'_>, codec: CodecConfig) -> Result<IrScene, IrError> {
     // 1. Gradients
     let grad_sec = r.section()?;
     let mut gr = Reader::new(grad_sec);
@@ -1731,7 +2184,7 @@ fn decode_scene(r: &mut Reader<'_>) -> Result<IrScene, IrError> {
             0 => {
                 let [x1, y1, x2, y2] = ir.f32_arr4()?;
                 IrGradientKind::Linear { x1, y1, x2, y2 }
-            }
+            },
             1 => {
                 let [cx, cy, rad, fx] = ir.f32_arr4()?;
                 let fy = ir.f32()?;
@@ -1742,7 +2195,7 @@ fn decode_scene(r: &mut Reader<'_>) -> Result<IrScene, IrError> {
                     fx,
                     fy,
                 }
-            }
+            },
             t => return Err(IrError::InvalidTag("gradient_kind", t)),
         };
         let user_space_on_use = ir.bool()?;
@@ -1867,7 +2320,7 @@ fn decode_scene(r: &mut Reader<'_>) -> Result<IrScene, IrError> {
                     clip_id,
                     mask_id,
                 })
-            }
+            },
             t => return Err(IrError::InvalidTag("node", t)),
         };
         nodes.push(node);
@@ -1927,6 +2380,24 @@ fn decode_scene(r: &mut Reader<'_>) -> Result<IrScene, IrError> {
         let target_node = trr.u32()?;
         let channel = decode_channel(&mut trr)?;
         let timing = decode_track_timing(&mut trr)?;
+        if codec.path_codec != PathCodec::RawF32 && matches!(channel, IrChannel::PathMorph) {
+            match trr.u8()? {
+                0 => {},
+                1 => {
+                    let (keyframes, consumed) =
+                        decode_gop_track_owned(trr.remaining(), codec, timing.dur_ms)?;
+                    let _ = trr.sub_slice(consumed)?;
+                    tracks.push(IrTrack {
+                        target_node,
+                        channel,
+                        timing,
+                        keyframes,
+                    });
+                    continue;
+                },
+                tag => return Err(IrError::InvalidTag("track_encoding", tag)),
+            }
+        }
         let kf_count = trr.var_usize(MAX_KEYFRAMES)?;
         let mut keyframes = Vec::with_capacity(kf_count);
         let mut acc_ms = 0u32;
@@ -1973,13 +2444,13 @@ fn decode_scene(r: &mut Reader<'_>) -> Result<IrScene, IrError> {
             IrNode::Group(g) => {
                 check_opt_ref(g.clip_id, clip_paths.len())?;
                 check_opt_ref(g.mask_id, masks.len())?;
-            }
+            },
             IrNode::Shape(s) => {
                 check_opt_ref(s.clip_id, clip_paths.len())?;
                 check_opt_ref(s.mask_id, masks.len())?;
                 check_paint_ref(s.fill, gradients.len())?;
                 check_paint_ref(s.stroke, gradients.len())?;
-            }
+            },
         }
     }
     for ov in &static_overrides {
@@ -2027,10 +2498,7 @@ mod tests {
             clip_paths: vec![],
             masks: vec![],
             nodes: vec![IrNode::Shape(IrShape {
-                geom: IrGeom::Path(vec![
-                    IrPathCmd::MoveTo(2.0, 12.0),
-                    IrPathCmd::LineTo(22.0, 12.0),
-                ]),
+                geom: IrGeom::Path(vec![IrPathCmd::MoveTo(2.0, 12.0), IrPathCmd::LineTo(22.0, 12.0)]),
                 fill: IrPaint::None,
                 fill_opacity: 1.0,
                 fill_rule_evenodd: false,

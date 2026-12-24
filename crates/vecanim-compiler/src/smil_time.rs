@@ -75,7 +75,7 @@ impl SmilTime {
                 } else {
                     Self::Indefinite
                 }
-            }
+            },
             Self::Finite(t) => Self::from_ticks(t.saturating_mul(factor)),
         }
     }
@@ -170,11 +170,7 @@ impl SmilTime {
                 let q = base >> rshift;
                 let round_up = ((base >> (rshift - 1)) & 1) != 0;
                 let rounded = q.saturating_add(u128::from(round_up));
-                if rounded == 0 {
-                    1
-                } else {
-                    rounded.min(max_u)
-                }
+                if rounded == 0 { 1 } else { rounded.min(max_u) }
             }
         };
         let signed = if neg { -(mag as i128) } else { mag as i128 };
@@ -251,7 +247,7 @@ impl SmilTime {
                 }
                 let hh: u128 = p0.parse().unwrap_or(u128::MAX);
                 (hh, p1, ss)
-            }
+            },
             None => (0u128, p0, p1),
         };
         if mins_str.len() != 2 || !mins_str.bytes().all(|b| b.is_ascii_digit()) {
@@ -267,7 +263,7 @@ impl SmilTime {
                     return None;
                 }
                 (a, Some(b))
-            }
+            },
             None => (secs_str, None),
         };
         if sec_int_str.len() != 2 || !sec_int_str.bytes().all(|b| b.is_ascii_digit()) {
@@ -285,11 +281,7 @@ impl SmilTime {
         if let Some(frac) = sec_frac_str {
             let dec = parse_decimal(&format!("0.{frac}"))?;
             if !dec.digits.is_empty() {
-                let frac_ticks = scale_decimal_digits_to_u128(
-                    &dec.digits,
-                    dec.exp10.saturating_add(21),
-                    1,
-                );
+                let frac_ticks = scale_decimal_digits_to_u128(&dec.digits, dec.exp10.saturating_add(21), 1);
                 total_ticks = total_ticks.saturating_add(frac_ticks);
             }
         }
@@ -311,7 +303,7 @@ impl SmilTime {
                 let prod = scale_decimal_digits_to_u128(&dec.digits, dec.exp10, base as u128);
                 let clamped = prod.min(MAX_FINITE_TICKS as u128) as i128;
                 Some(Self::Finite(clamped))
-            }
+            },
         }
     }
 
@@ -343,9 +335,7 @@ impl SmilTime {
                 .saturating_add(d_ticks.saturating_mul(k.saturating_add(1)))
                 .clamp(-MAX_FINITE_TICKS, MAX_FINITE_TICKS),
         );
-        if next_boundary > cur_boundary
-            && Self::reached_distinct_by_f32(time, cur_boundary, next_boundary)
-        {
+        if next_boundary > cur_boundary && Self::reached_distinct_by_f32(time, cur_boundary, next_boundary) {
             k = k.saturating_add(1);
             rem = 0;
         }
@@ -475,11 +465,11 @@ fn parse_decimal(s: &str) -> Option<ParsedDecimal> {
         b'-' => {
             i = 1;
             true
-        }
+        },
         b'+' => {
             i = 1;
             false
-        }
+        },
         _ => false,
     };
     if i >= bytes.len() {
@@ -508,11 +498,11 @@ fn parse_decimal(s: &str) -> Option<ParsedDecimal> {
             b'-' => {
                 j = 1;
                 true
-            }
+            },
             b'+' => {
                 j = 1;
                 false
-            }
+            },
             _ => false,
         };
         if j >= exp_bytes.len() || !exp_bytes[j..].iter().all(|b| b.is_ascii_digit()) {
@@ -707,18 +697,12 @@ fn scale_decimal_digits_to_u128(digits: &[u8], mut exp10: i32, mut scale: u128) 
             for idx in (q_limb_start..prod.len()).rev() {
                 let limb = u128::from(prod[idx]);
                 if idx == q_limb_start {
-                    val = match val
-                        .checked_mul(q_mul)
-                        .and_then(|v| v.checked_add(limb / q_div))
-                    {
+                    val = match val.checked_mul(q_mul).and_then(|v| v.checked_add(limb / q_div)) {
                         Some(v) if v <= max_u => v,
                         _ => return max_u,
                     };
                 } else {
-                    val = match val
-                        .checked_mul(BASE_U128)
-                        .and_then(|v| v.checked_add(limb))
-                    {
+                    val = match val.checked_mul(BASE_U128).and_then(|v| v.checked_add(limb)) {
                         Some(v) if v <= max_u => v,
                         _ => return max_u,
                     };
@@ -728,11 +712,7 @@ fn scale_decimal_digits_to_u128(digits: &[u8], mut exp10: i32, mut scale: u128) 
         if round_up {
             val = val.saturating_add(1);
         }
-        if val == 0 {
-            1
-        } else {
-            val.min(max_u)
-        }
+        if val == 0 { 1 } else { val.min(max_u) }
     }
 }
 
@@ -770,17 +750,12 @@ mod tests {
         assert!(SmilTime::Indefinite > SmilTime::Finite(MAX_FINITE_TICKS));
 
         // Units `min` and `h`.
-        assert_eq!(
-            SmilTime::parse_clock("1.5min"),
-            SmilTime::parse_clock("90s")
-        );
+        assert_eq!(SmilTime::parse_clock("1.5min"), SmilTime::parse_clock("90s"));
         assert_eq!(SmilTime::parse_clock("0.5h"), SmilTime::parse_clock("1800s"));
 
         // Exact repeat multiplication.
         assert_eq!(
-            SmilTime::parse_clock("0.2s")
-                .unwrap()
-                .mul_positive_decimal("1.5"),
+            SmilTime::parse_clock("0.2s").unwrap().mul_positive_decimal("1.5"),
             SmilTime::parse_clock("0.3s")
         );
     }
@@ -816,9 +791,7 @@ mod tests {
         // R40-10: High-precision repeatCount multiplication must round once on the exact 256-bit product.
         let dur_hi = SmilTime::parse_clock("1.000000000000000000001s").unwrap();
         assert_eq!(dur_hi, SmilTime::Finite(TICKS_PER_SEC + 1));
-        let act_hi = dur_hi
-            .mul_positive_decimal("1.000000000000000000001")
-            .unwrap();
+        let act_hi = dur_hi.mul_positive_decimal("1.000000000000000000001").unwrap();
         assert_eq!(act_hi, SmilTime::Finite(TICKS_PER_SEC + 2));
         let (hi_cyc, hi_prog) = SmilTime::frozen_progress(act_hi, dur_hi);
         assert_eq!(hi_cyc, 1);
@@ -832,16 +805,10 @@ mod tests {
             Some(SmilTime::Finite(3 * TICKS_PER_SEC + 1))
         );
         let rc_below = format!("1.{}1{}6", "0".repeat(21), "6".repeat(11));
-        assert_eq!(
-            dur3.mul_positive_decimal(&rc_below),
-            Some(SmilTime::Finite(3 * TICKS_PER_SEC))
-        );
+        assert_eq!(dur3.mul_positive_decimal(&rc_below), Some(SmilTime::Finite(3 * TICKS_PER_SEC)));
 
         // R42-06: Exact integer seconds via `from_secs_f64(19.0)` have zero `1e21_f64` drift.
-        assert_eq!(
-            SmilTime::from_secs_f64(19.0),
-            Some(SmilTime::Finite(19 * TICKS_PER_SEC))
-        );
+        assert_eq!(SmilTime::from_secs_f64(19.0), Some(SmilTime::Finite(19 * TICKS_PER_SEC)));
         let tiny_period = SmilTime::parse_clock("0.00000000000001s").unwrap();
         let (_, prog) = SmilTime::active_cycle_progress(19.0, SmilTime::ZERO, tiny_period);
         assert_eq!(prog, 0.0);

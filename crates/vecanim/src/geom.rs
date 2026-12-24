@@ -1,23 +1,69 @@
 //! Zero-allocation curve flattening, primitive geometry expansion, and tight analytical Bézier bounds.
 
-use vecanim_ir::math::{hypotf, transform_point};
-use vecanim_ir::{GeomRef, IrPathCmd};
 #[cfg(feature = "alloc")]
 use vecanim_ir::IrGeom;
+use vecanim_ir::math::{hypotf, transform_point};
+use vecanim_ir::{GeomRef, IrPathCmd};
 
-use crate::raster::EdgeSink;
+use crate::raster::{EdgeFeeder, EdgeSink};
 
 /// Cubic Bézier approximation constant for a 90-degree circular arc: `4/3 * (sqrt(2) - 1)`.
 const KAPPA: f32 = 0.552_284_8;
 
-/// Flattening tolerance in device pixels (sub-quarter-pixel accuracy matching Skia/resvg).
+/// Flattening tolerance in device pixels (sub-sixth-pixel accuracy).
 pub(crate) const DEVICE_FLATNESS: f32 = 0.15;
+
+/// Flattening tolerance for stroke outlines (Wang cubic bound `<= 0.22 px` true chord error).
+pub(crate) const STROKE_FLATNESS: f32 = 0.32;
+
+/// Squared cross-product tolerance (`|cross| <= 0.30 px^2`, `< 0.10 px^2` parabolic area error)
+/// preventing long shallow curves or S-curves from collapsing onto their chord.
+const AREA_TOL_SQ: f32 = 0.09;
 
 /// Maximum iterative subdivision depth per Bézier curve (zero heap, zero recursion).
 const MAX_SUBDIV_DEPTH: u8 = 10;
 
 /// Iterative DFS stack capacity for depth `MAX_SUBDIV_DEPTH` (at most `depth + 1` live frames).
 const SUBDIV_STACK_CAP: usize = MAX_SUBDIV_DEPTH as usize + 2;
+
+#[inline]
+fn quad_is_flat(a: (f32, f32), b: (f32, f32), c: (f32, f32), tol_sq: f32) -> bool {
+    let dx = a.0 - 2.0 * b.0 + c.0;
+    let dy = a.1 - 2.0 * b.1 + c.1;
+    if (dx * dx + dy * dy) > 16.0 * tol_sq {
+        return false;
+    }
+    let cdx = c.0 - a.0;
+    let cdy = c.1 - a.1;
+    let cross = cdx * (b.1 - a.1) - cdy * (b.0 - a.0);
+    if cross * cross > AREA_TOL_SQ {
+        return false;
+    }
+    let horiz_bulge = cdy.abs() <= (1.0 / 256.0) && (b.1 - a.1).abs() > (1.0 / 256.0);
+    let vert_bulge = cdx.abs() <= (1.0 / 256.0) && (b.0 - a.0).abs() > (1.0 / 256.0);
+    !horiz_bulge && !vert_bulge
+}
+
+#[inline]
+fn cubic_is_flat(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32), tol_sq: f32) -> bool {
+    let ux = 3.0 * b.0 - 2.0 * a.0 - d.0;
+    let uy = 3.0 * b.1 - 2.0 * a.1 - d.1;
+    let vx = 3.0 * c.0 - 2.0 * d.0 - a.0;
+    let vy = 3.0 * c.1 - 2.0 * d.1 - a.1;
+    if (ux * ux + uy * uy).max(vx * vx + vy * vy) > 16.0 * tol_sq {
+        return false;
+    }
+    let cdx = d.0 - a.0;
+    let cdy = d.1 - a.1;
+    let cross1 = cdx * (b.1 - a.1) - cdy * (b.0 - a.0);
+    let cross2 = cdx * (c.1 - a.1) - cdy * (c.0 - a.0);
+    if (cross1 * cross1).max(cross2 * cross2) > AREA_TOL_SQ {
+        return false;
+    }
+    let horiz_bulge = cdy.abs() <= (1.0 / 256.0) && (b.1 - a.1).abs().max((c.1 - a.1).abs()) > (1.0 / 256.0);
+    let vert_bulge = cdx.abs() <= (1.0 / 256.0) && (b.0 - a.0).abs().max((c.0 - a.0).abs()) > (1.0 / 256.0);
+    !horiz_bulge && !vert_bulge
+}
 
 /// Feeds a flattened quadratic Bézier curve `(p0, p1, p2)` into `emit_seg(ax, ay, bx, by)`.
 pub(crate) fn flatten_quad(
@@ -27,26 +73,28 @@ pub(crate) fn flatten_quad(
     tol_sq: f32,
     emit_seg: &mut impl FnMut(f32, f32, f32, f32),
 ) {
-    let mut stack =
-        [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
-    stack[0] = (p0, p1, p2, 0);
-    let mut sp = 1usize;
+    if quad_is_flat(p0, p1, p2, tol_sq) {
+        emit_seg(p0.0, p0.1, p2.0, p2.1);
+        return;
+    }
+    let mut stack = [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let mid0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    stack[0] = (mid0, bc0, p2, 1);
+    stack[1] = (p0, ab0, mid0, 1);
+    let mut sp = 2usize;
 
     while sp > 0 {
         sp -= 1;
         let (a, b, c, depth) = stack[sp];
-        // Flatness error of quadratic Bézier: |a - 2*b + c| / 4.
-        let dx = a.0 - 2.0 * b.0 + c.0;
-        let dy = a.1 - 2.0 * b.1 + c.1;
-        if (dx * dx + dy * dy) <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len()
-        {
+        if quad_is_flat(a, b, c, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
             emit_seg(a.0, a.1, c.0, c.1);
             continue;
         }
         let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
         let bc = ((b.0 + c.0) * 0.5, (b.1 + c.1) * 0.5);
         let mid = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
-        // Push second half first so segments are emitted strictly in order from p0 -> p2.
         stack[sp] = (mid, bc, c, depth + 1);
         stack[sp + 1] = (a, ab, mid, depth + 1);
         sp += 2;
@@ -62,27 +110,317 @@ pub(crate) fn flatten_cubic(
     tol_sq: f32,
     emit_seg: &mut impl FnMut(f32, f32, f32, f32),
 ) {
-    let mut stack = [(
-        (0.0f32, 0.0f32),
-        (0.0f32, 0.0f32),
-        (0.0f32, 0.0f32),
-        (0.0f32, 0.0f32),
-        0u8,
-    ); SUBDIV_STACK_CAP];
+    if cubic_is_flat(p0, p1, p2, p3, tol_sq) {
+        emit_seg(p0.0, p0.1, p3.0, p3.1);
+        return;
+    }
+    let mut stack =
+        [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let cd0 = ((p2.0 + p3.0) * 0.5, (p2.1 + p3.1) * 0.5);
+    let abc0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    let bcd0 = ((bc0.0 + cd0.0) * 0.5, (bc0.1 + cd0.1) * 0.5);
+    let mid0 = ((abc0.0 + bcd0.0) * 0.5, (abc0.1 + bcd0.1) * 0.5);
+    stack[0] = (mid0, bcd0, cd0, p3, 1);
+    stack[1] = (p0, ab0, abc0, mid0, 1);
+    let mut sp = 2usize;
+
+    while sp > 0 {
+        sp -= 1;
+        let (a, b, c, d, depth) = stack[sp];
+        if cubic_is_flat(a, b, c, d, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+            emit_seg(a.0, a.1, d.0, d.1);
+            continue;
+        }
+        let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+        let bc = ((b.0 + c.0) * 0.5, (b.1 + c.1) * 0.5);
+        let cd = ((c.0 + d.0) * 0.5, (c.1 + d.1) * 0.5);
+        let abc = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+        let bcd = ((bc.0 + cd.0) * 0.5, (bc.1 + cd.1) * 0.5);
+        let mid = ((abc.0 + bcd.0) * 0.5, (abc.1 + bcd.1) * 0.5);
+        stack[sp] = (mid, bcd, cd, d, depth + 1);
+        stack[sp + 1] = (a, ab, abc, mid, depth + 1);
+        sp += 2;
+    }
+}
+
+/// Feeds a flattened quadratic Bézier curve `(p0, p1, p2)` into `emit_seg`, pruning sub-curves
+/// whose control points lie completely outside `[clip_y0, clip_y1]` (exact for scanline fills).
+pub(crate) fn flatten_quad_y_clipped(
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    tol_sq: f32,
+    clip_y0: f32,
+    clip_y1: f32,
+    emit_seg: &mut impl FnMut(f32, f32, f32, f32),
+) {
+    if p0.1.max(p1.1).max(p2.1) <= clip_y0 || p0.1.min(p1.1).min(p2.1) >= clip_y1 {
+        return;
+    }
+    if quad_is_flat(p0, p1, p2, tol_sq) {
+        emit_seg(p0.0, p0.1, p2.0, p2.1);
+        return;
+    }
+    let mut stack = [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let mid0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    stack[0] = (mid0, bc0, p2, 1);
+    stack[1] = (p0, ab0, mid0, 1);
+    let mut sp = 2usize;
+
+    while sp > 0 {
+        sp -= 1;
+        let (a, b, c, depth) = stack[sp];
+        if a.1.max(b.1).max(c.1) <= clip_y0 || a.1.min(b.1).min(c.1) >= clip_y1 {
+            continue;
+        }
+        if quad_is_flat(a, b, c, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+            emit_seg(a.0, a.1, c.0, c.1);
+            continue;
+        }
+        let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+        let bc = ((b.0 + c.0) * 0.5, (b.1 + c.1) * 0.5);
+        let mid = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+        stack[sp] = (mid, bc, c, depth + 1);
+        stack[sp + 1] = (a, ab, mid, depth + 1);
+        sp += 2;
+    }
+}
+
+/// Feeds a flattened cubic Bézier curve `(p0, p1, p2, p3)` into `emit_seg`, pruning sub-curves
+/// whose control points lie completely outside `[clip_y0, clip_y1]` (exact for scanline fills).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn flatten_cubic_y_clipped(
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    p3: (f32, f32),
+    tol_sq: f32,
+    clip_y0: f32,
+    clip_y1: f32,
+    emit_seg: &mut impl FnMut(f32, f32, f32, f32),
+) {
+    if p0.1.max(p1.1).max(p2.1).max(p3.1) <= clip_y0 || p0.1.min(p1.1).min(p2.1).min(p3.1) >= clip_y1 {
+        return;
+    }
+    if cubic_is_flat(p0, p1, p2, p3, tol_sq) {
+        emit_seg(p0.0, p0.1, p3.0, p3.1);
+        return;
+    }
+    let mut stack =
+        [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
+    let ab0 = ((p0.0 + p1.0) * 0.5, (p0.1 + p1.1) * 0.5);
+    let bc0 = ((p1.0 + p2.0) * 0.5, (p1.1 + p2.1) * 0.5);
+    let cd0 = ((p2.0 + p3.0) * 0.5, (p2.1 + p3.1) * 0.5);
+    let abc0 = ((ab0.0 + bc0.0) * 0.5, (ab0.1 + bc0.1) * 0.5);
+    let bcd0 = ((bc0.0 + cd0.0) * 0.5, (bc0.1 + cd0.1) * 0.5);
+    let mid0 = ((abc0.0 + bcd0.0) * 0.5, (abc0.1 + bcd0.1) * 0.5);
+    stack[0] = (mid0, bcd0, cd0, p3, 1);
+    stack[1] = (p0, ab0, abc0, mid0, 1);
+    let mut sp = 2usize;
+
+    while sp > 0 {
+        sp -= 1;
+        let (a, b, c, d, depth) = stack[sp];
+        if a.1.max(b.1).max(c.1).max(d.1) <= clip_y0 || a.1.min(b.1).min(c.1).min(d.1) >= clip_y1 {
+            continue;
+        }
+        if cubic_is_flat(a, b, c, d, tol_sq) || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+            emit_seg(a.0, a.1, d.0, d.1);
+            continue;
+        }
+        let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+        let bc = ((b.0 + c.0) * 0.5, (b.1 + c.1) * 0.5);
+        let cd = ((c.0 + d.0) * 0.5, (c.1 + d.1) * 0.5);
+        let abc = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+        let bcd = ((bc.0 + cd.0) * 0.5, (bc.1 + cd.1) * 0.5);
+        let mid = ((abc.0 + bcd.0) * 0.5, (abc.1 + bcd.1) * 0.5);
+        stack[sp] = (mid, bcd, cd, d, depth + 1);
+        stack[sp + 1] = (a, ab, abc, mid, depth + 1);
+        sp += 2;
+    }
+}
+
+/// Feeds a device-space quadratic Bézier curve into `emit`, pruning sub-curves whose Y hull
+/// lies strictly outside `[clip_y_min, clip_y_max]` (`None` notifies of a pruned gap).
+pub(crate) fn flatten_quad_stroke_y_clipped(
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    tol_sq: f32,
+    clip_y_min: f32,
+    clip_y_max: f32,
+    emit: &mut impl FnMut(Option<(f32, f32, f32, f32)>),
+) {
+    if p0.1.max(p1.1).max(p2.1) < clip_y_min || p0.1.min(p1.1).min(p2.1) > clip_y_max {
+        emit(None);
+        return;
+    }
+    let mut stack = [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
+    stack[0] = (p0, p1, p2, 0);
+    let mut sp = 1usize;
+
+    while sp > 0 {
+        sp -= 1;
+        let (a, b, c, depth) = stack[sp];
+        if a.1.max(b.1).max(c.1) < clip_y_min || a.1.min(b.1).min(c.1) > clip_y_max {
+            emit(None);
+            continue;
+        }
+        let dx = a.0 - 2.0 * b.0 + c.0;
+        let dy = a.1 - 2.0 * b.1 + c.1;
+        if (dx * dx + dy * dy) <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+            emit(Some((a.0, a.1, c.0, c.1)));
+            continue;
+        }
+        let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+        let bc = ((b.0 + c.0) * 0.5, (b.1 + c.1) * 0.5);
+        let mid = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+        stack[sp] = (mid, bc, c, depth + 1);
+        stack[sp + 1] = (a, ab, mid, depth + 1);
+        sp += 2;
+    }
+}
+
+/// Feeds a device-space cubic Bézier curve into `emit`, pruning sub-curves whose Y hull
+/// lies strictly outside `[clip_y_min, clip_y_max]` (`None` notifies of a pruned gap).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn flatten_cubic_stroke_y_clipped(
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    p3: (f32, f32),
+    tol_sq: f32,
+    clip_y_min: f32,
+    clip_y_max: f32,
+    emit: &mut impl FnMut(Option<(f32, f32, f32, f32)>),
+) {
+    if p0.1.max(p1.1).max(p2.1).max(p3.1) < clip_y_min || p0.1.min(p1.1).min(p2.1).min(p3.1) > clip_y_max {
+        emit(None);
+        return;
+    }
+    let mut stack =
+        [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
     stack[0] = (p0, p1, p2, p3, 0);
     let mut sp = 1usize;
 
     while sp > 0 {
         sp -= 1;
         let (a, b, c, d, depth) = stack[sp];
-        // Maximum deviation of control points from the chord (Wang / Hain bound).
+        if a.1.max(b.1).max(c.1).max(d.1) < clip_y_min || a.1.min(b.1).min(c.1).min(d.1) > clip_y_max {
+            emit(None);
+            continue;
+        }
         let ux = 3.0 * b.0 - 2.0 * a.0 - d.0;
         let uy = 3.0 * b.1 - 2.0 * a.1 - d.1;
         let vx = 3.0 * c.0 - 2.0 * d.0 - a.0;
         let vy = 3.0 * c.1 - 2.0 * d.1 - a.1;
         let err_sq = (ux * ux + uy * uy).max(vx * vx + vy * vy);
         if err_sq <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
-            emit_seg(a.0, a.1, d.0, d.1);
+            emit(Some((a.0, a.1, d.0, d.1)));
+            continue;
+        }
+        let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+        let bc = ((b.0 + c.0) * 0.5, (b.1 + c.1) * 0.5);
+        let cd = ((c.0 + d.0) * 0.5, (c.1 + d.1) * 0.5);
+        let abc = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+        let bcd = ((bc.0 + cd.0) * 0.5, (bc.1 + cd.1) * 0.5);
+        let mid = ((abc.0 + bcd.0) * 0.5, (abc.1 + bcd.1) * 0.5);
+        stack[sp] = (mid, bcd, cd, d, depth + 1);
+        stack[sp + 1] = (a, ab, abc, mid, depth + 1);
+        sp += 2;
+    }
+}
+
+/// Feeds a user-space quadratic Bézier curve into `emit`, pruning sub-curves whose device-space
+/// Y hull lies strictly outside `[clip_y_min, clip_y_max]` (`None` notifies of a pruned gap).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn flatten_quad_dev_y_clipped(
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    tol_sq: f32,
+    ctm: [f32; 6],
+    clip_y_min: f32,
+    clip_y_max: f32,
+    emit: &mut impl FnMut(Option<(f32, f32, f32, f32)>),
+) {
+    let dy = |p: (f32, f32)| ctm[1] * p.0 + ctm[3] * p.1 + ctm[5];
+    let (y0, y1, y2) = (dy(p0), dy(p1), dy(p2));
+    if y0.max(y1).max(y2) < clip_y_min || y0.min(y1).min(y2) > clip_y_max {
+        emit(None);
+        return;
+    }
+    let mut stack = [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
+    stack[0] = (p0, p1, p2, 0);
+    let mut sp = 1usize;
+
+    while sp > 0 {
+        sp -= 1;
+        let (a, b, c, depth) = stack[sp];
+        let (ya, yb, yc) = (dy(a), dy(b), dy(c));
+        if ya.max(yb).max(yc) < clip_y_min || ya.min(yb).min(yc) > clip_y_max {
+            emit(None);
+            continue;
+        }
+        let dx = a.0 - 2.0 * b.0 + c.0;
+        let dy_e = a.1 - 2.0 * b.1 + c.1;
+        if (dx * dx + dy_e * dy_e) <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+            emit(Some((a.0, a.1, c.0, c.1)));
+            continue;
+        }
+        let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+        let bc = ((b.0 + c.0) * 0.5, (b.1 + c.1) * 0.5);
+        let mid = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+        stack[sp] = (mid, bc, c, depth + 1);
+        stack[sp + 1] = (a, ab, mid, depth + 1);
+        sp += 2;
+    }
+}
+
+/// Feeds a user-space cubic Bézier curve into `emit`, pruning sub-curves whose device-space
+/// Y hull lies strictly outside `[clip_y_min, clip_y_max]` (`None` notifies of a pruned gap).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn flatten_cubic_dev_y_clipped(
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    p3: (f32, f32),
+    tol_sq: f32,
+    ctm: [f32; 6],
+    clip_y_min: f32,
+    clip_y_max: f32,
+    emit: &mut impl FnMut(Option<(f32, f32, f32, f32)>),
+) {
+    let dy = |p: (f32, f32)| ctm[1] * p.0 + ctm[3] * p.1 + ctm[5];
+    let (y0, y1, y2, y3) = (dy(p0), dy(p1), dy(p2), dy(p3));
+    if y0.max(y1).max(y2).max(y3) < clip_y_min || y0.min(y1).min(y2).min(y3) > clip_y_max {
+        emit(None);
+        return;
+    }
+    let mut stack =
+        [((0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), (0.0f32, 0.0f32), 0u8); SUBDIV_STACK_CAP];
+    stack[0] = (p0, p1, p2, p3, 0);
+    let mut sp = 1usize;
+
+    while sp > 0 {
+        sp -= 1;
+        let (a, b, c, d, depth) = stack[sp];
+        let (ya, yb, yc, yd) = (dy(a), dy(b), dy(c), dy(d));
+        if ya.max(yb).max(yc).max(yd) < clip_y_min || ya.min(yb).min(yc).min(yd) > clip_y_max {
+            emit(None);
+            continue;
+        }
+        let ux = 3.0 * b.0 - 2.0 * a.0 - d.0;
+        let uy = 3.0 * b.1 - 2.0 * a.1 - d.1;
+        let vx = 3.0 * c.0 - 2.0 * d.0 - a.0;
+        let vy = 3.0 * c.1 - 2.0 * d.1 - a.1;
+        let err_sq = (ux * ux + uy * uy).max(vx * vx + vy * vy);
+        if err_sq <= 16.0 * tol_sq || depth >= MAX_SUBDIV_DEPTH || sp + 2 > stack.len() {
+            emit(Some((a.0, a.1, d.0, d.1)));
             continue;
         }
         let ab = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
@@ -104,15 +442,8 @@ pub(crate) fn for_each_geom_cmd(geom: GeomRef<'_>, mut f: impl FnMut(IrPathCmd))
             for cmd in iter {
                 f(cmd);
             }
-        }
-        GeomRef::Rect {
-            x,
-            y,
-            w,
-            h,
-            rx,
-            ry,
-        } => {
+        },
+        GeomRef::Rect { x, y, w, h, rx, ry } => {
             if w <= 0.0 || h <= 0.0 {
                 return;
             }
@@ -149,23 +480,23 @@ pub(crate) fn for_each_geom_cmd(geom: GeomRef<'_>, mut f: impl FnMut(IrPathCmd))
                 f(IrPathCmd::CubicTo(x, y + ry - ky, x + rx - kx, y, x + rx, y));
                 f(IrPathCmd::Close);
             }
-        }
+        },
         GeomRef::Circle { cx, cy, r } => {
             if r <= 0.0 {
                 return;
             }
             emit_ellipse_cmds(cx, cy, r, r, &mut f);
-        }
+        },
         GeomRef::Ellipse { cx, cy, rx, ry } => {
             if rx <= 0.0 || ry <= 0.0 {
                 return;
             }
             emit_ellipse_cmds(cx, cy, rx, ry, &mut f);
-        }
+        },
         GeomRef::Line { x1, y1, x2, y2 } => {
             f(IrPathCmd::MoveTo(x1, y1));
             f(IrPathCmd::LineTo(x2, y2));
-        }
+        },
     }
 }
 
@@ -188,7 +519,7 @@ pub(crate) fn for_each_owned_geom_cmd(geom: &IrGeom, mut f: impl FnMut(IrPathCmd
             for &cmd in cmds {
                 f(cmd);
             }
-        }
+        },
         IrGeom::Rect { x, y, w, h, rx, ry } => {
             for_each_geom_cmd(
                 GeomRef::Rect {
@@ -201,7 +532,7 @@ pub(crate) fn for_each_owned_geom_cmd(geom: &IrGeom, mut f: impl FnMut(IrPathCmd
                 },
                 f,
             );
-        }
+        },
         IrGeom::Circle { cx, cy, r } => {
             for_each_geom_cmd(
                 GeomRef::Circle {
@@ -211,7 +542,7 @@ pub(crate) fn for_each_owned_geom_cmd(geom: &IrGeom, mut f: impl FnMut(IrPathCmd
                 },
                 f,
             );
-        }
+        },
         IrGeom::Ellipse { cx, cy, rx, ry } => {
             for_each_geom_cmd(
                 GeomRef::Ellipse {
@@ -222,7 +553,7 @@ pub(crate) fn for_each_owned_geom_cmd(geom: &IrGeom, mut f: impl FnMut(IrPathCmd
                 },
                 f,
             );
-        }
+        },
         IrGeom::Line { x1, y1, x2, y2 } => {
             for_each_geom_cmd(
                 GeomRef::Line {
@@ -233,29 +564,43 @@ pub(crate) fn for_each_owned_geom_cmd(geom: &IrGeom, mut f: impl FnMut(IrPathCmd
                 },
                 f,
             );
-        }
+        },
     }
 }
 
-/// Feeds filled contour edges of `geom` transformed by `ctm` directly into `sink`.
-///
-/// Automatically closes open subpaths (matching SVG fill semantics).
-pub(crate) fn feed_filled_geom(geom: GeomRef<'_>, ctm: [f32; 6], sink: &mut dyn EdgeSink) {
-    feed_filled_with(ctm, sink, |f| for_each_geom_cmd(geom, f));
+/// Zero-cost edge feeder for a borrowed [`GeomRef`] fill.
+pub(crate) struct FilledGeom<'a> {
+    pub(crate) geom: GeomRef<'a>,
+    pub(crate) ctm: [f32; 6],
 }
 
-/// Feeds filled contour edges of an owned `IrGeom` transformed by `ctm` directly into `sink`.
+impl EdgeFeeder for FilledGeom<'_> {
+    #[inline]
+    fn feed<S: EdgeSink>(&mut self, sink: &mut S) {
+        feed_filled_with(self.ctm, sink, |f| for_each_geom_cmd(self.geom, f));
+    }
+}
+
+/// Zero-cost edge feeder for an owned [`IrGeom`] fill.
 #[cfg(feature = "alloc")]
-pub(crate) fn feed_owned_filled_geom(geom: &IrGeom, ctm: [f32; 6], sink: &mut dyn EdgeSink) {
-    feed_filled_with(ctm, sink, |f| for_each_owned_geom_cmd(geom, f));
+pub(crate) struct OwnedFilledGeom<'a> {
+    pub(crate) geom: &'a IrGeom,
+    pub(crate) ctm: [f32; 6],
 }
 
-fn feed_filled_with(
-    ctm: [f32; 6],
-    sink: &mut dyn EdgeSink,
-    walk: impl FnOnce(&mut dyn FnMut(IrPathCmd)),
-) {
+#[cfg(feature = "alloc")]
+impl EdgeFeeder for OwnedFilledGeom<'_> {
+    #[inline]
+    fn feed<S: EdgeSink>(&mut self, sink: &mut S) {
+        feed_filled_with(self.ctm, sink, |f| for_each_owned_geom_cmd(self.geom, f));
+    }
+}
+
+fn feed_filled_with<S: EdgeSink>(ctm: [f32; 6], sink: &mut S, walk: impl FnOnce(&mut dyn FnMut(IrPathCmd))) {
     let tol_sq = DEVICE_FLATNESS * DEVICE_FLATNESS;
+    let (clip_y0, clip_y1) = sink
+        .clip_bounds()
+        .map_or((f32::NEG_INFINITY, f32::INFINITY), |(_, y0, _, y1)| (y0, y1));
     let mut start = (0.0f32, 0.0f32);
     let mut cur = (0.0f32, 0.0f32);
     let mut has_subpath = false;
@@ -271,7 +616,7 @@ fn feed_filled_with(
             cur = p;
             has_subpath = true;
             has_cur = true;
-        }
+        },
         IrPathCmd::LineTo(x, y) => {
             let p = transform_point(ctm, x, y);
             if has_subpath {
@@ -286,7 +631,7 @@ fn feed_filled_with(
                 has_cur = true;
             }
             cur = p;
-        }
+        },
         IrPathCmd::QuadTo(x1, y1, x, y) => {
             let p1 = transform_point(ctm, x1, y1);
             let p2 = transform_point(ctm, x, y);
@@ -295,7 +640,7 @@ fn feed_filled_with(
                 has_subpath = true;
             }
             if has_subpath {
-                flatten_quad(cur, p1, p2, tol_sq, &mut |ax, ay, bx, by| {
+                flatten_quad_y_clipped(cur, p1, p2, tol_sq, clip_y0, clip_y1, &mut |ax, ay, bx, by| {
                     sink.line_to_edge(ax, ay, bx, by);
                 });
             } else {
@@ -304,7 +649,7 @@ fn feed_filled_with(
                 has_cur = true;
             }
             cur = p2;
-        }
+        },
         IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
             let p1 = transform_point(ctm, x1, y1);
             let p2 = transform_point(ctm, x2, y2);
@@ -314,7 +659,7 @@ fn feed_filled_with(
                 has_subpath = true;
             }
             if has_subpath {
-                flatten_cubic(cur, p1, p2, p3, tol_sq, &mut |ax, ay, bx, by| {
+                flatten_cubic_y_clipped(cur, p1, p2, p3, tol_sq, clip_y0, clip_y1, &mut |ax, ay, bx, by| {
                     sink.line_to_edge(ax, ay, bx, by);
                 });
             } else {
@@ -323,14 +668,14 @@ fn feed_filled_with(
                 has_cur = true;
             }
             cur = p3;
-        }
+        },
         IrPathCmd::Close => {
             if has_subpath && (cur.0 != start.0 || cur.1 != start.1) {
                 sink.line_to_edge(cur.0, cur.1, start.0, start.1);
             }
             cur = start;
             has_subpath = false;
-        }
+        },
     });
 
     if has_subpath && (cur.0 != start.0 || cur.1 != start.1) {
@@ -346,6 +691,57 @@ pub(crate) fn affine_max_scale(m: [f32; 6]) -> f32 {
     sx.max(sy).max(1e-4)
 }
 
+/// Computes a fast conservative bounding hull `[min_x, min_y, max_x, max_y]` in local user space
+/// using control-point extrema (zero `f64` / `sqrt` work; always a superset of tight bounds).
+pub(crate) fn geom_fast_bounds(geom: GeomRef<'_>) -> Option<[f32; 4]> {
+    match geom {
+        GeomRef::Rect { x, y, w, h, .. } => {
+            if w <= 0.0 || h <= 0.0 {
+                None
+            } else {
+                Some([x, y, x + w, y + h])
+            }
+        },
+        GeomRef::Circle { cx, cy, r } => {
+            if r <= 0.0 {
+                None
+            } else {
+                Some([cx - r, cy - r, cx + r, cy + r])
+            }
+        },
+        GeomRef::Ellipse { cx, cy, rx, ry } => {
+            if rx <= 0.0 || ry <= 0.0 {
+                None
+            } else {
+                Some([cx - rx, cy - ry, cx + rx, cy + ry])
+            }
+        },
+        GeomRef::Line { x1, y1, x2, y2 } => Some([x1.min(x2), y1.min(y2), x1.max(x2), y1.max(y2)]),
+        GeomRef::Path(iter) => path_fast_bounds(iter),
+    }
+}
+
+/// Computes a fast conservative control-point hull of an `IrPathCmd` iterator.
+pub(crate) fn path_fast_bounds(iter: impl Iterator<Item = IrPathCmd>) -> Option<[f32; 4]> {
+    let mut acc = BoundsAcc::new();
+    for cmd in iter {
+        match cmd {
+            IrPathCmd::MoveTo(x, y) | IrPathCmd::LineTo(x, y) => acc.include(x, y),
+            IrPathCmd::QuadTo(x1, y1, x, y) => {
+                acc.include(x1, y1);
+                acc.include(x, y);
+            },
+            IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
+                acc.include(x1, y1);
+                acc.include(x2, y2);
+                acc.include(x, y);
+            },
+            IrPathCmd::Close => {},
+        }
+    }
+    acc.finish()
+}
+
 /// Computes the tight analytical bounding box `[min_x, min_y, max_x, max_y]` of `geom` in local user space.
 ///
 /// Solves quadratic and cubic Bézier extrema analytically rather than returning the looser
@@ -358,21 +754,21 @@ pub(crate) fn geom_tight_bounds(geom: GeomRef<'_>) -> Option<[f32; 4]> {
             } else {
                 Some([x, y, x + w, y + h])
             }
-        }
+        },
         GeomRef::Circle { cx, cy, r } => {
             if r <= 0.0 {
                 None
             } else {
                 Some([cx - r, cy - r, cx + r, cy + r])
             }
-        }
+        },
         GeomRef::Ellipse { cx, cy, rx, ry } => {
             if rx <= 0.0 || ry <= 0.0 {
                 None
             } else {
                 Some([cx - rx, cy - ry, cx + rx, cy + ry])
             }
-        }
+        },
         GeomRef::Line { x1, y1, x2, y2 } => Some([x1.min(x2), y1.min(y2), x1.max(x2), y1.max(y2)]),
         GeomRef::Path(iter) => path_tight_bounds(iter),
     }
@@ -449,36 +845,42 @@ pub(crate) fn path_tight_bounds(iter: impl Iterator<Item = IrPathCmd>) -> Option
                 acc.include(x, y);
                 cur = (x, y);
                 start = cur;
-            }
+            },
             IrPathCmd::LineTo(x, y) => {
                 acc.include(cur.0, cur.1);
                 acc.include(x, y);
                 cur = (x, y);
-            }
+            },
             IrPathCmd::QuadTo(x1, y1, x, y) => {
                 acc.include(cur.0, cur.1);
                 acc.include(x, y);
                 quad_extrema_1d(cur.0, x1, x, &mut |vx| acc.include_x(vx));
                 quad_extrema_1d(cur.1, y1, y, &mut |vy| acc.include_y(vy));
                 cur = (x, y);
-            }
+            },
             IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
                 acc.include(cur.0, cur.1);
                 acc.include(x, y);
                 cubic_extrema_1d(cur.0, x1, x2, x, &mut |vx| acc.include_x(vx));
                 cubic_extrema_1d(cur.1, y1, y2, y, &mut |vy| acc.include_y(vy));
                 cur = (x, y);
-            }
+            },
             IrPathCmd::Close => {
                 cur = start;
-            }
+            },
         }
     }
 
     acc.finish()
 }
 
+#[inline]
 fn quad_extrema_1d(p0: f32, p1: f32, p2: f32, emit: &mut impl FnMut(f32)) {
+    let lo = p0.min(p2);
+    let hi = p0.max(p2);
+    if p1 >= lo && p1 <= hi {
+        return;
+    }
     let (p0, p1, p2) = (p0 as f64, p1 as f64, p2 as f64);
     let denom = p0 - 2.0 * p1 + p2;
     if denom != 0.0 {
@@ -490,7 +892,13 @@ fn quad_extrema_1d(p0: f32, p1: f32, p2: f32, emit: &mut impl FnMut(f32)) {
     }
 }
 
+#[inline]
 fn cubic_extrema_1d(p0: f32, p1: f32, p2: f32, p3: f32, emit: &mut impl FnMut(f32)) {
+    let lo = p0.min(p3);
+    let hi = p0.max(p3);
+    if p1 >= lo && p1 <= hi && p2 >= lo && p2 <= hi {
+        return;
+    }
     let (p0, p1, p2, p3) = (p0 as f64, p1 as f64, p2 as f64, p3 as f64);
     let a = -p0 + 3.0 * p1 - 3.0 * p2 + p3;
     let b = 2.0 * (p0 - 2.0 * p1 + p2);
@@ -538,26 +946,14 @@ pub(crate) fn geom_transformed_tight_bounds(geom: GeomRef<'_>, m: [f32; 6]) -> O
         return geom_tight_bounds(geom).map(|b| transform_bounds(b, m));
     }
     match geom {
-        GeomRef::Rect {
-            x,
-            y,
-            w,
-            h,
-            rx,
-            ry,
-        } => rect_transformed_bounds(x, y, w, h, rx, ry, m),
+        GeomRef::Rect { x, y, w, h, rx, ry } => rect_transformed_bounds(x, y, w, h, rx, ry, m),
         GeomRef::Circle { cx, cy, r } => ellipse_transformed_bounds(cx, cy, r, r, m),
         GeomRef::Ellipse { cx, cy, rx, ry } => ellipse_transformed_bounds(cx, cy, rx, ry, m),
         GeomRef::Line { x1, y1, x2, y2 } => {
             let p0 = transform_point(m, x1, y1);
             let p1 = transform_point(m, x2, y2);
-            Some([
-                p0.0.min(p1.0),
-                p0.1.min(p1.1),
-                p0.0.max(p1.0),
-                p0.1.max(p1.1),
-            ])
-        }
+            Some([p0.0.min(p1.0), p0.1.min(p1.1), p0.0.max(p1.0), p0.1.max(p1.1)])
+        },
         GeomRef::Path(iter) => path_iter_transformed_tight_bounds(iter, m),
     }
 }
@@ -569,26 +965,14 @@ pub(crate) fn ir_geom_transformed_tight_bounds(geom: &IrGeom, m: [f32; 6]) -> Op
         return crate::engine::ir_geom_tight_bounds(geom).map(|b| transform_bounds(b, m));
     }
     match *geom {
-        IrGeom::Rect {
-            x,
-            y,
-            w,
-            h,
-            rx,
-            ry,
-        } => rect_transformed_bounds(x, y, w, h, rx, ry, m),
+        IrGeom::Rect { x, y, w, h, rx, ry } => rect_transformed_bounds(x, y, w, h, rx, ry, m),
         IrGeom::Circle { cx, cy, r } => ellipse_transformed_bounds(cx, cy, r, r, m),
         IrGeom::Ellipse { cx, cy, rx, ry } => ellipse_transformed_bounds(cx, cy, rx, ry, m),
         IrGeom::Line { x1, y1, x2, y2 } => {
             let p0 = transform_point(m, x1, y1);
             let p1 = transform_point(m, x2, y2);
-            Some([
-                p0.0.min(p1.0),
-                p0.1.min(p1.1),
-                p0.0.max(p1.0),
-                p0.1.max(p1.1),
-            ])
-        }
+            Some([p0.0.min(p1.0), p0.1.min(p1.1), p0.0.max(p1.0), p0.1.max(p1.1)])
+        },
         IrGeom::Path(ref cmds) => path_iter_transformed_tight_bounds(cmds.iter().copied(), m),
     }
 }
@@ -615,8 +999,16 @@ fn rect_transformed_bounds(
     if !x.is_finite() || !y.is_finite() || !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
         return None;
     }
-    let rx = if rx.is_finite() { rx.clamp(0.0, w * 0.5) } else { 0.0 };
-    let ry = if ry.is_finite() { ry.clamp(0.0, h * 0.5) } else { 0.0 };
+    let rx = if rx.is_finite() {
+        rx.clamp(0.0, w * 0.5)
+    } else {
+        0.0
+    };
+    let ry = if ry.is_finite() {
+        ry.clamp(0.0, h * 0.5)
+    } else {
+        0.0
+    };
     if rx <= 0.0 || ry <= 0.0 {
         return Some(transform_bounds([x, y, x + w, y + h], m));
     }
@@ -640,12 +1032,12 @@ fn path_iter_transformed_tight_bounds(
                 acc.include(p.0, p.1);
                 cur = p;
                 start = p;
-            }
+            },
             IrPathCmd::LineTo(x, y) => {
                 let p = transform_point(m, x, y);
                 acc.include(p.0, p.1);
                 cur = p;
-            }
+            },
             IrPathCmd::QuadTo(x1, y1, x, y) => {
                 let c1 = transform_point(m, x1, y1);
                 let p = transform_point(m, x, y);
@@ -653,7 +1045,7 @@ fn path_iter_transformed_tight_bounds(
                 quad_extrema_1d(cur.0, c1.0, p.0, &mut |ex| acc.include_x(ex));
                 quad_extrema_1d(cur.1, c1.1, p.1, &mut |ey| acc.include_y(ey));
                 cur = p;
-            }
+            },
             IrPathCmd::CubicTo(x1, y1, x2, y2, x, y) => {
                 let c1 = transform_point(m, x1, y1);
                 let c2 = transform_point(m, x2, y2);
@@ -662,10 +1054,10 @@ fn path_iter_transformed_tight_bounds(
                 cubic_extrema_1d(cur.0, c1.0, c2.0, p.0, &mut |ex| acc.include_x(ex));
                 cubic_extrema_1d(cur.1, c1.1, c2.1, p.1, &mut |ey| acc.include_y(ey));
                 cur = p;
-            }
+            },
             IrPathCmd::Close => {
                 cur = start;
-            }
+            },
         }
     }
     acc.finish()
@@ -706,12 +1098,7 @@ pub(crate) fn transform_bounds(b: [f32; 4], m: [f32; 6]) -> [f32; 4] {
 #[inline]
 pub(crate) fn union_bounds(a: Option<[f32; 4]>, b: Option<[f32; 4]>) -> Option<[f32; 4]> {
     match (a, b) {
-        (Some(a), Some(b)) => Some([
-            a[0].min(b[0]),
-            a[1].min(b[1]),
-            a[2].max(b[2]),
-            a[3].max(b[3]),
-        ]),
+        (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]),
         (Some(a), None) => Some(a),
         (None, Some(b)) => Some(b),
         (None, None) => None,

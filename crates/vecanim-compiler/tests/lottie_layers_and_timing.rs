@@ -119,7 +119,15 @@ fn lottie_solid_layer_null_parent_chain_and_skew() {
     let mut surf = Rgba8888Surface::new(160, 120, &mut sbuf).unwrap();
     let mut cells = vec![CellNode::default(); 4096];
     let mut ovs = vec![NodeOverride::default(); 8];
-    render_stream(&AssetRef::parse(&bytes).unwrap(), RenderOptions::default(), &mut surf, &mut cells, &mut ovs, None).unwrap();
+    render_stream(
+        &AssetRef::parse(&bytes).unwrap(),
+        RenderOptions::default(),
+        &mut surf,
+        &mut cells,
+        &mut ovs,
+        None,
+    )
+    .unwrap();
     surf.unpremultiply_in_place();
     assert!(premul_mae(&px, &sbuf) < 0.1);
 }
@@ -157,11 +165,29 @@ fn lottie_nested_precomp_clipping_time_offset_and_reverse_stretch() {
     // At t=1000ms (comp frame 30):
     // Layer 1 (sr=2): local_f = 30 / 2 = 15 -> box center x=40 inside [0..60]x[0..60].
     // Layer 2 (st=30, sr=-1): local_f = (30 - 30) / -1 = 0 -> box center x=10 inside [0..60]x[60..120].
-    let f30 = rasterize_rgba(&asset, 120, 120, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let f30 = rasterize_rgba(
+        &asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f30, 120, 40, 30), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f30, 120, 10, 90), [255, 0, 0, 255]);
     // At t=1900ms (comp frame 57): Layer 1 local_f=28.5 -> box center x=67 extends outside precomp width=60; clipped at x=60!
-    let f57 = rasterize_rgba(&asset, 120, 120, RenderOptions { time_ms: Some(1900), ..Default::default() }).unwrap();
+    let f57 = rasterize_rgba(
+        &asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(1900),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f57, 120, 58, 30), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f57, 120, 64, 30)[3], 0, "precomp must clip geometry outside w=60");
 }
@@ -195,9 +221,36 @@ fn lottie_time_remapping_pingpong_and_hold_freeze() {
         }]
     }"##;
     let (asset, _) = compile_roundtrip(json);
-    let f0 = rasterize_rgba(&asset, 120, 80, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let f30 = rasterize_rgba(&asset, 120, 80, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
-    let f45 = rasterize_rgba(&asset, 120, 80, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        120,
+        80,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f30 = rasterize_rgba(
+        &asset,
+        120,
+        80,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f45 = rasterize_rgba(
+        &asset,
+        120,
+        80,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // t=0: x=20; t=1000ms (tm=0.95s -> x=96); t=1500ms (tm=0.475s -> x=58).
     assert_eq!(pixel_at(&f0, 120, 20, 40)[2], 255);
     assert_eq!(pixel_at(&f30, 120, 96, 40)[2], 255);
@@ -243,7 +296,16 @@ fn lottie_split_position_spatial_bezier_and_auto_orient() {
         ]
     }"##;
     let (asset, _) = compile_roundtrip(json);
-    let f_early = rasterize_rgba(&asset, 160, 120, RenderOptions { time_ms: Some(300), ..Default::default() }).unwrap();
+    let f_early = rasterize_rgba(
+        &asset,
+        160,
+        120,
+        RenderOptions {
+            time_ms: Some(300),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // SplitPos: x = 20 + 0.3*80 = 44, y held at 20.
     assert_eq!(pixel_at(&f_early, 160, 44, 20), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f_early, 160, 44, 60)[3], 0);
@@ -251,7 +313,16 @@ fn lottie_split_position_spatial_bezier_and_auto_orient() {
     assert_eq!(pixel_at(&f_early, 160, 130, 56), [0, 0, 255, 255]);
     assert_eq!(pixel_at(&f_early, 160, 144, 44)[3], 0);
 
-    let f_mid = rasterize_rgba(&asset, 160, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let f_mid = rasterize_rgba(
+        &asset,
+        160,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // SplitPos at t=500ms (frame 15): x=60, y jumped to 60.
     assert_eq!(pixel_at(&f_mid, 160, 60, 60), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f_mid, 160, 60, 20)[3], 0);
@@ -294,13 +365,31 @@ fn lottie_masks_add_subtract_intersect_none_inverted_partial_opacity_and_animate
         }]
     }"##;
     let (asset, _) = compile_roundtrip(json);
-    let f0 = rasterize_rgba(&asset, 120, 120, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Outside Add mask -> empty; inside Subtract [10..50] -> empty; inside [50..110] -> red.
     assert_eq!(pixel_at(&f0, 120, 5, 60)[3], 0);
     assert_eq!(pixel_at(&f0, 120, 30, 60)[3], 0);
     assert_eq!(pixel_at(&f0, 120, 70, 60), [255, 0, 0, 255]);
 
-    let f_mid = rasterize_rgba(&asset, 120, 120, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let f_mid = rasterize_rgba(
+        &asset,
+        120,
+        120,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // Subtract mask moved to [30..70] (using Lottie 4.x omitted `"a"` keyframes!): x=20 now red, x=50 now empty, x=90 red.
     assert_eq!(pixel_at(&f_mid, 120, 20, 60), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f_mid, 120, 50, 60)[3], 0);
@@ -327,7 +416,10 @@ fn lottie_masks_add_subtract_intersect_none_inverted_partial_opacity_and_animate
     // Inside hole (40,40): (1 - 1) * 0.5 = 0; outside hole (10,10): (1 - 0) * 0.5 = ~128.
     assert_eq!(pixel_at(&ip_px, 80, 40, 40)[3], 0);
     let out_a = pixel_at(&ip_px, 80, 10, 10)[3];
-    assert!((120..=136).contains(&out_a), "expected ~128 alpha outside inverted 50% mask, got {out_a}");
+    assert!(
+        (120..=136).contains(&out_a),
+        "expected ~128 alpha outside inverted 50% mask, got {out_a}"
+    );
 }
 
 #[test]
@@ -426,7 +518,16 @@ fn lottie_options_oneshot_clamping_nonzero_ip_and_static_pose() {
     let p_static = rasterize_rgba(&asset, 120, 60, RenderOptions::default()).unwrap();
     assert_eq!(pixel_at(&p_static, 120, 60, 30), [0, 255, 0, 255]);
     // Past end (t=5000ms) on OneShot clamps to final frame x=100 (does NOT wrap back to 20).
-    let p_past = rasterize_rgba(&asset, 120, 60, RenderOptions { time_ms: Some(5000), ..Default::default() }).unwrap();
+    let p_past = rasterize_rgba(
+        &asset,
+        120,
+        60,
+        RenderOptions {
+            time_ms: Some(5000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&p_past, 120, 100, 30), [0, 255, 0, 255]);
     assert_eq!(pixel_at(&p_past, 120, 20, 30)[3], 0);
 }
@@ -493,14 +594,38 @@ fn lottie_skew_and_skew_axis_animated_matches_emit_svg() {
         }]
     }"##;
     let (asset, _) = compile_roundtrip(json);
-    let f0 = rasterize_rgba(&asset, 140, 140, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let f_late = rasterize_rgba(&asset, 140, 140, RenderOptions { time_ms: Some(900), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        140,
+        140,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f_late = rasterize_rgba(
+        &asset,
+        140,
+        140,
+        RenderOptions {
+            time_ms: Some(900),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // At t=0 (sk=0): unskewed rect [50..90] x [40..100] -> (105, 45) empty.
     assert_eq!(pixel_at(&f0, 140, 105, 45)[3], 0);
     // At t=900ms (sk~40.5deg): sheared horizontally, center still red, and rasterizer matches emit_svg.
     assert_eq!(pixel_at(&f_late, 140, 70, 70), [255, 0, 0, 255]);
     assert_ne!(f0, f_late, "animated skew must deform geometry");
-    let svg = emit_svg(&asset, RenderOptions { time_ms: Some(900), ..Default::default() });
+    let svg = emit_svg(
+        &asset,
+        RenderOptions {
+            time_ms: Some(900),
+            ..Default::default()
+        },
+    );
     assert!(premul_mae(&f_late, &render_resvg_rgba(&svg, 140, 140)) < 1.0);
 }
 
@@ -534,8 +659,21 @@ fn lottie_cubic_bezier_overshoot_and_split_axis_easing() {
     let (asset, _) = compile_roundtrip(json);
     // At t=500ms: X overshoots past 100 (y1=y2=2.0 -> B_y(0.5) = 1.625 -> x = 20 + 80*1.625 = 150!),
     // while Y has ease-in-out (B_y(0.5) = 0.5 -> y = 60).
-    let f_mid = rasterize_rgba(&asset, 200, 200, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
-    assert_eq!(pixel_at(&f_mid, 200, 150, 60), [0, 0, 255, 255], "X must overshoot to 150 while Y stays at 60");
+    let f_mid = rasterize_rgba(
+        &asset,
+        200,
+        200,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        pixel_at(&f_mid, 200, 150, 60),
+        [0, 0, 255, 255],
+        "X must overshoot to 150 while Y stays at 60"
+    );
     assert_eq!(pixel_at(&f_mid, 200, 60, 60)[3], 0);
 }
 
@@ -572,11 +710,29 @@ fn lottie_shared_matte_via_tp_and_layer_visibility_windows_at_fractional_fps() {
     }"##;
     let (asset, _) = compile_roundtrip(json);
     // At t=500ms (~frame 15): layer 2 (red) active, masked by shared matte [30..90]x[20..60].
-    let f1 = rasterize_rgba(&asset, 120, 80, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let f1 = rasterize_rgba(
+        &asset,
+        120,
+        80,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f1, 120, 60, 40), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f1, 120, 10, 10)[3], 0);
     // At t=1500ms (~frame 45): layer 2 exited, layer 3 (blue) active, masked by same shared matte.
-    let f2 = rasterize_rgba(&asset, 120, 80, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
+    let f2 = rasterize_rgba(
+        &asset,
+        120,
+        80,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f2, 120, 60, 40), [0, 0, 255, 255]);
     assert_eq!(pixel_at(&f2, 120, 10, 10)[3], 0);
 }

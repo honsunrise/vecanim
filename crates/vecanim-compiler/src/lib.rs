@@ -5,6 +5,7 @@ pub mod css;
 pub mod lottie;
 mod lottie_expr;
 mod math;
+pub mod rig;
 pub mod smil_time;
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub mod svg;
@@ -20,6 +21,10 @@ pub mod svg_anim;
 mod svg_lower;
 
 pub use lottie::{LottieOptions, compile_lottie, compile_lottie_to_bytes};
+pub use rig::{
+    InochiAlphaMode, RigCompileOptions, compile_inochi2d_inp, compile_inochi2d_inp_to_bytes,
+    compile_vector_rig, compile_vector_rig_to_bytes, encode_rgba_png, pack_inochi2d_inp,
+};
 pub use svg_lower::{
     CompileError, CompileOptions, compile_svg, compile_svg_to_bytes, compile_svg_with_static,
 };

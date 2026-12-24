@@ -76,8 +76,26 @@ fn lottie_expr_interpolation_time_conversion_and_keyframe_queries() {
     let asset = compile_roundtrip(json);
     // k2.time = 1.0s -> f=25 -> tBack=1.0 -> linear(1,0,2,20,180)=100 + 20 + 10 = 130.
     // At t=0: ease=20; at t=1.0s: ease=50; at t=1.8s: near 80.
-    let f0 = rasterize_rgba(&asset, 200, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let f1 = rasterize_rgba(&asset, 200, 100, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        200,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f1 = rasterize_rgba(
+        &asset,
+        200,
+        100,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f0, 200, 130, 20), [0, 0, 255, 255]);
     assert_eq!(pixel_at(&f1, 200, 130, 50), [0, 0, 255, 255]);
     assert_eq!(pixel_at(&f1, 200, 130, 20)[3], 0);
@@ -103,31 +121,77 @@ fn lottie_expr_loop_out_and_loop_in_all_four_modes() {
             }}"##
         )
     };
-    let kfs_out = r##"[{"t":0,"s":[20,30],"i":{"x":[0.5],"y":[0.5]},"o":{"x":[0.5],"y":[0.5]}},{"t":30,"s":[80,30]}]"##;
+    let kfs_out =
+        r##"[{"t":0,"s":[20,30],"i":{"x":[0.5],"y":[0.5]},"o":{"x":[0.5],"y":[0.5]}},{"t":30,"s":[80,30]}]"##;
     // cycle at t=1.5s (0.5 into 2nd cycle) -> x=50.
     let cyc = compile_roundtrip(&make("loopOut('cycle')", kfs_out));
-    let p_cyc = rasterize_rgba(&cyc, 240, 60, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
+    let p_cyc = rasterize_rgba(
+        &cyc,
+        240,
+        60,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&p_cyc, 240, 50, 30), [255, 0, 0, 255]);
 
     // pingpong at t=1.25s (0.25 into reverse pass from 80 -> 20) -> x=65.
     let pp = compile_roundtrip(&make("loopOut('pingpong')", kfs_out));
-    let p_pp = rasterize_rgba(&pp, 240, 60, RenderOptions { time_ms: Some(1250), ..Default::default() }).unwrap();
+    let p_pp = rasterize_rgba(
+        &pp,
+        240,
+        60,
+        RenderOptions {
+            time_ms: Some(1250),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&p_pp, 240, 65, 30), [255, 0, 0, 255]);
 
     // offset at t=1.5s (1 cycle delta +60, plus 50) -> x=110.
     let off = compile_roundtrip(&make("loopOut('offset')", kfs_out));
-    let p_off = rasterize_rgba(&off, 240, 60, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
+    let p_off = rasterize_rgba(
+        &off,
+        240,
+        60,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&p_off, 240, 110, 30), [255, 0, 0, 255]);
 
     // continue at t=2.0s (velocity 60/s * 1s beyond 80) -> x=140.
     let cont = compile_roundtrip(&make("loopOut('continue')", kfs_out));
-    let p_cont = rasterize_rgba(&cont, 240, 60, RenderOptions { time_ms: Some(2000), ..Default::default() }).unwrap();
+    let p_cont = rasterize_rgba(
+        &cont,
+        240,
+        60,
+        RenderOptions {
+            time_ms: Some(2000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&p_cont, 240, 140, 30), [255, 0, 0, 255]);
 
     // loopIn('pingpong') before first keyframe [60..90]: t=1.25s (0.75s before t=2s) -> pingpong reverses 20..80 from 20 up to 65.
     let kfs_in = r##"[{"t":60,"s":[20,30],"i":{"x":[0.5],"y":[0.5]},"o":{"x":[0.5],"y":[0.5]}},{"t":90,"s":[80,30]}]"##;
     let lin = compile_roundtrip(&make("loopIn('pingpong')", kfs_in));
-    let p_lin = rasterize_rgba(&lin, 240, 60, RenderOptions { time_ms: Some(1250), ..Default::default() }).unwrap();
+    let p_lin = rasterize_rgba(
+        &lin,
+        240,
+        60,
+        RenderOptions {
+            time_ms: Some(1250),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&p_lin, 240, 65, 30), [255, 0, 0, 255]);
 }
 
@@ -151,11 +215,38 @@ fn lottie_expr_deterministic_wiggle_and_timeless_seed_random() {
     let a1 = compile_roundtrip(json);
     let a2 = compile_roundtrip(json);
     // Deterministic across compilations.
-    let p1 = rasterize_rgba(&a1, 160, 80, RenderOptions { time_ms: Some(400), ..Default::default() }).unwrap();
-    let p2 = rasterize_rgba(&a2, 160, 80, RenderOptions { time_ms: Some(400), ..Default::default() }).unwrap();
+    let p1 = rasterize_rgba(
+        &a1,
+        160,
+        80,
+        RenderOptions {
+            time_ms: Some(400),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let p2 = rasterize_rgba(
+        &a2,
+        160,
+        80,
+        RenderOptions {
+            time_ms: Some(400),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(p1, p2, "seedRandom + wiggle must be 100% deterministic");
     // Layer 1 has timeless seedRandom(42, true): identical red pixels at t=0 and t=500ms.
-    let p0 = rasterize_rgba(&a1, 160, 80, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
+    let p0 = rasterize_rgba(
+        &a1,
+        160,
+        80,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let red_row_0: Vec<u8> = (0..160).map(|x| pixel_at(&p0, 160, x, 25)[0]).collect();
     let red_row_4: Vec<u8> = (0..160).map(|x| pixel_at(&p1, 160, x, 25)[0]).collect();
     assert_eq!(red_row_0, red_row_4, "timeless seedRandom must stay constant across frames");
@@ -204,7 +295,11 @@ fn lottie_expr_multi_hop_layer_chain_and_to_comp_space_transforms() {
     // Root at (50,50) rotated +90deg: Arm local [20,0] -> Arm origin (40,0)+[20,0]=(60,0) rotated +90deg = (0, 60) -> comp (50, 110).
     assert_eq!(pixel_at(&px, 200, 50, 110), [0, 255, 0, 255], "Tracker must land at (50,110)");
     // Follower reads Tracker's baked position via layer(index - 1) + [60, 0] -> (110, 110).
-    assert_eq!(pixel_at(&px, 200, 110, 110), [0, 0, 255, 255], "Follower must chain to (110,110)");
+    assert_eq!(
+        pixel_at(&px, 200, 110, 110),
+        [0, 0, 255, 255],
+        "Follower must chain to (110,110)"
+    );
 }
 
 #[test]
@@ -300,7 +395,11 @@ fn lottie_expr_sandbox_limits_and_per_property_isolation() {
     }"##;
     let iso = compile_roundtrip(isolation);
     let iso_px = rasterize_rgba(&iso, 100, 60, RenderOptions::default()).unwrap();
-    assert_eq!(pixel_at(&iso_px, 100, 70, 30), [0, 255, 0, 255], "global leaked from layer 1 must not pollute layer 2");
+    assert_eq!(
+        pixel_at(&iso_px, 100, 70, 30),
+        [0, 255, 0, 255],
+        "global leaked from layer 1 must not pollute layer 2"
+    );
 }
 
 #[test]
@@ -332,7 +431,16 @@ fn lottie_expr_value_velocity_speed_at_time_trailing_echo() {
     let asset = compile_roundtrip(json);
     // Leader moves 160px over 2.0s => speed = 80px/s.
     // At t=1.0s: Leader x=100; Trailer lagged by 0.5s => x=60, y=speed=80.
-    let f1 = rasterize_rgba(&asset, 200, 120, RenderOptions { time_ms: Some(1000), ..Default::default() }).unwrap();
+    let f1 = rasterize_rgba(
+        &asset,
+        200,
+        120,
+        RenderOptions {
+            time_ms: Some(1000),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f1, 200, 100, 30), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&f1, 200, 60, 80), [0, 0, 255, 255]);
 }
@@ -380,8 +488,26 @@ fn lottie_expr_layer_control_zero_null_and_property_group_mask_ref() {
     let asset = compile_roundtrip(json);
     // Unbound Layer Control (k=0) resolves to null -> Consumer shifts x by +10.
     // SrcMask Mask 1 moves from [10..50] to [70..110]: at t=0 -> [20..60]; at t=500ms -> [50..90].
-    let f0 = rasterize_rgba(&asset, 140, 100, RenderOptions { time_ms: Some(0), ..Default::default() }).unwrap();
-    let f_mid = rasterize_rgba(&asset, 140, 100, RenderOptions { time_ms: Some(500), ..Default::default() }).unwrap();
+    let f0 = rasterize_rgba(
+        &asset,
+        140,
+        100,
+        RenderOptions {
+            time_ms: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f_mid = rasterize_rgba(
+        &asset,
+        140,
+        100,
+        RenderOptions {
+            time_ms: Some(500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&f0, 140, 40, 50), [0, 255, 0, 255]);
     assert_eq!(pixel_at(&f0, 140, 80, 50)[3], 0);
     assert_eq!(pixel_at(&f_mid, 140, 70, 50), [0, 255, 0, 255]);
@@ -422,7 +548,16 @@ fn lottie_expr_loop_out_alias_velocity_speed_globals_and_250_layer_comp() {
     }"##;
     let av = compile_roundtrip(alias_and_vel);
     // At t=1.5s: LoopAlias cycles back to midpoint x=60; VelGlobal moves 160px in 2s -> velocity=[80,0], speed=80 -> (80,80).
-    let p15 = rasterize_rgba(&av, 200, 120, RenderOptions { time_ms: Some(1500), ..Default::default() }).unwrap();
+    let p15 = rasterize_rgba(
+        &av,
+        200,
+        120,
+        RenderOptions {
+            time_ms: Some(1500),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(pixel_at(&p15, 200, 60, 30), [255, 0, 0, 255]);
     assert_eq!(pixel_at(&p15, 200, 80, 80), [0, 0, 255, 255]);
 

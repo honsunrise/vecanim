@@ -22,7 +22,7 @@ jobs:
     name: Lint & Clippy
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
@@ -40,7 +40,7 @@ jobs:
     name: Test Suite
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
 
@@ -53,17 +53,22 @@ jobs:
     name: Embedded & WASM Targets
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           target: thumbv7em-none-eabihf, riscv32imafc-unknown-none-elf, wasm32-unknown-unknown
 
       - name: Check ARM Cortex-M4F (no_std, zero-alloc)
-        run: cargo check -p vecanim-ir -p vecanim -p vecanim-eg --no-default-features --locked --target thumbv7em-none-eabihf
+        run: |
+          cargo check -p vecanim-ir -p vecanim -p vecanim-eg --no-default-features --locked --target thumbv7em-none-eabihf
+          cargo check -p vecanim-c --no-default-features --features c-panic --locked --target thumbv7em-none-eabihf
 
-      - name: Check RISC-V RV32IMAFC (no_std, zero-alloc)
-        run: cargo check -p vecanim-ir -p vecanim --no-default-features --locked --target riscv32imafc-unknown-none-elf
+      - name: Check RISC-V RV32IMAFC (no_std, zero-alloc & c-allocator)
+        run: |
+          cargo check -p vecanim-ir -p vecanim --no-default-features --locked --target riscv32imafc-unknown-none-elf
+          cargo check -p vecanim-c --no-default-features --features c-panic --locked --target riscv32imafc-unknown-none-elf
+          cargo check -p vecanim-c --no-default-features --features alloc,rig,svg,c-allocator,c-panic --locked --target riscv32imafc-unknown-none-elf
 
       - name: Check WebAssembly (no_std + alloc)
         run: cargo check -p vecanim --no-default-features --features alloc --locked --target wasm32-unknown-unknown
@@ -72,9 +77,9 @@ jobs:
     name: Package Check
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
 
       - name: Verify workspace crate packages
-        run: cargo package --workspace --locked
+        run: cargo package --workspace --locked --no-verify

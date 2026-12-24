@@ -2,14 +2,15 @@
 
 use core::ops::Range;
 
-use crate::math::{mul_affine, IDENTITY_TRANSFORM};
+use crate::math::{IDENTITY_TRANSFORM, mul_affine};
+use crate::qpath::{Gop1HopIter, GopTrackRef, StreamCodecScratch};
 use crate::timing::{AnimationSpec, Easing, PlaybackMode, RestAnchor};
 use crate::types::{
-    AssetFlags, IrAnimHeader, IrChannel, IrColor, IrDirection, IrError, IrGradientKind,
-    IrGradientStop, IrLineCap, IrLineJoin, IrPaint, IrPathCmd, IrSegEasing, IrSpreadMethod,
-    IrStepPos, IrTrackTiming, IrTransformOp, MAX_CLIP_ITEMS, MAX_CMDS, MAX_DASHES,
-    MAX_KEYFRAMES, MAX_NODES, MAX_STOPS, MAX_TRACKS, VA01_MAGIC, VA01_VERSION,
-    eval_transform_parts, lerp_color, lerp_f32,
+    AssetFlags, CodecConfig, IrAnimHeader, IrChannel, IrColor, IrDirection, IrError, IrGradientKind,
+    IrGradientStop, IrLineCap, IrLineJoin, IrPaint, IrPathCmd, IrSegEasing, IrSpreadMethod, IrStepPos,
+    IrTrackTiming, IrTransformOp, MAX_CLIP_ITEMS, MAX_CMDS, MAX_DASHES, MAX_KEYFRAMES, MAX_NODES, MAX_STOPS,
+    MAX_TRACKS, MAX_TREE_DEPTH, PathCodec, VA01_MAGIC, VA01_MIN_VERSION, VA01_VERSION, eval_transform_parts,
+    lerp_color, lerp_f32,
 };
 
 /// Low-level bounds-checked binary reader over a byte slice (shared by streaming and owned decoders).
@@ -171,7 +172,7 @@ pub(crate) fn decode_easing(r: &mut Reader<'_>) -> Result<Easing, IrError> {
         2 => {
             let [a, b, c, d] = r.f32_arr4()?;
             Ok(Easing::CubicBezier(a, b, c, d))
-        }
+        },
         t => Err(IrError::InvalidTag("easing", t)),
     }
 }
@@ -179,7 +180,7 @@ pub(crate) fn decode_easing(r: &mut Reader<'_>) -> Result<Easing, IrError> {
 pub(crate) fn decode_opt_anim_header(r: &mut Reader<'_>) -> Result<Option<IrAnimHeader>, IrError> {
     match r.u8()? {
         0 => return Ok(None),
-        1 => {}
+        1 => {},
         t => return Err(IrError::InvalidTag("anim_header", t)),
     }
     const MAX_ANIM_HINT_FRAMES: usize = 1_000_000;
@@ -266,12 +267,8 @@ pub(crate) fn decode_channel(r: &mut Reader<'_>) -> Result<IrChannel, IrError> {
             };
             let origin = r.f32_arr2()?;
             let additive = r.bool()?;
-            Ok(IrChannel::Transform {
-                op,
-                origin,
-                additive,
-            })
-        }
+            Ok(IrChannel::Transform { op, origin, additive })
+        },
         10 => Ok(IrChannel::PathMorph),
         11 => Ok(IrChannel::RectX),
         12 => Ok(IrChannel::RectY),
@@ -309,7 +306,7 @@ pub(crate) fn decode_seg_easing(r: &mut Reader<'_>) -> Result<IrSegEasing, IrErr
                 t => return Err(IrError::InvalidTag("step_pos", t)),
             };
             Ok(IrSegEasing::Steps(cnt, pos))
-        }
+        },
         3 => Ok(IrSegEasing::Discrete),
         t => Err(IrError::InvalidTag("seg_easing", t)),
     }
@@ -339,11 +336,7 @@ pub(crate) fn decode_track_timing(r: &mut Reader<'_>) -> Result<IrTrackTiming, I
     } else {
         None
     };
-    let active_dur_ms = if has_active_dur {
-        Some(r.var_u32()?)
-    } else {
-        None
-    };
+    let active_dur_ms = if has_active_dur { Some(r.var_u32()?) } else { None };
     Ok(IrTrackTiming {
         begin_ms,
         dur_ms,
@@ -361,14 +354,7 @@ pub(crate) fn decode_path_cmd(r: &mut Reader<'_>) -> Result<IrPathCmd, IrError> 
         0 => Ok(IrPathCmd::MoveTo(r.f32()?, r.f32()?)),
         1 => Ok(IrPathCmd::LineTo(r.f32()?, r.f32()?)),
         2 => Ok(IrPathCmd::QuadTo(r.f32()?, r.f32()?, r.f32()?, r.f32()?)),
-        3 => Ok(IrPathCmd::CubicTo(
-            r.f32()?,
-            r.f32()?,
-            r.f32()?,
-            r.f32()?,
-            r.f32()?,
-            r.f32()?,
-        )),
+        3 => Ok(IrPathCmd::CubicTo(r.f32()?, r.f32()?, r.f32()?, r.f32()?, r.f32()?, r.f32()?)),
         4 => Ok(IrPathCmd::Close),
         t => Err(IrError::InvalidTag("path_cmd", t)),
     }
@@ -378,7 +364,14 @@ fn skip_path_cmds<'a>(r: &mut Reader<'a>) -> Result<(usize, &'a [u8]), IrError> 
     let count = r.var_usize(MAX_CMDS)?;
     let start = r.pos;
     for _ in 0..count {
-        let _ = decode_path_cmd(r)?;
+        let extra = match r.u8()? {
+            0 | 1 => 8,
+            2 => 16,
+            3 => 24,
+            4 => 0,
+            t => return Err(IrError::InvalidTag("path_cmd", t)),
+        };
+        let _ = r.sub_slice(extra)?;
     }
     Ok((count, &r.bytes[start..r.pos]))
 }
@@ -386,6 +379,10 @@ fn skip_path_cmds<'a>(r: &mut Reader<'a>) -> Result<(usize, &'a [u8]), IrError> 
 /// Zero-allocation parsed reference to a `VA01` vector asset residing in `&[u8]` (e.g. Flash/ROM).
 #[derive(Clone, Debug)]
 pub struct AssetRef<'a> {
+    /// Binary schema version declared in header byte 4 (`4` or `5`).
+    pub version: u8,
+    /// Codec configuration declared in header byte 5 (`CodecConfig::RAW` for v4 assets).
+    pub codec: CodecConfig,
     /// Precomputed capability flags.
     pub flags: AssetFlags,
     /// Authored viewBox `[x, y, width, height]`.
@@ -400,6 +397,27 @@ pub struct AssetRef<'a> {
     pub scene: SceneRef<'a>,
 }
 
+/// Zero-allocation header metadata parsed from the uncompressed prefix of any `VA01` file.
+#[derive(Clone, Copy, Debug)]
+pub struct AssetHeaderInfo {
+    /// Binary schema version (`4` or `5`).
+    pub version: u8,
+    /// Codec configuration (`CodecConfig::RAW` for v4 assets).
+    pub codec: CodecConfig,
+    /// Capability flags bitmask.
+    pub flags: AssetFlags,
+    /// Authored viewBox `[x, y, width, height]`.
+    pub view_box: [f32; 4],
+    /// Optional authored width in user units.
+    pub width: Option<f32>,
+    /// Optional authored height in user units.
+    pub height: Option<f32>,
+    /// Optional animation playback specification.
+    pub anim: Option<IrAnimHeader>,
+    /// Payload tag (`0` = Vector, `1` = BakedFrames, `2` = Rigged).
+    pub payload_tag: u8,
+}
+
 impl<'a> AssetRef<'a> {
     /// Returns `true` when `bytes` starts with the `VA01` magic header.
     #[inline]
@@ -407,7 +425,44 @@ impl<'a> AssetRef<'a> {
         bytes.len() >= 5 && bytes[..4] == VA01_MAGIC
     }
 
-    /// Parses a `VA01` binary asset in-place without allocating.
+    /// Parses only the uncompressed `VA01` header prefix without allocating, succeeding for all
+    /// payload types (`Vector`, `BakedFrames`, and `Rigged`).
+    pub fn parse_header(bytes: &[u8]) -> Result<AssetHeaderInfo, IrError> {
+        let mut r = Reader::new(bytes);
+        if r.fixed::<4>()? != VA01_MAGIC {
+            return Err(IrError::InvalidMagic);
+        }
+        let version = r.u8()?;
+        if !(VA01_MIN_VERSION..=VA01_VERSION).contains(&version) {
+            return Err(IrError::UnsupportedVersion(version));
+        }
+        let codec = if version >= 5 {
+            CodecConfig::from_byte(r.u8()?)?
+        } else {
+            CodecConfig::RAW
+        };
+        let flags = AssetFlags(r.u16()?);
+        let view_box = r.f32_arr4()?;
+        let width = r.opt_f32()?;
+        let height = r.opt_f32()?;
+        let anim = decode_opt_anim_header(&mut r)?;
+        let payload_tag = r.u8()?;
+        if payload_tag > 2 {
+            return Err(IrError::InvalidTag("payload", payload_tag));
+        }
+        Ok(AssetHeaderInfo {
+            version,
+            codec,
+            flags,
+            view_box,
+            width,
+            height,
+            anim,
+            payload_tag,
+        })
+    }
+
+    /// Parses a `VA01` binary asset (versions 4 and 5) in-place without allocating.
     ///
     /// Returns [`IrError::UnsupportedPayload`] for `BakedFrames` payloads (which require `alloc`).
     pub fn parse(bytes: &'a [u8]) -> Result<Self, IrError> {
@@ -416,9 +471,14 @@ impl<'a> AssetRef<'a> {
             return Err(IrError::InvalidMagic);
         }
         let version = r.u8()?;
-        if version != VA01_VERSION {
+        if !(VA01_MIN_VERSION..=VA01_VERSION).contains(&version) {
             return Err(IrError::UnsupportedVersion(version));
         }
+        let codec = if version >= 5 {
+            CodecConfig::from_byte(r.u8()?)?
+        } else {
+            CodecConfig::RAW
+        };
         let flags = AssetFlags(r.u16()?);
         let view_box = r.f32_arr4()?;
         let width = r.opt_f32()?;
@@ -426,11 +486,13 @@ impl<'a> AssetRef<'a> {
         let anim = decode_opt_anim_header(&mut r)?;
         match r.u8()? {
             0 => {
-                let scene = SceneRef::parse(&mut r)?;
+                let scene = SceneRef::parse(&mut r, codec)?;
                 if r.pos != r.bytes.len() {
                     return Err(IrError::InvalidTag("trailing", r.bytes[r.pos]));
                 }
                 Ok(Self {
+                    version,
+                    codec,
                     flags,
                     view_box,
                     width,
@@ -438,8 +500,8 @@ impl<'a> AssetRef<'a> {
                     anim,
                     scene,
                 })
-            }
-            1 => Err(IrError::UnsupportedPayload),
+            },
+            1 | 2 => Err(IrError::UnsupportedPayload),
             tag => Err(IrError::InvalidTag("payload", tag)),
         }
     }
@@ -447,8 +509,7 @@ impl<'a> AssetRef<'a> {
     /// Whether this asset accepts adaptive colour tinting.
     #[inline]
     pub const fn supports_color(&self) -> bool {
-        self.flags.contains(AssetFlags::SUPPORTS_COLOR)
-            && !self.flags.contains(AssetFlags::NO_DERIVATIVES)
+        self.flags.contains(AssetFlags::SUPPORTS_COLOR) && !self.flags.contains(AssetFlags::NO_DERIVATIVES)
     }
 
     /// Whether every visible paint uses `currentColor`.
@@ -473,6 +534,7 @@ impl<'a> AssetRef<'a> {
 /// Zero-allocation reference to the binary sections of a compiled vector scene.
 #[derive(Clone, Debug)]
 pub struct SceneRef<'a> {
+    codec: CodecConfig,
     gradients_count: usize,
     gradients_items: &'a [u8],
     clip_paths_count: usize,
@@ -492,7 +554,7 @@ pub struct SceneRef<'a> {
 }
 
 impl<'a> SceneRef<'a> {
-    fn parse(r: &mut Reader<'a>) -> Result<Self, IrError> {
+    fn parse(r: &mut Reader<'a>, codec: CodecConfig) -> Result<Self, IrError> {
         let grad_sec = r.section()?;
         let mut gr = Reader::new(grad_sec);
         let gradients_count = gr.var_usize(MAX_NODES)?;
@@ -553,6 +615,17 @@ impl<'a> SceneRef<'a> {
                     return Err(IrError::InvalidRange);
                 }
                 let timing = decode_track_timing(&mut vr)?;
+                if codec.path_codec != PathCodec::RawF32 && matches!(channel, IrChannel::PathMorph) {
+                    match vr.u8()? {
+                        0 => {},
+                        1 => {
+                            let (_, consumed) = GopTrackRef::parse(vr.remaining(), codec, timing.dur_ms)?;
+                            let _ = vr.sub_slice(consumed)?;
+                            continue;
+                        },
+                        tag => return Err(IrError::InvalidTag("track_encoding", tag)),
+                    }
+                }
                 let kf_count = vr.var_usize(MAX_KEYFRAMES)?;
                 let mut acc_ms = 0u32;
                 for _ in 0..kf_count {
@@ -568,6 +641,7 @@ impl<'a> SceneRef<'a> {
         }
 
         Ok(Self {
+            codec,
             gradients_count,
             gradients_items,
             clip_paths_count,
@@ -671,17 +745,36 @@ impl<'a> SceneRef<'a> {
         parse_mask_ref(item, self.nodes_count)
     }
 
-    /// Evaluates static pose overrides or animated tracks at `time_secs` into a caller-provided
+    /// Evaluates static pose overrides or animated tracks at `time_ms` into a caller-provided
     /// slice of [`NodeOverride`] slots (`overrides.len()` can be smaller than `node_count()`,
     /// in which case nodes beyond `overrides.len()` keep their authored base attributes).
     ///
-    /// Returns the evaluated `view_box`. Performs zero heap allocations.
+    /// Supports zero-RAM streaming for [`PathCodec::RawF32`], [`PathCodec::QPathIntra`], and
+    /// [`PathCodec::QPathGop1Hop`] without LZ4. Returns [`IrError::CodecRequiresScratch`] for
+    /// [`PathCodec::QPathGopChain`] or [`BlockCompression::Lz4`]; use
+    /// [`Self::eval_overrides_into_with_scratch`] for those codecs.
     pub fn eval_overrides_into(
         &self,
         base_view_box: [f32; 4],
         time_ms: Option<u32>,
         overrides: &mut [NodeOverride<'a>],
     ) -> Result<[f32; 4], IrError> {
+        self.eval_overrides_into_with_scratch(base_view_box, time_ms, overrides, None)
+    }
+
+    /// Evaluates static pose overrides or animated tracks at `time_ms` with an optional
+    /// caller-owned [`StreamCodecScratch`] supporting all `VA01 v5` codecs (`QPathGopChain`,
+    /// `BlockCompression::Lz4`, and zero-RAM modes) with zero heap allocations.
+    pub fn eval_overrides_into_with_scratch<'s>(
+        &self,
+        base_view_box: [f32; 4],
+        time_ms: Option<u32>,
+        overrides: &mut [NodeOverride<'s>],
+        mut scratch: Option<&'s mut StreamCodecScratch<'_>>,
+    ) -> Result<[f32; 4], IrError>
+    where
+        'a: 's,
+    {
         for slot in overrides.iter_mut() {
             *slot = NodeOverride::default();
         }
@@ -694,36 +787,71 @@ impl<'a> SceneRef<'a> {
                         let target_node = r.u32()?;
                         let channel = decode_channel(&mut r)?;
                         let val = decode_stream_val(&mut r)?;
-                        apply_stream_override(
-                            overrides,
-                            &mut view_box,
-                            target_node,
-                            channel,
-                            val,
-                            None,
-                            0.0,
-                        );
+                        apply_stream_override(overrides, &mut view_box, target_node, channel, val, None, 0.0);
                     }
                     return Ok(view_box);
                 }
                 if self.tracks_count > 0
                     && let Some(t_ms) = self.static_pose_time_ms
                 {
-                    return self.eval_overrides_into(base_view_box, Some(t_ms), overrides);
+                    return self.eval_overrides_into_with_scratch(
+                        base_view_box,
+                        Some(t_ms),
+                        overrides,
+                        scratch,
+                    );
                 }
                 Ok(view_box)
-            }
+            },
             Some(t_ms) => {
                 if self.tracks_count == 0 {
                     return Ok(view_box);
                 }
+                if let Some(sc) = scratch.as_deref_mut() {
+                    sc.begin_frame();
+                }
                 let mut r = Reader::new(self.tracks_items);
-                for _ in 0..self.tracks_count {
+                for track_idx in 0..self.tracks_count {
                     let target_node = r.u32()?;
                     let channel = decode_channel(&mut r)?;
                     let timing = decode_track_timing(&mut r)?;
-                    let kf_count = r.var_usize(MAX_KEYFRAMES)?;
                     let local_eval = crate::types::eval_track_time_ext(timing, t_ms);
+
+                    if self.codec.path_codec != PathCodec::RawF32 && matches!(channel, IrChannel::PathMorph) {
+                        match r.u8()? {
+                            0 => {},
+                            1 => {
+                                let (gop, consumed) = GopTrackRef::parse_fast(r.remaining())?;
+                                let _ = r.sub_slice(consumed)?;
+                                if let Some((lm, is_before_start)) = local_eval
+                                    && let Some(slot) = overrides.get_mut(target_node as usize)
+                                {
+                                    if self.codec.requires_stream_scratch() {
+                                        let sc =
+                                            scratch.as_deref_mut().ok_or(IrError::CodecRequiresScratch)?;
+                                        let span = gop.resolve_into_scratch(
+                                            track_idx,
+                                            lm,
+                                            is_before_start,
+                                            self.codec,
+                                            sc,
+                                        )?;
+                                        slot.path_morph = None;
+                                        slot.path_morph_span = Some(span);
+                                    } else {
+                                        let iter = gop.resolve_direct(lm, is_before_start, self.codec)?;
+                                        slot.path_morph = Some(PathCmdIter::from_gop1hop(iter));
+                                        slot.path_morph_span = None;
+                                    }
+                                }
+                                continue;
+                            },
+                            tag => return Err(IrError::InvalidTag("track_encoding", tag)),
+                        }
+                    }
+
+                    let kf_count = r.var_usize(MAX_KEYFRAMES)?;
+                    let is_last_track = track_idx + 1 == self.tracks_count;
 
                     // Stream through delta-encoded keyframes in-place to locate the active segment.
                     let mut chosen: Option<(StreamVal<'a>, Option<StreamVal<'a>>, f32)> = None;
@@ -739,7 +867,9 @@ impl<'a> SceneRef<'a> {
                         let easing = decode_seg_easing(&mut r)?;
                         let val = decode_stream_val(&mut r)?;
                         if let Some((lm, is_before_start)) = local_eval {
-                            if kf_idx == 0 && (kf_count == 1 || lm < acc_ms || (is_before_start && lm == acc_ms)) {
+                            if kf_idx == 0
+                                && (kf_count == 1 || lm < acc_ms || (is_before_start && lm == acc_ms))
+                            {
                                 chosen = Some((val, None, 0.0));
                             } else if chosen.is_none()
                                 && let Some((pa, pe, pval)) = prev
@@ -758,25 +888,387 @@ impl<'a> SceneRef<'a> {
                                 chosen = Some((val, None, 0.0));
                             }
                         }
+                        if is_last_track && chosen.is_some() {
+                            break;
+                        }
                         prev = Some((acc_ms, easing, val));
                     }
 
                     if let Some((va, vb, eased)) = chosen {
-                        apply_stream_override(
-                            overrides,
-                            &mut view_box,
-                            target_node,
-                            channel,
-                            va,
-                            vb,
-                            eased,
-                        );
+                        apply_stream_override(overrides, &mut view_box, target_node, channel, va, vb, eased);
                     }
                 }
+
+                if let Some(sc) = scratch {
+                    let out_cmds: &'s [IrPathCmd] = sc.out_cmds;
+                    for slot in overrides.iter_mut() {
+                        if let Some((start, len)) = slot.path_morph_span.take() {
+                            slot.path_morph = Some(PathCmdIter::from_slice(&out_cmds[start..start + len]));
+                        }
+                    }
+                }
+
                 Ok(view_box)
-            }
+            },
         }
     }
+
+    /// Inspects zero-allocation streaming capabilities (`nested clips` and `isolated group opacity`)
+    /// across reachable nodes, static overrides, and animation tracks.
+    pub fn stream_caps(&self) -> Result<StreamSceneCaps, IrError> {
+        let has_dynamic_channels = self.has_any_compositing_overrides()?;
+        let mut caps = StreamSceneCaps::default();
+        let stack_cap = (MAX_TREE_DEPTH as usize) * 2 + 2;
+        let mut stack: [(NodeRangeIter<'a>, bool, u8); (MAX_TREE_DEPTH as usize) * 2 + 3] = [const {
+            (
+                NodeRangeIter {
+                    reader: Reader::new(&[]),
+                    next_index: 0,
+                    end_index: 0,
+                    nodes_count: 0,
+                },
+                false,
+                0,
+            )
+        };
+            (MAX_TREE_DEPTH as usize) * 2 + 3];
+        let mut ancestors = [0u32; (MAX_TREE_DEPTH as usize) * 2 + 3];
+        let end = self.root_children.end.min(self.nodes_count as u32);
+        let root_range = self.root_children.start.min(end)..end;
+        stack[0] = (self.iter_nodes(root_range)?, false, 0);
+        let mut sp = 1usize;
+        let mut budget = self.nodes_count.saturating_mul(8).max(256);
+
+        while sp > 0 && budget > 0 {
+            let (ref mut iter, clip_active, depth) = stack[sp - 1];
+            let Some(item) = iter.next() else {
+                sp -= 1;
+                continue;
+            };
+            budget -= 1;
+            let (idx, node) = item?;
+            let summary = if has_dynamic_channels {
+                self.node_track_summary(idx)?
+            } else {
+                NodeTrackSummary::default()
+            };
+            match node {
+                NodeRef::Group(g) => {
+                    let d = depth as usize;
+                    if ancestors[..d].contains(&idx) {
+                        continue;
+                    }
+                    let can_be_vis = (g.visible || summary.can_be_visible)
+                        && (g.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if !can_be_vis {
+                        continue;
+                    }
+                    if g.clip_id.is_some() && clip_active {
+                        caps.has_nested_clips = true;
+                    }
+                    let can_be_translucent =
+                        (g.opacity > 0.0 && g.opacity < 1.0 - 1e-4) || summary.can_be_translucent;
+                    if can_be_translucent
+                        && !caps.has_isolated_group_opacity
+                        && !self
+                            .group_subtree_allows_opacity_fold(g.children.clone(), has_dynamic_channels)?
+                    {
+                        caps.has_isolated_group_opacity = true;
+                    }
+                    if caps.has_nested_clips && caps.has_isolated_group_opacity {
+                        return Ok(caps);
+                    }
+                    if d < stack_cap && sp < stack.len() {
+                        ancestors[d] = idx;
+                        let cend = g.children.end.min(self.nodes_count as u32);
+                        let crange = g.children.start.min(cend)..cend;
+                        stack[sp] = (self.iter_nodes(crange)?, clip_active || g.clip_id.is_some(), depth + 1);
+                        sp += 1;
+                    }
+                },
+                NodeRef::Shape(s) => {
+                    let can_be_vis = (s.visible || summary.can_be_visible)
+                        && (s.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if can_be_vis && clip_active && s.clip_id.is_some() {
+                        caps.has_nested_clips = true;
+                        if caps.has_isolated_group_opacity {
+                            return Ok(caps);
+                        }
+                    }
+                },
+            }
+        }
+        Ok(caps)
+    }
+
+    fn group_subtree_allows_opacity_fold(
+        &self,
+        range: Range<u32>,
+        has_dynamic_channels: bool,
+    ) -> Result<bool, IrError> {
+        let mut stack: [(NodeRangeIter<'a>, u8); (MAX_TREE_DEPTH as usize) + 2] = [const {
+            (
+                NodeRangeIter {
+                    reader: Reader::new(&[]),
+                    next_index: 0,
+                    end_index: 0,
+                    nodes_count: 0,
+                },
+                0,
+            )
+        };
+            (MAX_TREE_DEPTH as usize) + 2];
+        let mut ancestors = [0u32; (MAX_TREE_DEPTH as usize) + 2];
+        let end = range.end.min(self.nodes_count as u32);
+        stack[0] = (self.iter_nodes(range.start.min(end)..end)?, 0);
+        let mut sp = 1usize;
+        let mut leaf_count = 0usize;
+        let mut budget = self.nodes_count.saturating_mul(4).max(128);
+
+        while sp > 0 {
+            if budget == 0 {
+                return Ok(false);
+            }
+            let (ref mut iter, depth) = stack[sp - 1];
+            let Some(item) = iter.next() else {
+                sp -= 1;
+                continue;
+            };
+            budget -= 1;
+            let (idx, node) = item?;
+            let summary = if has_dynamic_channels {
+                self.node_track_summary(idx)?
+            } else {
+                NodeTrackSummary::default()
+            };
+            match node {
+                NodeRef::Group(cg) => {
+                    let d = depth as usize;
+                    if ancestors[..d].contains(&idx) {
+                        continue;
+                    }
+                    let can_be_vis = (cg.visible || summary.can_be_visible)
+                        && (cg.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if !can_be_vis {
+                        continue;
+                    }
+                    if cg.mask_id.is_some()
+                        || cg.clip_id.is_some()
+                        || depth > MAX_TREE_DEPTH
+                        || sp >= stack.len()
+                    {
+                        return Ok(false);
+                    }
+                    ancestors[d] = idx;
+                    let cend = cg.children.end.min(self.nodes_count as u32);
+                    stack[sp] = (self.iter_nodes(cg.children.start.min(cend)..cend)?, depth + 1);
+                    sp += 1;
+                },
+                NodeRef::Shape(cs) => {
+                    let can_be_vis = (cs.visible || summary.can_be_visible)
+                        && (cs.opacity > 0.0 || summary.can_have_positive_opacity);
+                    if !can_be_vis {
+                        continue;
+                    }
+                    if cs.mask_id.is_some() || cs.clip_id.is_some() {
+                        return Ok(false);
+                    }
+                    let can_fill = !matches!(cs.fill, IrPaint::None) || summary.has_fill_paint;
+                    let can_stroke = !matches!(cs.stroke, IrPaint::None) || summary.has_stroke_paint;
+                    if can_fill && can_stroke {
+                        return Ok(false);
+                    }
+                    if can_fill || can_stroke {
+                        leaf_count += 1;
+                        if leaf_count > 1 {
+                            return Ok(false);
+                        }
+                    }
+                },
+            }
+        }
+        Ok(true)
+    }
+
+    fn has_any_compositing_overrides(&self) -> Result<bool, IrError> {
+        if self.static_overrides_count > 0 {
+            let mut r = Reader::new(self.static_overrides_items);
+            for _ in 0..self.static_overrides_count {
+                let _ = r.u32()?;
+                let ch = decode_channel(&mut r)?;
+                let _ = decode_stream_val(&mut r)?;
+                if matches!(
+                    ch,
+                    IrChannel::Opacity
+                        | IrChannel::Visibility
+                        | IrChannel::FillColor
+                        | IrChannel::StrokeColor
+                ) {
+                    return Ok(true);
+                }
+            }
+        }
+        if self.tracks_count > 0 {
+            let mut r = Reader::new(self.tracks_items);
+            for _ in 0..self.tracks_count {
+                let _ = r.u32()?;
+                let ch = decode_channel(&mut r)?;
+                let _ = decode_track_timing(&mut r)?;
+                if matches!(
+                    ch,
+                    IrChannel::Opacity
+                        | IrChannel::Visibility
+                        | IrChannel::FillColor
+                        | IrChannel::StrokeColor
+                ) {
+                    return Ok(true);
+                }
+                if self.codec.path_codec != PathCodec::RawF32 && matches!(ch, IrChannel::PathMorph) {
+                    match r.u8()? {
+                        0 => {},
+                        1 => {
+                            let (_, consumed) = GopTrackRef::parse_fast(r.remaining())?;
+                            let _ = r.sub_slice(consumed)?;
+                            continue;
+                        },
+                        tag => return Err(IrError::InvalidTag("track_encoding", tag)),
+                    }
+                }
+                let kf_count = r.var_usize(MAX_KEYFRAMES)?;
+                for _ in 0..kf_count {
+                    let _ = r.var_u32()?;
+                    let _ = decode_seg_easing(&mut r)?;
+                    let _ = decode_stream_val(&mut r)?;
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn node_track_summary(&self, target: u32) -> Result<NodeTrackSummary, IrError> {
+        let mut out = NodeTrackSummary::default();
+        if self.static_overrides_count > 0 {
+            let mut r = Reader::new(self.static_overrides_items);
+            for _ in 0..self.static_overrides_count {
+                let node = r.u32()?;
+                let ch = decode_channel(&mut r)?;
+                let val = decode_stream_val(&mut r)?;
+                if node != target {
+                    continue;
+                }
+                match ch {
+                    IrChannel::Opacity => {
+                        if let StreamVal::Scalar(v) = val {
+                            let c = v.clamp(0.0, 1.0);
+                            if c > 0.0 {
+                                out.can_have_positive_opacity = true;
+                            }
+                            if c > 0.0 && c < 1.0 - 1e-4 {
+                                out.can_be_translucent = true;
+                            }
+                        }
+                    },
+                    IrChannel::Visibility => {
+                        if let StreamVal::Scalar(v) = val
+                            && v >= 0.5
+                        {
+                            out.can_be_visible = true;
+                        }
+                    },
+                    IrChannel::FillColor => out.has_fill_paint = true,
+                    IrChannel::StrokeColor => out.has_stroke_paint = true,
+                    _ => {},
+                }
+            }
+        }
+        if self.tracks_count > 0 {
+            let mut r = Reader::new(self.tracks_items);
+            for _ in 0..self.tracks_count {
+                let node = r.u32()?;
+                let ch = decode_channel(&mut r)?;
+                let _ = decode_track_timing(&mut r)?;
+                if self.codec.path_codec != PathCodec::RawF32 && matches!(ch, IrChannel::PathMorph) {
+                    match r.u8()? {
+                        0 => {},
+                        1 => {
+                            let (_, consumed) = GopTrackRef::parse_fast(r.remaining())?;
+                            let _ = r.sub_slice(consumed)?;
+                            continue;
+                        },
+                        tag => return Err(IrError::InvalidTag("track_encoding", tag)),
+                    }
+                }
+                let kf_count = r.var_usize(MAX_KEYFRAMES)?;
+                let mut prev_op: Option<(f32, IrSegEasing)> = None;
+                for _ in 0..kf_count {
+                    let _ = r.var_u32()?;
+                    let easing = decode_seg_easing(&mut r)?;
+                    let val = decode_stream_val(&mut r)?;
+                    if node != target {
+                        continue;
+                    }
+                    match ch {
+                        IrChannel::Opacity => {
+                            if let StreamVal::Scalar(v) = val {
+                                let c = v.clamp(0.0, 1.0);
+                                if c > 0.0 {
+                                    out.can_have_positive_opacity = true;
+                                }
+                                if c > 0.0 && c < 1.0 - 1e-4 {
+                                    out.can_be_translucent = true;
+                                }
+                                if let Some((pc, pe)) = prev_op
+                                    && !matches!(
+                                        pe,
+                                        IrSegEasing::Discrete
+                                            | IrSegEasing::Steps(
+                                                1,
+                                                IrStepPos::JumpStart | IrStepPos::JumpEnd
+                                            )
+                                    )
+                                    && (pc - c).abs() > 1e-4
+                                    && pc.max(c) > 0.0
+                                {
+                                    out.can_be_translucent = true;
+                                }
+                                prev_op = Some((c, easing));
+                            }
+                        },
+                        IrChannel::Visibility => {
+                            if let StreamVal::Scalar(v) = val
+                                && v >= 0.5
+                            {
+                                out.can_be_visible = true;
+                            }
+                        },
+                        IrChannel::FillColor => out.has_fill_paint = true,
+                        IrChannel::StrokeColor => out.has_stroke_paint = true,
+                        _ => {},
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Structural streaming capabilities of a vector scene without offscreen compositing buffers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StreamSceneCaps {
+    /// `true` if a reachable node with `clip_id` is nested inside an ancestor `Group` that also has `clip_id`.
+    pub has_nested_clips: bool,
+    /// `true` if a reachable `Group` can have translucent opacity (`0.0 < opacity < 1.0`) while containing
+    /// a subtree that cannot fold group opacity into a single unclipped, unmasked, single-paint leaf shape.
+    pub has_isolated_group_opacity: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct NodeTrackSummary {
+    pub(crate) can_be_translucent: bool,
+    pub(crate) can_be_visible: bool,
+    pub(crate) can_have_positive_opacity: bool,
+    pub(crate) has_fill_paint: bool,
+    pub(crate) has_stroke_paint: bool,
 }
 
 /// Zero-allocation forward iterator over a contiguous range of nodes in a [`SceneRef`].
@@ -822,24 +1314,40 @@ fn slice_length_prefixed_item(bytes: &[u8], index: usize) -> Result<&[u8], IrErr
     Err(IrError::InvalidRange)
 }
 
-/// Zero-allocation iterator over encoded `IrPathCmd`s, supporting on-the-fly path morphing.
+#[derive(Clone, Copy, Debug)]
+enum PathCmdIterInner<'a> {
+    Raw {
+        count: usize,
+        a: Reader<'a>,
+        b: Option<Reader<'a>>,
+        t: f32,
+    },
+    Gop1Hop(Gop1HopIter<'a>),
+    Slice {
+        cmds: &'a [IrPathCmd],
+        idx: usize,
+    },
+}
+
+/// Zero-allocation iterator over encoded `IrPathCmd`s, supporting raw `f32` streams,
+/// on-the-fly path morphing, `VA01 v5` zero-RAM `QPath`/`Gop1Hop` decoding, and
+/// scratch-reconstructed slices.
 #[derive(Clone, Copy, Debug)]
 pub struct PathCmdIter<'a> {
-    count: usize,
-    a: Reader<'a>,
-    b: Option<Reader<'a>>,
-    t: f32,
+    inner: PathCmdIterInner<'a>,
 }
 
 impl<'a> PathCmdIter<'a> {
-    /// Creates an iterator over a single static path byte slice.
+    /// Creates an iterator over a single static raw `f32` path byte slice.
     #[inline]
     pub const fn single(count: usize, bytes: &'a [u8]) -> Self {
         Self {
-            count,
-            a: Reader::new(bytes),
-            b: None,
-            t: 0.0,
+            inner: PathCmdIterInner::Raw {
+                count,
+                a: Reader::new(bytes),
+                b: None,
+                t: 0.0,
+            },
         }
     }
 
@@ -847,23 +1355,48 @@ impl<'a> PathCmdIter<'a> {
     #[inline]
     pub const fn morphed(count: usize, a: &'a [u8], b: &'a [u8], t: f32) -> Self {
         Self {
-            count,
-            a: Reader::new(a),
-            b: Some(Reader::new(b)),
-            t,
+            inner: PathCmdIterInner::Raw {
+                count,
+                a: Reader::new(a),
+                b: Some(Reader::new(b)),
+                t,
+            },
+        }
+    }
+
+    /// Creates an iterator over a decoded [`IrPathCmd`] slice (e.g. from [`StreamCodecScratch`]).
+    #[inline]
+    pub const fn from_slice(cmds: &'a [IrPathCmd]) -> Self {
+        Self {
+            inner: PathCmdIterInner::Slice { cmds, idx: 0 },
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn from_gop1hop(iter: Gop1HopIter<'a>) -> Self {
+        Self {
+            inner: PathCmdIterInner::Gop1Hop(iter),
         }
     }
 
     /// Remaining number of path commands.
     #[inline]
-    pub const fn len(&self) -> usize {
-        self.count
+    pub fn len(&self) -> usize {
+        match self.inner {
+            PathCmdIterInner::Raw { count, .. } => count,
+            PathCmdIterInner::Slice { cmds, idx } => cmds.len().saturating_sub(idx),
+            PathCmdIterInner::Gop1Hop(iter) => iter.count(),
+        }
     }
 
     /// Returns `true` when no commands remain.
     #[inline]
-    pub const fn is_empty(&self) -> bool {
-        self.count == 0
+    pub fn is_empty(&self) -> bool {
+        match self.inner {
+            PathCmdIterInner::Raw { count, .. } => count == 0,
+            PathCmdIterInner::Slice { cmds, idx } => idx >= cmds.len(),
+            PathCmdIterInner::Gop1Hop(iter) => iter.is_empty(),
+        }
     }
 }
 
@@ -871,52 +1404,61 @@ impl<'a> Iterator for PathCmdIter<'a> {
     type Item = IrPathCmd;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.count == 0 {
-            return None;
+        match &mut self.inner {
+            PathCmdIterInner::Gop1Hop(iter) => iter.next(),
+            PathCmdIterInner::Slice { cmds, idx } => {
+                let cmd = *cmds.get(*idx)?;
+                *idx += 1;
+                Some(cmd)
+            },
+            PathCmdIterInner::Raw { count, a, b, t } => {
+                if *count == 0 {
+                    return None;
+                }
+                *count -= 1;
+                let ca = decode_path_cmd(a).ok()?;
+                let Some(rb) = b.as_mut() else {
+                    return Some(ca);
+                };
+                let cb = decode_path_cmd(rb).ok()?;
+                if *t == 0.0 {
+                    return Some(ca);
+                }
+                if *t == 1.0 {
+                    return Some(cb);
+                }
+                let t = *t;
+                Some(match (ca, cb) {
+                    (IrPathCmd::MoveTo(x1, y1), IrPathCmd::MoveTo(x2, y2)) => {
+                        IrPathCmd::MoveTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
+                    },
+                    (IrPathCmd::LineTo(x1, y1), IrPathCmd::LineTo(x2, y2)) => {
+                        IrPathCmd::LineTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
+                    },
+                    (IrPathCmd::QuadTo(ax1, ay1, ax, ay), IrPathCmd::QuadTo(bx1, by1, bx, by)) => {
+                        IrPathCmd::QuadTo(
+                            lerp_f32(ax1, bx1, t),
+                            lerp_f32(ay1, by1, t),
+                            lerp_f32(ax, bx, t),
+                            lerp_f32(ay, by, t),
+                        )
+                    },
+                    (
+                        IrPathCmd::CubicTo(ax1, ay1, ax2, ay2, ax, ay),
+                        IrPathCmd::CubicTo(bx1, by1, bx2, by2, bx, by),
+                    ) => IrPathCmd::CubicTo(
+                        lerp_f32(ax1, bx1, t),
+                        lerp_f32(ay1, by1, t),
+                        lerp_f32(ax2, bx2, t),
+                        lerp_f32(ay2, by2, t),
+                        lerp_f32(ax, bx, t),
+                        lerp_f32(ay, by, t),
+                    ),
+                    (IrPathCmd::Close, IrPathCmd::Close) => IrPathCmd::Close,
+                    _ => ca,
+                })
+            },
         }
-        self.count -= 1;
-        let ca = decode_path_cmd(&mut self.a).ok()?;
-        let Some(ref mut rb) = self.b else {
-            return Some(ca);
-        };
-        let cb = decode_path_cmd(rb).ok()?;
-        if self.t == 0.0 {
-            return Some(ca);
-        }
-        if self.t == 1.0 {
-            return Some(cb);
-        }
-        let t = self.t;
-        Some(match (ca, cb) {
-            (IrPathCmd::MoveTo(x1, y1), IrPathCmd::MoveTo(x2, y2)) => {
-                IrPathCmd::MoveTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
-            }
-            (IrPathCmd::LineTo(x1, y1), IrPathCmd::LineTo(x2, y2)) => {
-                IrPathCmd::LineTo(lerp_f32(x1, x2, t), lerp_f32(y1, y2, t))
-            }
-            (
-                IrPathCmd::QuadTo(ax1, ay1, ax, ay),
-                IrPathCmd::QuadTo(bx1, by1, bx, by),
-            ) => IrPathCmd::QuadTo(
-                lerp_f32(ax1, bx1, t),
-                lerp_f32(ay1, by1, t),
-                lerp_f32(ax, bx, t),
-                lerp_f32(ay, by, t),
-            ),
-            (
-                IrPathCmd::CubicTo(ax1, ay1, ax2, ay2, ax, ay),
-                IrPathCmd::CubicTo(bx1, by1, bx2, by2, bx, by),
-            ) => IrPathCmd::CubicTo(
-                lerp_f32(ax1, bx1, t),
-                lerp_f32(ay1, by1, t),
-                lerp_f32(ax2, bx2, t),
-                lerp_f32(ay2, by2, t),
-                lerp_f32(ax, bx, t),
-                lerp_f32(ay, by, t),
-            ),
-            (IrPathCmd::Close, IrPathCmd::Close) => IrPathCmd::Close,
-            _ => ca,
-        })
     }
 }
 
@@ -1148,6 +1690,7 @@ pub struct ShapeRef<'a> {
 
 /// Zero-allocation node reference.
 #[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum NodeRef<'a> {
     /// Container group.
     Group(GroupRef),
@@ -1301,6 +1844,7 @@ pub struct NodeOverride<'a> {
     pub stroke_dasharray: Option<F32Iter<'a>>,
     /// Overridden morphed path command stream.
     pub path_morph: Option<PathCmdIter<'a>>,
+    path_morph_span: Option<(usize, usize)>,
     /// Individual `Rect` geometry scalar overrides (`[x, y, w, h, rx, ry]`).
     pub geom_scalars: [Option<f32>; 6],
     /// Individual `Circle` geometry scalar overrides (`[cx, cy, r]`).
@@ -1322,11 +1866,7 @@ impl<'a> NodeOverride<'a> {
             g.visible = v;
         }
         if let Some((m, additive)) = self.transform {
-            g.transform = if additive {
-                mul_affine(g.transform, m)
-            } else {
-                m
-            };
+            g.transform = if additive { mul_affine(g.transform, m) } else { m };
         }
     }
 
@@ -1340,11 +1880,7 @@ impl<'a> NodeOverride<'a> {
             s.visible = v;
         }
         if let Some((m, additive)) = self.transform {
-            s.transform = if additive {
-                mul_affine(s.transform, m)
-            } else {
-                m
-            };
+            s.transform = if additive { mul_affine(s.transform, m) } else { m };
         }
         if let Some(f) = self.fill {
             s.fill = f;
@@ -1390,7 +1926,7 @@ impl<'a> NodeOverride<'a> {
                 if let Some(v) = self.geom_scalars[5] {
                     *ry = v.max(0.0);
                 }
-            }
+            },
             GeomRef::Circle { cx, cy, r } => {
                 if let Some(v) = self.circle_scalars[0] {
                     *cx = v;
@@ -1401,7 +1937,7 @@ impl<'a> NodeOverride<'a> {
                 if let Some(v) = self.circle_scalars[2] {
                     *r = v.max(0.0);
                 }
-            }
+            },
             GeomRef::Ellipse { cx, cy, rx, ry } => {
                 if let Some(v) = self.ellipse_scalars[0] {
                     *cx = v;
@@ -1415,7 +1951,7 @@ impl<'a> NodeOverride<'a> {
                 if let Some(v) = self.ellipse_scalars[3] {
                     *ry = v.max(0.0);
                 }
-            }
+            },
             GeomRef::Line { x1, y1, x2, y2 } => {
                 if let Some(v) = self.line_scalars[0] {
                     *x1 = v;
@@ -1429,8 +1965,8 @@ impl<'a> NodeOverride<'a> {
                 if let Some(v) = self.line_scalars[3] {
                     *y2 = v;
                 }
-            }
-            GeomRef::Path(_) => {}
+            },
+            GeomRef::Path(_) => {},
         }
     }
 }
@@ -1459,11 +1995,11 @@ fn decode_stream_val<'a>(r: &mut Reader<'a>) -> Result<StreamVal<'a>, IrError> {
             let n = r.var_usize(MAX_DASHES)?;
             let bytes = r.sub_slice(n.checked_mul(4).ok_or(IrError::UnexpectedEof)?)?;
             Ok(StreamVal::FloatList(n, bytes))
-        }
+        },
         7 => {
             let (count, bytes) = skip_path_cmds(r)?;
             Ok(StreamVal::PathCmds(count, bytes))
-        }
+        },
         t => Err(IrError::InvalidTag("track_value", t)),
     }
 }
@@ -1560,44 +2096,40 @@ fn apply_stream_override<'a>(
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.opacity = Some(v.clamp(0.0, 1.0));
             }
-        }
+        },
         IrChannel::Visibility => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.visible = Some(v >= 0.5);
             }
-        }
-        IrChannel::Transform {
-            op,
-            origin,
-            additive,
-        } => {
+        },
+        IrChannel::Transform { op, origin, additive } => {
             let m = eval_stream_transform(op, origin, a, b, t);
             slot.transform = match (slot.transform, additive) {
                 (Some((prev, prev_add)), true) => Some((mul_affine(prev, m), prev_add)),
                 (None, true) => Some((m, true)),
                 (_, false) => Some((m, false)),
             };
-        }
+        },
         IrChannel::FillOpacity => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.fill_opacity = Some(v.clamp(0.0, 1.0));
             }
-        }
+        },
         IrChannel::StrokeOpacity => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.stroke_opacity = Some(v.clamp(0.0, 1.0));
             }
-        }
+        },
         IrChannel::StrokeDashoffset => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.stroke_dashoffset = Some(v);
             }
-        }
+        },
         IrChannel::StrokeWidth => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.stroke_width = Some(v.max(0.0));
             }
-        }
+        },
         IrChannel::StrokeDasharray => {
             if let StreamVal::FloatList(na, ba) = a {
                 if let Some(StreamVal::FloatList(nb, bb)) = b {
@@ -1620,7 +2152,7 @@ fn apply_stream_override<'a>(
                     slot.stroke_dasharray = Some(F32Iter::single(na, ba));
                 }
             }
-        }
+        },
         IrChannel::FillColor => {
             if let StreamVal::Color(ca) = a {
                 let c = if let Some(StreamVal::Color(cb)) = b {
@@ -1630,7 +2162,7 @@ fn apply_stream_override<'a>(
                 };
                 slot.fill = Some(IrPaint::Solid(c));
             }
-        }
+        },
         IrChannel::StrokeColor => {
             if let StreamVal::Color(ca) = a {
                 let c = if let Some(StreamVal::Color(cb)) = b {
@@ -1640,9 +2172,10 @@ fn apply_stream_override<'a>(
                 };
                 slot.stroke = Some(IrPaint::Solid(c));
             }
-        }
+        },
         IrChannel::PathMorph => {
             if let StreamVal::PathCmds(na, ba) = a {
+                slot.path_morph_span = None;
                 if let Some(StreamVal::PathCmds(nb, bb)) = b {
                     if na == nb && stream_path_cmds_tags_match(na, ba, bb) {
                         slot.path_morph = Some(PathCmdIter::morphed(na, ba, bb, t));
@@ -1655,93 +2188,93 @@ fn apply_stream_override<'a>(
                     slot.path_morph = Some(PathCmdIter::single(na, ba));
                 }
             }
-        }
+        },
         IrChannel::RectX => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.geom_scalars[0] = Some(v);
             }
-        }
+        },
         IrChannel::RectY => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.geom_scalars[1] = Some(v);
             }
-        }
+        },
         IrChannel::RectW => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.geom_scalars[2] = Some(v);
             }
-        }
+        },
         IrChannel::RectH => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.geom_scalars[3] = Some(v);
             }
-        }
+        },
         IrChannel::RectRx => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.geom_scalars[4] = Some(v);
             }
-        }
+        },
         IrChannel::RectRy => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.geom_scalars[5] = Some(v);
             }
-        }
+        },
         IrChannel::CircleCx => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.circle_scalars[0] = Some(v);
             }
-        }
+        },
         IrChannel::CircleCy => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.circle_scalars[1] = Some(v);
             }
-        }
+        },
         IrChannel::CircleR => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.circle_scalars[2] = Some(v);
             }
-        }
+        },
         IrChannel::EllipseCx => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.ellipse_scalars[0] = Some(v);
             }
-        }
+        },
         IrChannel::EllipseCy => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.ellipse_scalars[1] = Some(v);
             }
-        }
+        },
         IrChannel::EllipseRx => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.ellipse_scalars[2] = Some(v);
             }
-        }
+        },
         IrChannel::EllipseRy => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.ellipse_scalars[3] = Some(v);
             }
-        }
+        },
         IrChannel::LineX1 => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.line_scalars[0] = Some(v);
             }
-        }
+        },
         IrChannel::LineY1 => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.line_scalars[1] = Some(v);
             }
-        }
+        },
         IrChannel::LineX2 => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.line_scalars[2] = Some(v);
             }
-        }
+        },
         IrChannel::LineY2 => {
             if let Some(v) = eval_stream_scalar(a, b, t) {
                 slot.line_scalars[3] = Some(v);
             }
-        }
-        IrChannel::ViewBox => {}
+        },
+        IrChannel::ViewBox => {},
     }
 }
 
@@ -1774,7 +2307,7 @@ fn parse_geom_ref<'a>(r: &mut Reader<'a>) -> Result<GeomRef<'a>, IrError> {
         0 => {
             let (count, bytes) = skip_path_cmds(r)?;
             Ok(GeomRef::Path(PathCmdIter::single(count, bytes)))
-        }
+        },
         1 => Ok(GeomRef::Rect {
             x: r.f32()?,
             y: r.f32()?,
@@ -1866,7 +2399,7 @@ fn parse_node_ref<'a>(bytes: &'a [u8], node_count: usize) -> Result<NodeRef<'a>,
                 clip_id,
                 mask_id,
             }))
-        }
+        },
         t => Err(IrError::InvalidTag("node", t)),
     }
 }
@@ -1877,7 +2410,7 @@ fn parse_gradient_ref<'a>(bytes: &'a [u8]) -> Result<GradientRef<'a>, IrError> {
         0 => {
             let [x1, y1, x2, y2] = r.f32_arr4()?;
             IrGradientKind::Linear { x1, y1, x2, y2 }
-        }
+        },
         1 => {
             let [cx, cy, rad, fx] = r.f32_arr4()?;
             let fy = r.f32()?;
@@ -1888,7 +2421,7 @@ fn parse_gradient_ref<'a>(bytes: &'a [u8]) -> Result<GradientRef<'a>, IrError> {
                 fx,
                 fy,
             }
-        }
+        },
         t => return Err(IrError::InvalidTag("gradient_kind", t)),
     };
     let user_space_on_use = r.bool()?;
@@ -1912,10 +2445,7 @@ fn parse_gradient_ref<'a>(bytes: &'a [u8]) -> Result<GradientRef<'a>, IrError> {
         user_space_on_use,
         spread,
         transform,
-        stops: GradientStopIter {
-            count: stop_count,
-            r,
-        },
+        stops: GradientStopIter { count: stop_count, r },
     })
 }
 

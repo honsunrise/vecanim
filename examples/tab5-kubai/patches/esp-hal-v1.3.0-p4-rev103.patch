@@ -1,0 +1,765 @@
+diff --git a/esp-bootloader-esp-idf/build.rs b/esp-bootloader-esp-idf/build.rs
+index 17233e0..c9ef165 100644
+--- a/esp-bootloader-esp-idf/build.rs
++++ b/esp-bootloader-esp-idf/build.rs
+@@ -137,7 +137,21 @@ fn reclaimed_memory(chip: Chip) -> Range<u32> {
+         // See <https://github.com/espressif/esp-idf/blob/63cfb033de58/components/soc/esp32h4/include/soc/soc.h#L196>.
+         Chip::Esp32h4 => 0x4084_F350..0x4085_D350,
+         // See <https://github.com/espressif/esp-idf/blob/63cfb033de58/components/bootloader/subproject/main/ld/esp32p4/bootloader.memory.ld.in#L66-L84>.
+-        Chip::Esp32p4 => 0x4FFA_DFC0..0x4FFB_CFC0,
++        // On pre-v3 ESP32-P4 (ECO0-4), L2 cache occupies the TOP of HP SRAM (0x4FF8_0000..0x4FFC_0000
++        // for 256 KB, or 0x4FFA_0000..0x4FFC_0000 for 128 KB) while ROM data sits below 0x4FF4_0000.
++        // Cap RAM at 0x4FF8_0000 so the stack never aliases L2 cache RAM.
++        Chip::Esp32p4 => {
++            println!("cargo:rerun-if-env-changed=ESP_HAL_CONFIG_MIN_CHIP_REVISION");
++            let min_rev = env::var("ESP_HAL_CONFIG_MIN_CHIP_REVISION")
++                .ok()
++                .and_then(|v| v.parse::<u16>().ok())
++                .unwrap_or(300);
++            if min_rev < 300 {
++                0x4FF8_0000..0x4FF8_0000
++            } else {
++                0x4FFA_DFC0..0x4FFB_CFC0
++            }
++        }
+         // See <https://github.com/espressif/esp-idf/blob/63cfb033de58/components/esp_system/ld/esp32s2/memory.ld.in#L22>.
+         // See <https://github.com/espressif/esp-idf/blob/63cfb033de58/components/esp_system/ld/esp32s2/memory.ld.in#L166>.
+         Chip::Esp32s2 => 0x3FFD_E000..0x4000_0000,
+diff --git a/esp-hal/build.rs b/esp-hal/build.rs
+index 210517f..62fd5ce 100644
+--- a/esp-hal/build.rs
++++ b/esp-hal/build.rs
+@@ -84,6 +84,18 @@ fn try_main() -> Result<(), Box<dyn Error>> {
+         .expect("Failed to read esp_config.yml for esp-hal");
+     let cfg = generate_config_from_yaml_definition(&cfg_yaml, true, true, Some(chip)).unwrap();
+ 
++    println!("cargo:rustc-check-cfg=cfg(esp32p4_rev_lt_v3)");
++    if chip.name() == "esp32p4" {
++        let min_rev = cfg
++            .iter()
++            .find(|(k, _)| k.to_ascii_lowercase().ends_with("min_chip_revision"))
++            .map(|(_, v)| v.as_integer())
++            .unwrap_or(300);
++        if min_rev < 300 {
++            println!("cargo:rustc-cfg=esp32p4_rev_lt_v3");
++        }
++    }
++
+     if !suppress_panics
+         && is_debug_build
+         && matches!(
+diff --git a/esp-hal/src/interrupt/riscv.rs b/esp-hal/src/interrupt/riscv.rs
+index 0910963..e34a11f 100644
+--- a/esp-hal/src/interrupt/riscv.rs
++++ b/esp-hal/src/interrupt/riscv.rs
+@@ -665,6 +665,9 @@ pub(crate) mod rt {
+ 
+         cfg_select! {
+             interrupt_controller = "clic" => {
++                #[cfg(esp32p4_rev_lt_v3)]
++                let prio = cpu_intr.level() as u8;
++                #[cfg(not(esp32p4_rev_lt_v3))]
+                 let prio = cpu_int::current_runlevel();
+                 let mcause = riscv::register::mcause::read();
+             }
+@@ -696,7 +699,11 @@ pub(crate) mod rt {
+ 
+         // Do not enable nesting on the highest priority level. Older interrupt controllers couldn't
+         // properly mask the highest priority interrupt, and for CLIC we don't want to waste
+-        // the cycles it takes to enable nesting unnecessarily.
++        // the cycles it takes to enable nesting unnecessarily. On pre-v3 ESP32-P4 non-standard
++        // CLIC, re-enabling MIE before clearing a level-triggered source causes an interrupt storm.
++        #[cfg(esp32p4_rev_lt_v3)]
++        handle_interrupts();
++        #[cfg(not(esp32p4_rev_lt_v3))]
+         if prio != Priority::max() as u8 {
+             unsafe {
+                 // `nested` doesn't save `tcontrol`, and a nested trap overwrites `mpte`. The CLIC
+diff --git a/esp-hal/src/interrupt/riscv/clic.rs b/esp-hal/src/interrupt/riscv/clic.rs
+index 02fd4de..3985d59 100644
+--- a/esp-hal/src/interrupt/riscv/clic.rs
++++ b/esp-hal/src/interrupt/riscv/clic.rs
+@@ -105,11 +105,30 @@ fn bits_to_prio(bits: usize) -> u8 {
+     }
+ }
+ 
++#[cfg(not(esp32p4_rev_lt_v3))]
+ mod mintthresh {
+     riscv::read_csr_as_usize!(0x347);
+     riscv::write_csr_as_usize!(0x347);
+ }
+ 
++#[cfg(esp32p4_rev_lt_v3)]
++mod mintthresh {
++    const CLIC_INT_THRESH_REG: *mut u32 = 0x2080_0008 as *mut u32;
++    const THRESH_SHIFT: u32 = 24;
++
++    #[inline]
++    pub fn read() -> usize {
++        let v = unsafe { CLIC_INT_THRESH_REG.read_volatile() };
++        ((v >> THRESH_SHIFT) & 0xff) as usize
++    }
++
++    #[inline]
++    pub unsafe fn write(val: usize) {
++        unsafe { CLIC_INT_THRESH_REG.write_volatile(((val as u32) & 0xff) << THRESH_SHIFT) };
++        let _ = unsafe { CLIC_INT_THRESH_REG.read_volatile() };
++    }
++}
++
+ mod mintstatus {
+     // Work around riscv using a non-qualified `assert!` in constants
+     macro_rules! assert {
+@@ -117,11 +136,18 @@ mod mintstatus {
+                 ::core::assert!($($tt)*)
+             };
+         }
++    #[cfg(not(esp32p4_rev_lt_v3))]
+     riscv::read_only_csr! {
+         /// `mintstatus` register
+         Mintstatus: 0xfb1,
+         mask: usize::MAX,
+     }
++    #[cfg(esp32p4_rev_lt_v3)]
++    riscv::read_only_csr! {
++        /// `mintstatus` register (pre-v3 ESP32-P4 CLIC)
++        Mintstatus: 0x346,
++        mask: usize::MAX,
++    }
+     riscv::read_only_csr_field! {
+         Mintstatus,
+         /// Returns the `mil` field.
+diff --git a/esp-hal/src/mipi_dsi/dpi.rs b/esp-hal/src/mipi_dsi/dpi.rs
+index 9537c25..2b04fb3 100644
+--- a/esp-hal/src/mipi_dsi/dpi.rs
++++ b/esp-hal/src/mipi_dsi/dpi.rs
+@@ -7,8 +7,6 @@ use core::{
+     task::{Context, Poll},
+ };
+ 
+-use esp_sync::NonReentrantMutex;
+-
+ use crate::{
+     asynch::AtomicWaker,
+     clock::CpuFrequencyLock,
+@@ -33,19 +31,39 @@ use crate::{
+ static VDMA_ISR_CHANNEL: atomic::AtomicU8 = atomic::AtomicU8::new(0);
+ 
+ const MAX_FBS: usize = 3;
+-/// LLIs in the circular DMA ring.  The ISR re-arms each one immediately after
+-/// the DMA consumes it, so the ring never suspends regardless of ring depth.
+-/// Two is sufficient; keeping it small reduces ISR overhead.
+-const NUM_LLIS: usize = 2;
+-const DMA_BURST_LEN: u32 = 256;
++const DMA_BURST_LEN: u32 = 128;
+ const FIFO_EMPTY_THRESHOLD: u32 = 1024 - DMA_BURST_LEN;
++const WRITEBACK_CHUNK_BYTES: usize = 1024;
++
++/// Writes back a framebuffer in small chunks so `CACHE_SYNC_LOCK` never masks
++/// `vdma_tfr_done_isr` for more than a few microseconds.
++#[inline]
++fn writeback_framebuffer(addr: u32, size: usize) {
++    let mut offset = 0usize;
++    while offset < size {
++        let len = (size - offset).min(WRITEBACK_CHUNK_BYTES);
++        unsafe {
++            crate::soc::cache_writeback_addr(addr + offset as u32, len as u32);
++        }
++        offset += len;
++    }
++}
+ 
+ // ── Static link-list storage ──────────────────────────────────────────────────
+ 
+-static LLI_STORAGE: NonReentrantMutex<InternalMemory<[VdmaLinkItem; NUM_LLIS]>> =
+-    NonReentrantMutex::new(InternalMemory::new(
+-        [const { VdmaLinkItem::zeroed() }; NUM_LLIS],
+-    ));
++/// Single 64-byte aligned LLI in internal HP SRAM (owned by `DsiDpi::new` before start,
++/// and exclusively by `vdma_tfr_done_isr` after start while `ch_en == 0`).
++struct SyncLli(core::cell::UnsafeCell<InternalMemory<VdmaLinkItem>>);
++unsafe impl Sync for SyncLli {}
++
++static LLI_STORAGE: SyncLli = SyncLli(core::cell::UnsafeCell::new(InternalMemory::new(
++    VdmaLinkItem::zeroed(),
++)));
++
++/// Next framebuffer address to load on the upcoming frame boundary (lock-free from `commit()`).
++static NEXT_FB_PTR: atomic::AtomicU32 = atomic::AtomicU32::new(0);
++/// Framebuffer address currently being scanned out by the active VDMA transfer.
++static ACTIVE_FB_PTR: atomic::AtomicU32 = atomic::AtomicU32::new(0);
+ 
+ // ── Public types ──────────────────────────────────────────────────────────────
+ 
+@@ -151,35 +169,37 @@ impl core::fmt::Display for CommitTimeout {
+ 
+ impl core::error::Error for CommitTimeout {}
+ 
+-// ── VDMA block-done ISR ───────────────────────────────────────────────────────
++// ── VDMA transfer-done ISR ────────────────────────────────────────────────────
+ 
+-/// Fired by the DW-GDMA at the end of every frame block transfer.
++/// Fired by DW-GDMA at the end of every frame (`LLI_LAST = 1`, channel auto-disabled).
+ ///
+-/// Re-arms the LLI that the DMA just consumed (sets `LLI_VALID = 1` and
+-/// flushes the cache line to SRAM) so the DMA can use it again when the ring
+-/// comes back around.  This keeps the channel running indefinitely without
+-/// software ever needing to restart it.
++/// Updates the single LLI with `NEXT_FB_PTR`, flushes its 64-byte cache line, and
++/// immediately restarts the channel for the next frame (matching ESP-IDF `esp_lcd_panel_dpi.c`).
+ #[crate::ram]
+-#[crate::handler]
+-fn vdma_block_done_isr() {
++#[crate::handler(priority = crate::interrupt::Priority::Priority3)]
++fn vdma_tfr_done_isr() {
+     let channel_id = VDMA_ISR_CHANNEL.load(atomic::Ordering::Relaxed) as usize;
+     let ch = VDMA::regs().ch(channel_id);
+     ch.intclear0().write(|w| unsafe { w.bits(0xFFFFFFFF) });
+ 
+-    LLI_STORAGE.with(|storage| {
+-        let mut storage = storage.get_mut();
+-        for lli in storage.iter() {
+-            lli.rearm();
+-        }
++    let src = NEXT_FB_PTR.load(atomic::Ordering::Acquire);
++    ACTIVE_FB_PTR.store(src, atomic::Ordering::Release);
+ 
+-        storage.writeback();
+-    });
++    let lli_addr = unsafe {
++        let storage = &*LLI_STORAGE.0.get();
++        let lli = &*storage.as_ptr();
++        lli.rearm_single(src);
++        let addr = lli as *const VdmaLinkItem as u32;
++        crate::soc::writeback_cache_addr_unprotected(addr, 64);
++        addr
++    };
+ 
++    VdmaChannel::restart_from_isr(channel_id, lli_addr);
+     FRAMES_DONE.fetch_add(1, atomic::Ordering::Release);
+     WAKER.wake();
+ }
+ 
+-/// Frame blocks that the VDMA completed, counted by `vdma_block_done_isr`.
++/// Frame transfers that VDMA completed, counted by `vdma_tfr_done_isr`.
+ static FRAMES_DONE: atomic::AtomicU32 = atomic::AtomicU32::new(0);
+ 
+ // ── Async waker ───────────────────────────────────────────────────────────────
+@@ -272,19 +292,17 @@ impl<'d> DsiDpi<'d> {
+         // All DPI signals active-high (no inversion).
+         host.dpi_cfg_pol().write(|w| unsafe { w.bits(0) });
+ 
+-        // Burst mode with sync pulses.  LP transitions are allowed only in
+-        // blanking intervals; lp_vact_en and frame_bta_ack_en are left clear:
+-        // - lp_vact_en: going LP during the active pixel burst corrupts video.
+-        // - frame_bta_ack_en: requesting a per-frame BTA stalls the host if the panel does not
+-        //   respond, freezing the video stream.
++        // Burst mode with sync pulses; keep lanes in HS during video mode to avoid
++        // HS<->LP resync flicker on short-porch panels (e.g. ST7121 hbp=40, hfp=40).
+         host.vid_mode_cfg().modify(|_, w| unsafe {
+             w.vid_mode_type().bits(2); // burst with sync pulses
+-            w.lp_vsa_en().set_bit();
+-            w.lp_vbp_en().set_bit();
+-            w.lp_vfp_en().set_bit();
+-            w.lp_hbp_en().set_bit();
+-            w.lp_hfp_en().set_bit();
+-            w.lp_cmd_en().set_bit()
++            w.lp_vsa_en().clear_bit();
++            w.lp_vbp_en().clear_bit();
++            w.lp_vfp_en().clear_bit();
++            w.lp_vact_en().clear_bit();
++            w.lp_hbp_en().clear_bit();
++            w.lp_hfp_en().clear_bit();
++            w.lp_cmd_en().clear_bit()
+         });
+ 
+         let t = &config.timing;
+@@ -359,7 +377,15 @@ impl<'d> DsiDpi<'d> {
+         });
+         bridge
+             .dpi_misc_config()
+-            .modify(|_, w| unsafe { w.fifo_underrun_discard_vcnt().bits(t.h_active as u16) });
++            .modify(|_, w| unsafe {
++                w.fifo_underrun_discard_vcnt()
++                    .bits((t.vsw + t.vbp + t.v_active + t.vfp) as u16)
++            });
++        bridge.clk_en().modify(|_, w| w.clk_en().set_bit());
++        bridge.mem_clk_ctrl().modify(|_, w| {
++            w.dsi_bridge_mem_clk_force_on().set_bit();
++            w.dsi_mem_clk_force_on().set_bit()
++        });
+         bridge.pixel_type().modify(|_, w| unsafe {
+             w.raw_type().bits(config.in_color_format.raw_type());
+             w.dpi_type().bits(config.out_color_format.dpi_type());
+@@ -387,11 +413,31 @@ impl<'d> DsiDpi<'d> {
+ 
+         interrupt::bind_handler(Interrupt::DSI_BRIDGE, dsi_bridge_isr);
+ 
++        // Prioritize DW-GDMA (VDMA) over CPU/cache traffic on the AXI interconnect so
++        // PSRAM framebuffer writes and cache writebacks never starve MIPI-DSI scanout.
++        let icm = unsafe { crate::pac::AXI_ICM::steal() };
++        icm.icm_mst_arqos().modify(|_, w| unsafe {
++            w.gdma_mst1_arqos().bits(15);
++            w.gdma_mst2_arqos().bits(15);
++            w.cache_arqos().bits(1);
++            w.cpu_arqos().bits(1)
++        });
++        icm.icm_mst_awqos().modify(|_, w| unsafe {
++            w.gdma_mst1_awqos().bits(15);
++            w.gdma_mst2_awqos().bits(15);
++            w.cache_awqos().bits(1);
++            w.cpu_awqos().bits(1)
++        });
++        icm.icm_mst_arb_priority().modify(|_, w| unsafe {
++            w.gdma_mst1_priority().bits(15);
++            w.gdma_mst2_priority().bits(15);
++            w.cache_priority().bits(1);
++            w.cpu_priority().bits(1)
++        });
++
+         // Flush all frame buffers from CPU cache → PSRAM.
+         for fb in framebuffers.iter() {
+-            unsafe {
+-                crate::soc::cache_writeback_addr(fb.as_ptr() as u32, fb_size as u32);
+-            }
++            writeback_framebuffer(fb.as_ptr() as u32, fb_size);
+         }
+ 
+         // Build ring: LLI[i] → LLI[(i+1) % NUM_LLIS].
+@@ -406,23 +452,30 @@ impl<'d> DsiDpi<'d> {
+         let vdma_channel_id = bus.guard.vdma_channel_id;
+         VDMA_ISR_CHANNEL.store(vdma_channel_id, atomic::Ordering::Relaxed);
+ 
+-        LLI_STORAGE.with(|storage| {
+-            let mut storage = storage.get_mut();
+-            for i in 0..NUM_LLIS {
+-                let next = &raw const storage[(i + 1) % NUM_LLIS];
+-                storage[i].configure(fb_ptrs[0] as u32, fb_size, next);
+-            }
++        let initial_fb = fb_ptrs[0] as u32;
++        NEXT_FB_PTR.store(initial_fb, atomic::Ordering::Release);
++        ACTIVE_FB_PTR.store(initial_fb, atomic::Ordering::Release);
+ 
+-            // Flush the LLI descriptors from CPU cache → SRAM so the DMA sees them.
+-            storage.writeback();
+-        });
++        let lli_ref: &VdmaLinkItem = unsafe {
++            let storage = &*LLI_STORAGE.0.get();
++            let lli = &*storage.as_ptr();
++            lli.configure_single(initial_fb, fb_size);
++            crate::soc::cache_writeback_addr(lli as *const VdmaLinkItem as u32, 64);
++            lli
++        };
+ 
+-        // ── VDMA block-done interrupt ──────────────────────────────────────
+-        // The ISR fires after every frame block and re-arms the consumed LLI.
+-        interrupt::bind_handler(Interrupt::DMA, vdma_block_done_isr);
++        // ── VDMA transfer-done interrupt ───────────────────────────────────
++        // The ISR fires at the end of every frame (`LLI_LAST = 1`) and restarts DMA cleanly.
++        interrupt::bind_handler(Interrupt::DMA, vdma_tfr_done_isr);
+ 
+         let mut channel = VdmaChannel::new(vdma_channel_id);
+-        LLI_STORAGE.with(|storage| channel.start(&storage.get_mut()[0]));
++        channel.start(lli_ref);
++
++        // Wait for VDMA to pre-fill the bridge raw FIFO before starting DPI scanout
++        // so frame 0 never hits an immediate underrun.
++        spin_until(Duration::from_millis(5), || {
++            bridge.fifo_flow_status().read().raw_buf_depth().bits() >= 512
++        });
+ 
+         // ── Enable video mode ──────────────────────────────────────────────
+         host.mode_cfg()
+@@ -493,63 +546,100 @@ impl<'d> DsiDpi<'d> {
+         unsafe { core::slice::from_raw_parts_mut(self.fb_ptrs[back], self.fb_size) }
+     }
+ 
+-    /// Flips the back buffer to the display.
+-    ///
+-    /// Flushes the rendered back buffer from CPU cache to PSRAM, then updates
+-    /// the source address in every LLI so the DMA switches to the new pixels
+-    /// on its next block boundary.
+-    ///
+-    /// `LLI_VALID` re-arming is handled entirely by the `vdma_block_done_isr`
+-    /// interrupt handler, which fires after every frame block and keeps the
+-    /// DMA channel running indefinitely without software restarts.
++    /// Flips the back buffer to the display, flushing the full framebuffer.
+     pub fn commit(&mut self) {
+-        let back = (self.current_fb + 1) % self.num_fbs;
++        self.commit_region(0, self.fb_size);
++    }
+ 
+-        // Flush back buffer: CPU cache → PSRAM.
+-        unsafe {
+-            crate::soc::cache_writeback_addr(self.fb_ptrs[back] as u32, self.fb_size as u32);
++    /// Flushes a 2D physical rectangle (`row_start..row_end`, each row `[x_byte_start..x_byte_start+x_byte_len)`)
++    /// in the current back buffer from CPU cache to PSRAM without flipping yet.
++    pub fn flush_back_rect(
++        &self,
++        row_start: usize,
++        row_end: usize,
++        row_stride_bytes: usize,
++        x_byte_start: usize,
++        x_byte_len: usize,
++    ) {
++        if row_start >= row_end || x_byte_len == 0 || row_stride_bytes == 0 {
++            return;
++        }
++        let back = (self.current_fb + 1) % self.num_fbs;
++        let base = self.fb_ptrs[back] as u32;
++        let x0 = x_byte_start & !63;
++        let x1 = x_byte_start
++            .saturating_add(x_byte_len)
++            .min(row_stride_bytes)
++            .next_multiple_of(64)
++            .min(row_stride_bytes);
++        if x1 <= x0 {
++            return;
+         }
++        let line_len = (x1 - x0) as u32;
++        for row in row_start..row_end {
++            let off = row * row_stride_bytes + x0;
++            if off + line_len as usize <= self.fb_size {
++                unsafe {
++                    crate::soc::cache_writeback_addr(base + off as u32, line_len);
++                }
++            }
++        }
++    }
+ 
+-        // Update sar_lo in every LLI to point at the new front buffer.
+-        // The DMA latches sar_lo at the start of each block, so an in-progress
+-        // block is unaffected; the new pixels appear on the next block boundary.
++    /// Flips the back buffer to the display assuming the caller already flushed all modified regions.
++    pub fn flip_only(&mut self) {
++        let back = (self.current_fb + 1) % self.num_fbs;
+         let src = self.fb_ptrs[back] as u32;
+-        // The ISR runs only once for each frame, so write the LLIs back here.
+-        LLI_STORAGE.with(|storage| {
+-            let mut storage = storage.get_mut();
+-            for lli in storage.iter() {
+-                lli.set_source(src);
++        NEXT_FB_PTR.store(src, atomic::Ordering::Release);
++        self.current_fb = back;
++        self.commit_frame = FRAMES_DONE.load(atomic::Ordering::Acquire);
++    }
++
++    /// Flips the back buffer to the display, flushing only `[byte_offset .. byte_offset + byte_len)`
++    /// (aligned outward to 64-byte cache lines) from CPU cache to PSRAM.
++    pub fn commit_region(&mut self, byte_offset: usize, byte_len: usize) {
++        let back = (self.current_fb + 1) % self.num_fbs;
++
++        let src = self.fb_ptrs[back] as u32;
++        if byte_len > 0 && byte_offset < self.fb_size {
++            let start = byte_offset & !63;
++            let end = byte_offset
++                .saturating_add(byte_len)
++                .min(self.fb_size)
++                .next_multiple_of(64)
++                .min(self.fb_size);
++            if end > start {
++                writeback_framebuffer(src + start as u32, end - start);
+             }
+-            storage.writeback();
+-        });
++        }
++
++        // Hand off new front buffer address atomically; `vdma_tfr_done_isr` latches it
++        // cleanly at the next frame boundary while `ch_en == 0`.
++        NEXT_FB_PTR.store(src, atomic::Ordering::Release);
+ 
+         self.current_fb = back;
+         self.commit_frame = FRAMES_DONE.load(atomic::Ordering::Acquire);
+     }
+ 
+-    /// Returns `true` when the DMA reads the frame buffer of the last
+-    /// [`Self::commit`].
+-    ///
+-    /// The DMA reads inside that buffer, or two frame blocks completed after
+-    /// the commit: the first can still read the previous buffer, but the
+-    /// second loads its link-list item after the commit. The frame count alone
+-    /// would always wait for the second block. The address check ends the wait
+-    /// up to one frame earlier.
++    /// Returns `true` when the next back buffer (`(current_fb + 1) % num_fbs`) is no longer
++    /// being scanned out by VDMA and is safe to draw into without tearing.
+     fn commit_reached(&self) -> bool {
+         if self.num_fbs < 2 {
+             return true;
+         }
+-        let front = self.fb_ptrs[self.current_fb] as u32;
+-        // The address one past the previous buffer can equal the start of this
+-        // one, so only an address inside it shows that a block reads it.
+-        let reading_front = front + 1..front + self.fb_size as u32;
+-        reading_front.contains(&self.channel.source_address())
++        let next_back = self.fb_ptrs[(self.current_fb + 1) % self.num_fbs] as u32;
++        ACTIVE_FB_PTR.load(atomic::Ordering::Acquire) != next_back
+             || FRAMES_DONE
+                 .load(atomic::Ordering::Acquire)
+                 .wrapping_sub(self.commit_frame)
+                 >= 2
+     }
+ 
++    /// Returns the total number of hardware DPI frames completed by VDMA.
++    pub fn frames_done(&self) -> u32 {
++        FRAMES_DONE.load(atomic::Ordering::Acquire)
++    }
++
+     /// Blocks until the DMA reads the frame buffer of the last
+     /// [`Self::commit`], so that it no longer reads the previous one.
+     ///
+diff --git a/esp-hal/src/mipi_dsi/mod.rs b/esp-hal/src/mipi_dsi/mod.rs
+index 35507f1..fcca074 100644
+--- a/esp-hal/src/mipi_dsi/mod.rs
++++ b/esp-hal/src/mipi_dsi/mod.rs
+@@ -188,6 +188,14 @@ impl<'d> MipiDsi<'d> {
+ 
+             MipiDsiInstance::phy_pll_refclk_config_frequency(config.phy_pll_refclk)
+         });
++        // On pre-v3 ESP32-P4 silicon, peri_clk_ctrl03[31:16] does not exist; the D-PHY PLL
++        // reference clock shares phy_cfg_clk (PLL_F20M = 20 MHz) via peri_clk_ctrl02[31:30].
++        #[cfg(esp32p4_rev_lt_v3)]
++        let ref_freq_mhz = {
++            let _ = ref_freq_hz;
++            20.0f32
++        };
++        #[cfg(not(esp32p4_rev_lt_v3))]
+         let ref_freq_mhz = ref_freq_hz as f32 / 1_000_000.0;
+ 
+         let dphy_guard = DphyGuard {
+diff --git a/esp-hal/src/mipi_dsi/vdma.rs b/esp-hal/src/mipi_dsi/vdma.rs
+index bb5edad..0cdb44f 100644
+--- a/esp-hal/src/mipi_dsi/vdma.rs
++++ b/esp-hal/src/mipi_dsi/vdma.rs
+@@ -45,16 +45,17 @@ const CTRL_LO: u32 = PORT_MEMORY        // bit  0: sms
+     | (8         << 14)                 // bits 17:14 src_msize     (512)
+     | (7         << 18); // bits 21:18 dst_msize     (256)
+ 
+-/// CTL1 base: arlen_en=1, arlen=16, awlen_en=1, awlen=16.
+-const CTRL_HI_BASE: u32 = (1 << 6) | (16 << 7) | (1 << 15) | (16 << 16);
++/// CTL1 base: arlen_en=1, arlen=15 (16 beats), awlen_en=1, awlen=15 (16 beats).
++const CTRL_HI_BASE: u32 = (1 << 6) | (15 << 7) | (1 << 15) | (15 << 16);
+ 
+-/// CTL1 `IOC_BlkTfr`: set `BLOCK_TFR_DONE` when the block of this LLI completes.
+-const IOC_BLK_TFR: u32 = 1 << 26;
++/// CTL1 `SHADOWREG_OR_LLI_LAST`: mark this LLI as the final block of the frame transfer.
++/// DW-GDMA asserts `DMA_LAST` to the DSI bridge, auto-disables the channel, and fires `DMA_TFR_DONE`.
++const LLI_LAST: u32 = 1 << 30;
+ 
+ const LLI_VALID: u32 = 1 << 31;
+ 
+-/// CTL1 of a ready LLI. `LLI_LAST` is never set, so the ring loops forever.
+-const CTRL_HI: u32 = CTRL_HI_BASE | IOC_BLK_TFR | LLI_VALID;
++/// CTL1 of a ready single-frame LLI (matches ESP-IDF `esp_lcd_panel_dpi.c`).
++const CTRL_HI_SINGLE: u32 = CTRL_HI_BASE | LLI_LAST | LLI_VALID;
+ 
+ /// Time to wait for the channel to stop, and then for an abort to complete.
+ const STOP_TIMEOUT: Duration = Duration::from_millis(10);
+@@ -102,12 +103,8 @@ impl VdmaLinkItem {
+         }
+     }
+ 
+-    /// Populate this LLI for a circular frame-buffer transfer.
+-    ///
+-    /// `next` must point to the next LLI in the chain.
+-    /// `LLI_LAST` is deliberately **not** set; the DMA always follows the LLP
+-    /// pointer to continue the linked-list ring.
+-    pub(super) fn configure(&self, src_addr: u32, fb_size: usize, next: *const VdmaLinkItem) {
++    /// Populate this LLI for a single-frame transfer (`LLI_LAST = 1`, restarted in `DMA_TFR_DONE` ISR).
++    pub(super) fn configure_single(&self, src_addr: u32, fb_size: usize) {
+         debug_assert!(fb_size.is_multiple_of(8), "fb_size must be a multiple of 8");
+         let block_ts = (fb_size / 8) as u32 - 1;
+         self.sar_lo.set(src_addr);
+@@ -116,12 +113,10 @@ impl VdmaLinkItem {
+         self.dar_hi.set(0);
+         self.block_ts.set(block_ts);
+         self._res1.set(0);
+-        // llp_lo: bits[31:6] = next_addr >> 6, bit[0] = lms (PORT_MEMORY).
+-        // next is 64-byte aligned so bottom 6 bits are zero.
+-        self.llp_lo.set(next as u32 | PORT_MEMORY);
++        self.llp_lo.set(0);
+         self.llp_hi.set(0);
+         self.ctrl_lo.set(CTRL_LO);
+-        self.ctrl_hi.set(CTRL_HI);
++        self.ctrl_hi.set(CTRL_HI_SINGLE);
+         self.sstat.set(0);
+         self.dstat.set(0);
+         self.status_lo.set(0);
+@@ -130,24 +125,11 @@ impl VdmaLinkItem {
+         self._res3.set(0);
+     }
+ 
+-    /// Updates the source address in this LLI.
+-    ///
+-    /// Safe to call while the DMA is running: the controller latches `sar_lo`
+-    /// at the **start** of each block, so an in-flight block is unaffected and
+-    /// the new address takes effect for the next block.
+-    pub(super) fn set_source(&self, src_addr: u32) {
++    /// Updates `sar_lo` and re-arms `LLI_LAST | LLI_VALID` while the channel is stopped in the ISR.
++    #[inline(always)]
++    pub(super) fn rearm_single(&self, src_addr: u32) {
+         self.sar_lo.set(src_addr);
+-    }
+-
+-    /// Re-arm this LLI so the DMA can use it again.
+-    ///
+-    /// The DW-GDMA clears `LLI_VALID` in the LLI memory after consuming a
+-    /// block.  Writing the complete `ctrl_hi` value (including `LLI_VALID`)
+-    /// lets the DMA resume when it next fetches this LLI.  Call this on the
+-    /// **just-consumed** LLI from the ping-pong pair while the DMA is busy
+-    /// with the other one.
+-    pub(super) fn rearm(&self) {
+-        self.ctrl_hi.set(CTRL_HI);
++        self.ctrl_hi.set(CTRL_HI_SINGLE);
+     }
+ }
+ 
+@@ -204,11 +186,12 @@ impl VdmaChannel {
+         let ch = dma.ch(self.channel_id as usize);
+ 
+         // The interrupt enables ignore writes while the channel is enabled.
++        // Enable `DMA_TFR_DONE` (fires once per frame when `LLI_LAST = 1` finishes and channel auto-disables).
+         unsafe {
+             ch.intstatus_enable0()
+-                .write_with_zero(|w| w.ch1_enable_block_tfr_done_intstat().set_bit());
++                .write_with_zero(|w| w.ch1_enable_dma_tfr_done_intstat().set_bit());
+             ch.intsignal_enable0()
+-                .write_with_zero(|w| w.ch1_enable_block_tfr_done_intsignal().set_bit());
++                .write_with_zero(|w| w.ch1_enable_dma_tfr_done_intsignal().set_bit());
+         }
+         ch.intclear0().write(|w| unsafe { w.bits(u32::MAX) });
+ 
+@@ -220,6 +203,18 @@ impl VdmaChannel {
+         self.ch_enable(true);
+     }
+ 
++    /// Reloads `LLP` and re-enables the channel after `DMA_TFR_DONE` auto-disabled it.
++    #[inline(always)]
++    pub(super) fn restart_from_isr(channel_id: usize, item_addr: u32) {
++        let dma = VDMA::regs();
++        let ch = dma.ch(channel_id);
++        ch.llp0()
++            .write(|w| unsafe { w.ch1_lms().bit(PORT_MEMORY != 0).ch1_loc0().bits(item_addr >> 6) });
++        unsafe { ch.llp1().write_with_zero(|w| w) };
++        let val: u32 = 0x0101 << channel_id;
++        unsafe { dma.chen0().write(|w| w.bits(val)) };
++    }
++
+     /// Disables the channel and its interrupts.
+     ///
+     /// The DSI bridge continues to read its FIFO, so the burst in progress completes and the
+@@ -242,6 +237,7 @@ impl VdmaChannel {
+     }
+ 
+     /// Returns the address that the channel reads next (`SAR`).
++    #[allow(dead_code)]
+     pub(super) fn source_address(&self) -> u32 {
+         VDMA::regs()
+             .ch(self.channel_id as usize)
+diff --git a/esp-hal/src/soc/esp32p4/clocks.rs b/esp-hal/src/soc/esp32p4/clocks.rs
+index 51f66e4..01fbf6f 100644
+--- a/esp-hal/src/soc/esp32p4/clocks.rs
++++ b/esp-hal/src/soc/esp32p4/clocks.rs
+@@ -44,15 +44,23 @@ pub enum CpuClock {
+ }
+ 
+ impl CpuClock {
+-    // Preset: 400 MHz CPU, 100 MHz APB
++    // Preset: 400 MHz CPU (360 MHz pre-v3), 100 MHz APB
+     const PRESET_400: ClockConfig = ClockConfig {
+         cpu_root_clk: Some(CpuRootClkConfig::Cpll),
+-        cpll_clk: Some(CpllClkConfig::_400),
+-        mpll_clk: Some(MpllClkConfig::_500),
+-        cpu_clk: Some(CpuClkConfig::new(0)), // /1 = 400 MHz
+-        mem_clk: Some(MemClkConfig::new(1)), // /2 = 200 MHz
+-        sys_clk: Some(SysClkConfig::new(0)), // /1 = 200 MHz
+-        apb_clk: Some(ApbClkConfig::new(1)), // /2 = 100 MHz
++        cpll_clk: Some(if cfg!(esp32p4_rev_lt_v3) {
++            CpllClkConfig::_360
++        } else {
++            CpllClkConfig::_400
++        }),
++        mpll_clk: Some(if cfg!(esp32p4_rev_lt_v3) {
++            MpllClkConfig::_400
++        } else {
++            MpllClkConfig::_500
++        }),
++        cpu_clk: Some(CpuClkConfig::new(0)), // /1 = 400 MHz (360 MHz pre-v3)
++        mem_clk: Some(MemClkConfig::new(1)), // /2 = 200 MHz (180 MHz pre-v3)
++        sys_clk: Some(SysClkConfig::new(0)), // /1 = 200 MHz (180 MHz pre-v3)
++        apb_clk: Some(ApbClkConfig::new(1)), // /2 = 100 MHz (90 MHz pre-v3)
+         crypto_clk: Some(CryptoClkConfig::PllF240m),
+         iomux_function_clock: Some(IomuxFunctionClockConfig::new(
+             IomuxFunctionClockSource::PllF80m,
+diff --git a/esp-rom-sys/build.rs b/esp-rom-sys/build.rs
+index c23283d..aba00e7 100644
+--- a/esp-rom-sys/build.rs
++++ b/esp-rom-sys/build.rs
+@@ -16,6 +16,24 @@ fn main() -> Result<(), Box<dyn Error>> {
+     println!("cargo:rustc-link-search={}", out.display());
+ 
+     copy_dir_all(format!("./ld/{}/", chip.name()), &out)?;
++    if chip.name() == "esp32p4" {
++        println!("cargo:rerun-if-env-changed=ESP_HAL_CONFIG_MIN_CHIP_REVISION");
++        let min_rev = std::env::var("ESP_HAL_CONFIG_MIN_CHIP_REVISION")
++            .ok()
++            .and_then(|v| v.parse::<u16>().ok())
++            .unwrap_or(300);
++        if min_rev < 300 {
++            std::fs::write(
++                out.join("rom-functions.x"),
++                "INCLUDE \"rom/esp32p4.rom.api.ld\"\n\
++                 INCLUDE \"rom/esp32p4.rom.ld\"\n\
++                 INCLUDE \"rom/esp32p4.rom.libgcc.ld\"\n\
++                 INCLUDE \"rom/esp32p4.rom.rvfp.ld\"\n\
++                 INCLUDE \"rom/esp32p4.rom.version.ld\"\n\n\
++                 INCLUDE \"rom/additional.ld\"\n",
++            )?;
++        }
++    }
+     copy_dir_all(format!("./libs/{}/", chip.name()), &out)?;
+ 
+     include_libs(format!("./libs/{}/", chip.name()))?;
+diff --git a/esp-sync/build.rs b/esp-sync/build.rs
+index e55f71a..f7a699d 100644
+--- a/esp-sync/build.rs
++++ b/esp-sync/build.rs
+@@ -5,5 +5,17 @@ fn main() -> Result<(), Box<dyn Error>> {
+     let chip = esp_metadata_generated::Chip::from_cargo_feature()?;
+     chip.define_cfgs();
+ 
++    println!("cargo:rustc-check-cfg=cfg(esp32p4_rev_lt_v3)");
++    if chip.name() == "esp32p4" {
++        println!("cargo:rerun-if-env-changed=ESP_HAL_CONFIG_MIN_CHIP_REVISION");
++        let min_rev = std::env::var("ESP_HAL_CONFIG_MIN_CHIP_REVISION")
++            .ok()
++            .and_then(|v| v.parse::<u16>().ok())
++            .unwrap_or(300);
++        if min_rev < 300 {
++            println!("cargo:rustc-cfg=esp32p4_rev_lt_v3");
++        }
++    }
++
+     Ok(())
+ }
+diff --git a/esp-sync/src/raw.rs b/esp-sync/src/raw.rs
+index af67adf..d5562ac 100644
+--- a/esp-sync/src/raw.rs
++++ b/esp-sync/src/raw.rs
+@@ -35,7 +35,7 @@ impl RawLock for SingleCoreInterruptLock {
+     #[inline]
+     unsafe fn enter(&self) -> RestoreState {
+         cfg_select! {
+-            soc_cpu_has_zcmp_workaround => {
++            all(soc_cpu_has_zcmp_workaround, not(esp32p4_rev_lt_v3)) => {
+                 // Zcmp hardware bug workaround (IDF-14279 / DIG-661):
+                 // Clearing mstatus.mie alone does not fully mask CLIC interrupts -- an
+                 // interrupt can still fire mid-instruction on cm.push (and possibly on
+@@ -104,7 +104,7 @@ impl RawLock for SingleCoreInterruptLock {
+         let token = token.inner();
+ 
+         cfg_select! {
+-            soc_cpu_has_zcmp_workaround => {
++            all(soc_cpu_has_zcmp_workaround, not(esp32p4_rev_lt_v3)) => {
+                 if (token & 0b1000) != 0 {
+                     unsafe {
+                         riscv::interrupt::enable();

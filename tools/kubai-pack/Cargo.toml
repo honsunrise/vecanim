@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "kubai-pack"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+nsh-icons-kubai = { version = "0.2.1", default-features = false, features = ["data", "animation"] }
+png = "0.18"
+serde_json = "1"
+vecanim = { path = "../../crates/vecanim" }
+vecanim-compiler = { path = "../../crates/vecanim-compiler" }
+vecanim-ir = { path = "../../crates/vecanim-ir" }
+vecanim-mesh = { path = "../../crates/vecanim-mesh" }
+vecanim-rig = { path = "../../crates/vecanim-rig" }
