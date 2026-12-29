@@ -17,6 +17,7 @@ use vecanim_ir::{
     MAX_NODES, MAX_STOPS, MAX_TREE_DEPTH, PlaybackMode, RestAnchor, lerp_color, mul_affine,
 };
 
+use crate::expr_engine::{JsExprEngineFactory, default_expr_engine_factory};
 use crate::svg_lower::CompileError;
 
 /// Options controlling Lottie JSON compilation into `VA01`.
@@ -37,11 +38,25 @@ impl Default for LottieOptions {
     }
 }
 
-/// Compiles a Lottie (Bodymovin) JSON document into a [`CompiledAsset`] (`VA01`).
+/// Compiles a Lottie (Bodymovin) JSON document into a [`CompiledAsset`] (`VA01`),
+/// using [`default_expr_engine_factory`] for any `"x"` expressions.
 pub fn compile_lottie(json: &str, opts: LottieOptions) -> Result<CompiledAsset, CompileError> {
+    compile_lottie_with_expr_engine(json, opts, default_expr_engine_factory())
+}
+
+/// Compiles a Lottie (Bodymovin) JSON document into a [`CompiledAsset`] (`VA01`) using an
+/// explicitly selected [`JsExprEngineFactory`].
+///
+/// Passing `None` skips `"x"` expression evaluation and falls back to authored static/keyframed
+/// values with zero JavaScript engine overhead.
+pub fn compile_lottie_with_expr_engine(
+    json: &str,
+    opts: LottieOptions,
+    expr_engine: Option<&dyn JsExprEngineFactory>,
+) -> Result<CompiledAsset, CompileError> {
     let raw_root: Value =
         serde_json::from_str(json).map_err(|e| CompileError::InvalidLottie(e.to_string()))?;
-    let root_cow = crate::lottie_expr::preprocess_lottie_expressions(&raw_root)?;
+    let root_cow = crate::lottie_expr::preprocess_lottie_expressions(&raw_root, expr_engine)?;
     let root = root_cow.as_ref();
     let obj = root
         .as_object()
@@ -192,6 +207,17 @@ pub fn compile_lottie(json: &str, opts: LottieOptions) -> Result<CompiledAsset, 
 /// Convenience helper compiling Lottie JSON directly to encoded `VA01` bytes.
 pub fn compile_lottie_to_bytes(json: &str, opts: LottieOptions) -> Result<Vec<u8>, CompileError> {
     let asset = compile_lottie(json, opts)?;
+    Ok(asset.encode())
+}
+
+/// Convenience helper compiling Lottie JSON directly to encoded `VA01` bytes with an explicit
+/// [`JsExprEngineFactory`].
+pub fn compile_lottie_to_bytes_with_expr_engine(
+    json: &str,
+    opts: LottieOptions,
+    expr_engine: Option<&dyn JsExprEngineFactory>,
+) -> Result<Vec<u8>, CompileError> {
+    let asset = compile_lottie_with_expr_engine(json, opts, expr_engine)?;
     Ok(asset.encode())
 }
 

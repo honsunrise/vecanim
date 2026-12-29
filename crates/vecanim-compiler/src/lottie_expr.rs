@@ -5,22 +5,15 @@
 //! free of any scripting engine.
 
 use std::borrow::Cow;
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
-};
 
-use rquickjs::{Context, Ctx, Function, Runtime, Value as JsValue, context::EvalOptions};
 use serde_json::{Map, Value, json};
 
+use crate::expr_engine::{JsExprEngine, JsExprEngineFactory};
 use crate::svg_lower::CompileError;
 
 const MAX_EXPR_SAMPLES: usize = 240;
-const EXPR_MEMORY_LIMIT: usize = 64 * 1024 * 1024;
-const EXPR_STACK_LIMIT: usize = 512 * 1024;
-const EXPR_INTERRUPT_TICK_LIMIT: usize = 500;
 
-/// After Effects expression runtime shim injected once per QuickJS `Context`.
+/// After Effects expression runtime shim injected once per isolated `JsExprEngine` session.
 const AE_SHIM_JS: &str = r#"
 var __va_seed = 1;
 var __va_seed_base = 1;
@@ -985,12 +978,72 @@ function __va_buildComp(rawLayers, w, h, dur, fd) {
     }
   };
 }
+function __va_unwrap_num(v, defaultIsArr, depth) {
+  if (depth >= 16) throw new Error('expression result exceeded object .value recursion depth');
+  if (Array.isArray(v)) {
+    var len = Math.min(v.length, 16), out = [];
+    for (var i = 0; i < len; i++) {
+      var n;
+      try { n = Number(v[i]); } catch (_) { n = 0; }
+      out.push(isFinite(n) ? n : 0);
+    }
+    return { a: true, n: out };
+  }
+  if (v !== null && (typeof v === 'object' || typeof v === 'function')) {
+    var inner;
+    try { inner = v.value; } catch (_) { inner = undefined; }
+    if (inner !== undefined) return __va_unwrap_num(inner, defaultIsArr, depth + 1);
+  }
+  var num = Number(v);
+  return { a: !!defaultIsArr, n: [isFinite(num) ? num : 0] };
+}
+function __va_unwrap_shape(v, depth) {
+  if (depth >= 16) throw new Error('expression shape result exceeded .value recursion depth');
+  if (v !== null && (typeof v === 'object' || typeof v === 'function')) {
+    var vv, iv, ov;
+    try { vv = v.v; iv = v.i; ov = v.o; } catch (_) { vv = undefined; }
+    if (vv !== undefined && iv !== undefined && ov !== undefined) {
+      function cpPairs(arr) {
+        if (!Array.isArray(arr)) return [];
+        var len = Math.min(arr.length, 4096), out = [];
+        for (var k = 0; k < len; k++) {
+          var el = arr[k], x = 0, y = 0;
+          if (el !== null && (typeof el === 'object' || typeof el === 'function')) {
+            try { var nx = Number(el[0]); if (isFinite(nx)) x = nx; } catch (_) {}
+            try { var ny = Number(el[1]); if (isFinite(ny)) y = ny; } catch (_) {}
+          }
+          out.push([x, y]);
+        }
+        return out;
+      }
+      var closed = false;
+      try { closed = Boolean(v.c); } catch (_) { closed = false; }
+      return { v: cpPairs(vv), i: cpPairs(iv), o: cpPairs(ov), c: closed };
+    }
+    var inner;
+    try { inner = v.value; } catch (_) { inner = undefined; }
+    if (inner !== undefined) return __va_unwrap_shape(inner, depth + 1);
+  }
+  throw new Error('path expression did not evaluate to a Bezier shape object');
+}
+var __va_direct_step = null;
+function __va_format_step(res, isShape, defaultIsArr) {
+  if (res === undefined) res = value;
+  return JSON.stringify(isShape ? __va_unwrap_shape(res, 0) : __va_unwrap_num(res, defaultIsArr, 0));
+}
 "#;
 
 /// Evaluates all Lottie `"x"` JS expressions ahead-of-time into standard keyframed properties.
 ///
-/// Fast-paths without cloning when the document contains no non-empty `"x"` expression fields.
-pub(crate) fn preprocess_lottie_expressions(doc: &Value) -> Result<Cow<'_, Value>, CompileError> {
+/// Fast-paths without cloning when `expr_engine` is `None` or the document contains no non-empty
+/// `"x"` expression fields.
+pub(crate) fn preprocess_lottie_expressions<'a>(
+    doc: &'a Value,
+    expr_engine: Option<&dyn JsExprEngineFactory>,
+) -> Result<Cow<'a, Value>, CompileError> {
+    let Some(engine_factory) = expr_engine else {
+        return Ok(Cow::Borrowed(doc));
+    };
     if !contains_expression(doc) {
         return Ok(Cow::Borrowed(doc));
     }
@@ -1139,13 +1192,13 @@ pub(crate) fn preprocess_lottie_expressions(doc: &Value) -> Result<Cow<'_, Value
                     ip: aip,
                     op: aop,
                 };
-                eval_layers(layers, &pre_comp, &external_comps_js)?;
+                eval_layers(layers, &pre_comp, &external_comps_js, engine_factory)?;
             }
         }
     }
 
     if let Some(layers) = owned.get_mut("layers").and_then(Value::as_array_mut) {
-        eval_layers(layers, &root_comp, &external_comps_js)?;
+        eval_layers(layers, &root_comp, &external_comps_js, engine_factory)?;
     }
 
     Ok(Cow::Owned(owned))
@@ -1169,47 +1222,12 @@ fn precomp_time_window(layers: &[Value], root: &CompEnv) -> (f64, f64) {
     }
 }
 
-fn format_js_error(ctx: &Ctx<'_>, prefix: &str, err: rquickjs::Error) -> CompileError {
-    if matches!(err, rquickjs::Error::Exception) {
-        let caught = ctx.catch();
-        if let Some(exc) = caught.as_exception() {
-            let msg = exc.message().unwrap_or_else(|| "JS exception".to_owned());
-            return CompileError::InvalidLottie(format!("{prefix}: {msg}"));
-        }
-    }
-    CompileError::InvalidLottie(format!("{prefix}: {err}"))
-}
-
-fn sloppy_eval_options() -> EvalOptions {
-    let mut opts = EvalOptions::default();
-    opts.strict = false;
-    opts
-}
-
-fn eval_sloppy<'js, V: rquickjs::FromJs<'js>, S: Into<Vec<u8>>>(
-    js: &Ctx<'js>,
-    source: S,
-) -> rquickjs::Result<V> {
-    js.eval_with_options(source, sloppy_eval_options())
-}
-
-fn new_expr_runtime() -> Result<(Runtime, Context, Arc<AtomicUsize>), CompileError> {
-    let rt = Runtime::new()
+fn new_expr_engine(engine_factory: &dyn JsExprEngineFactory) -> Result<Box<dyn JsExprEngine>, CompileError> {
+    let mut js = engine_factory.create_engine()?;
+    js.reset_budget();
+    js.exec(AE_SHIM_JS)
         .map_err(|e| CompileError::InvalidLottie(format!("expression runtime init failed: {e}")))?;
-    rt.set_memory_limit(EXPR_MEMORY_LIMIT);
-    rt.set_max_stack_size(EXPR_STACK_LIMIT);
-    let ticks = Arc::new(AtomicUsize::new(0));
-    let ticks_cb = Arc::clone(&ticks);
-    rt.set_interrupt_handler(Some(Box::new(move || {
-        ticks_cb.fetch_add(1, Ordering::Relaxed) >= EXPR_INTERRUPT_TICK_LIMIT
-    })));
-    let ctx = Context::full(&rt)
-        .map_err(|e| CompileError::InvalidLottie(format!("expression context init failed: {e}")))?;
-    ctx.with(|js| {
-        eval_sloppy::<(), _>(&js, AE_SHIM_JS)
-            .map_err(|e| format_js_error(&js, "expression runtime init failed", e))
-    })?;
-    Ok((rt, ctx, ticks))
+    Ok(js)
 }
 
 #[derive(Clone, Copy)]
@@ -1239,7 +1257,12 @@ fn contains_expression(v: &Value) -> bool {
     }
 }
 
-fn eval_layers(layers: &mut [Value], comp: &CompEnv, external_comps_js: &str) -> Result<(), CompileError> {
+fn eval_layers(
+    layers: &mut [Value],
+    comp: &CompEnv,
+    external_comps_js: &str,
+    engine_factory: &dyn JsExprEngineFactory,
+) -> Result<(), CompileError> {
     if !layers.iter().any(contains_expression) {
         return Ok(());
     }
@@ -1336,6 +1359,7 @@ fn eval_layers(layers: &mut [Value], comp: &CompEnv, external_comps_js: &str) ->
                                 ind,
                                 seed,
                                 Some(&parent_grp_js),
+                                engine_factory,
                             )?;
                         }
                     },
@@ -1358,6 +1382,7 @@ fn eval_layers(layers: &mut [Value], comp: &CompEnv, external_comps_js: &str) ->
                                 ind,
                                 seed,
                                 None,
+                                engine_factory,
                             )?;
                         }
                     },
@@ -1392,6 +1417,7 @@ fn eval_layers(layers: &mut [Value], comp: &CompEnv, external_comps_js: &str) ->
                                 ind,
                                 seed,
                                 None,
+                                engine_factory,
                             )?;
                         }
                     },
@@ -1426,6 +1452,7 @@ fn eval_layers(layers: &mut [Value], comp: &CompEnv, external_comps_js: &str) ->
                                 ind,
                                 seed,
                                 None,
+                                engine_factory,
                             )?;
                         }
                     },
@@ -1445,7 +1472,15 @@ fn eval_layers(layers: &mut [Value], comp: &CompEnv, external_comps_js: &str) ->
             let comp_setup =
                 build_comp_setup(layers, &orig_layers, comp, &layers[layer_pos], external_comps_js);
             let mut layer = std::mem::take(&mut layers[layer_pos]);
-            walk_and_eval_props(&mut layer, comp, &comp_setup, &comp_hold_jumps, layer_pos, ind)?;
+            walk_and_eval_props(
+                &mut layer,
+                comp,
+                &comp_setup,
+                &comp_hold_jumps,
+                layer_pos,
+                ind,
+                engine_factory,
+            )?;
             layers[layer_pos] = layer;
         }
         Ok(has_dynamic_intra)
@@ -2564,6 +2599,7 @@ fn build_comp_setup<'a>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn walk_and_eval_props(
     val: &mut Value,
     comp: &CompEnv,
@@ -2571,6 +2607,7 @@ fn walk_and_eval_props(
     comp_hold_jumps: &[(f64, f64)],
     layer_pos: usize,
     layer_ind: i64,
+    engine_factory: &dyn JsExprEngineFactory,
 ) -> Result<(), CompileError> {
     walk_and_eval_props_seeded(
         val,
@@ -2581,6 +2618,7 @@ fn walk_and_eval_props(
         layer_ind,
         0x811c_9dc5u32,
         None,
+        engine_factory,
     )
 }
 
@@ -2602,6 +2640,7 @@ fn walk_and_eval_props_seeded(
     layer_ind: i64,
     path_hash: u32,
     parent_group_json: Option<&str>,
+    engine_factory: &dyn JsExprEngineFactory,
 ) -> Result<(), CompileError> {
     match val {
         Value::Object(map) => {
@@ -2623,6 +2662,7 @@ fn walk_and_eval_props_seeded(
                     layer_ind,
                     path_hash,
                     parent_group_json,
+                    engine_factory,
                 )?;
                 return Ok(());
             }
@@ -2651,6 +2691,7 @@ fn walk_and_eval_props_seeded(
                     layer_ind,
                     next_hash,
                     child_parent,
+                    engine_factory,
                 )?;
             }
         },
@@ -2666,6 +2707,7 @@ fn walk_and_eval_props_seeded(
                     layer_ind,
                     next_hash,
                     parent_group_json,
+                    engine_factory,
                 )?;
             }
         },
@@ -2685,10 +2727,11 @@ fn bake_expression_property(
     layer_ind: i64,
     prop_hash: u32,
     parent_group_json: Option<&str>,
+    engine_factory: &dyn JsExprEngineFactory,
 ) -> Result<(), CompileError> {
-    // Use an isolated QuickJS runtime/context per property so global bindings cannot leak across
+    // Use an isolated JS session per property so global bindings cannot leak across
     // unrelated properties, layers, or precomps.
-    let (_rt, js_ctx, ticks) = new_expr_runtime()?;
+    let mut js = new_expr_engine(engine_factory)?;
     let prop_val = Value::Object(prop_obj.clone());
     let is_shape_prop = is_bezier_shape_prop(&prop_val);
     let base_is_array = infer_prop_is_array(&prop_val);
@@ -2745,68 +2788,72 @@ fn bake_expression_property(
         Nums(Vec<(f64, Vec<f64>, bool)>),
     }
 
-    let baked = js_ctx.with(|js| -> Result<BakedSamples, CompileError> {
-        ticks.store(0, Ordering::Relaxed);
-        if !comp_setup.external_comps_js.is_empty() && contains_js_ident(expr, "comp") {
-            eval_sloppy::<(), _>(&js, comp_setup.external_comps_js)
-                .map_err(|e| format_js_error(&js, "expression external comps setup failed", e))?;
-        }
-        eval_sloppy::<(), _>(&js, comp_js)
-            .map_err(|e| format_js_error(&js, "expression comp setup failed", e))?;
-        eval_sloppy::<(), _>(&js, bind_prop.as_str())
-            .map_err(|e| format_js_error(&js, "expression property bind failed", e))?;
-        eval_sloppy::<(), _>(&js, format!("var __va_expr_src = {expr_json};"))
-            .map_err(|e| format_js_error(&js, "expression source bind failed", e))?;
+    js.reset_budget();
+    if !comp_setup.external_comps_js.is_empty() && contains_js_ident(expr, "comp") {
+        js.exec(comp_setup.external_comps_js).map_err(|e| {
+            CompileError::InvalidLottie(format!("expression external comps setup failed: {e}"))
+        })?;
+    }
+    js.exec(comp_js)
+        .map_err(|e| CompileError::InvalidLottie(format!("expression comp setup failed: {e}")))?;
+    js.exec(&bind_prop)
+        .map_err(|e| CompileError::InvalidLottie(format!("expression property bind failed: {e}")))?;
+    js.exec(&format!("var __va_expr_src = {expr_json};"))
+        .map_err(|e| CompileError::InvalidLottie(format!("expression source bind failed: {e}")))?;
+    let has_direct_step = compiled_src
+        .as_deref()
+        .is_some_and(|src| js.exec(&format!("__va_direct_step = {src};")).is_ok());
 
-        let direct_step_fn: Option<Function<'_>> = compiled_src
-            .as_deref()
-            .and_then(|src| eval_sloppy::<JsValue<'_>, _>(&js, src).ok())
-            .and_then(|v| v.into_function());
-        let eval_source =
-            "(function(){ var $bm_rt; var __va_res = eval(__va_expr_src); return typeof $bm_rt !== 'undefined' ? $bm_rt : __va_res; })()";
-
-        let eval_frame = |t_sec: f64| -> Result<JsValue<'_>, CompileError> {
-            ticks.store(0, Ordering::Relaxed);
-            if let Some(ref f) = direct_step_fn {
-                return f
-                    .call::<(f64,), JsValue<'_>>((t_sec,))
-                    .map_err(|e| format_js_error(&js, "Lottie expression evaluation error", e));
-            }
-            let step_setup = format!(
-                "time = {t_sec}; value = thisProperty.valueAtTime(time); __va_resetFrameRand({prop_seed});"
-            );
-            eval_sloppy::<(), _>(&js, step_setup)
-                .map_err(|e| format_js_error(&js, "expression step setup failed", e))?;
-            let result = eval_sloppy::<JsValue<'_>, _>(&js, eval_source)
-                .map_err(|e| format_js_error(&js, "Lottie expression evaluation error", e))?;
-            if result.is_undefined() {
-                eval_sloppy::<JsValue<'_>, _>(&js, "value")
-                    .map_err(|e| format_js_error(&js, "Lottie expression value fallback error", e))
-            } else {
-                Ok(result)
-            }
-        };
-
-        if is_shape_prop {
-            let mut shape_samples: Vec<(f64, Value)> = Vec::with_capacity(frames.len());
-            for &f in &frames {
-                let t_sec = f / comp.fr;
-                let resolved = eval_frame(t_sec)?;
-                let shape_json = js_value_to_bezier_shape(&js, &resolved)?;
-                shape_samples.push((f, shape_json));
-            }
-            Ok(BakedSamples::Shapes(shape_samples))
+    let eval_step_script = |t_sec: f64, is_shape: bool| -> String {
+        if has_direct_step {
+            format!("__va_format_step(__va_direct_step({t_sec:?}), {is_shape}, {base_is_array})")
         } else {
-            let mut samples: Vec<(f64, Vec<f64>, bool)> = Vec::with_capacity(frames.len());
-            for &f in &frames {
-                let t_sec = f / comp.fr;
-                let resolved = eval_frame(t_sec)?;
-                let (nums, is_arr) = js_value_to_nums(&js, &resolved, base_is_array)?;
-                samples.push((f, nums, is_arr));
-            }
-            Ok(BakedSamples::Nums(samples))
+            format!(
+                "time = {t_sec:?}; value = thisProperty.valueAtTime(time); __va_resetFrameRand({prop_seed}); \
+                 __va_format_step((function(){{ var $bm_rt; var __va_res = eval(__va_expr_src); return typeof $bm_rt !== 'undefined' ? $bm_rt : __va_res; }})(), {is_shape}, {base_is_array})"
+            )
         }
-    })?;
+    };
+
+    let baked = if is_shape_prop {
+        let mut shape_samples: Vec<(f64, Value)> = Vec::with_capacity(frames.len());
+        for &f in &frames {
+            let t_sec = f / comp.fr;
+            js.reset_budget();
+            let raw = js.eval_string(&eval_step_script(t_sec, true)).map_err(|e| {
+                CompileError::InvalidLottie(format!("Lottie expression evaluation error: {e}"))
+            })?;
+            let shape_json: Value = serde_json::from_str(&raw).map_err(|e| {
+                CompileError::InvalidLottie(format!("expression shape JSON decode error: {e}"))
+            })?;
+            shape_samples.push((f, shape_json));
+        }
+        BakedSamples::Shapes(shape_samples)
+    } else {
+        let mut samples: Vec<(f64, Vec<f64>, bool)> = Vec::with_capacity(frames.len());
+        for &f in &frames {
+            let t_sec = f / comp.fr;
+            js.reset_budget();
+            let raw = js.eval_string(&eval_step_script(t_sec, false)).map_err(|e| {
+                CompileError::InvalidLottie(format!("Lottie expression evaluation error: {e}"))
+            })?;
+            let parsed: Value = serde_json::from_str(&raw).map_err(|e| {
+                CompileError::InvalidLottie(format!("expression numeric JSON decode error: {e}"))
+            })?;
+            let is_arr = parsed.get("a").and_then(Value::as_bool).unwrap_or(base_is_array);
+            let nums: Vec<f64> = parsed
+                .get("n")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .map(|v| v.as_f64().filter(|n| n.is_finite()).unwrap_or(0.0))
+                        .collect()
+                })
+                .unwrap_or_else(|| vec![0.0]);
+            samples.push((f, nums, is_arr));
+        }
+        BakedSamples::Nums(samples)
+    };
 
     let samples = match baked {
         BakedSamples::Shapes(shape_samples) => {
@@ -3086,88 +3133,6 @@ fn simplify_samples(samples: &[(f64, Vec<f64>, bool)]) -> Vec<(f64, Vec<f64>, bo
         .collect()
 }
 
-fn js_to_f64<'js>(js: &Ctx<'js>, val: &JsValue<'js>) -> Result<f64, CompileError> {
-    if let Some(n) = val.as_number() {
-        return Ok(n);
-    }
-    if let Some(b) = val.as_bool() {
-        return Ok(if b { 1.0 } else { 0.0 });
-    }
-    if val.is_null() {
-        return Ok(0.0);
-    }
-    if val.is_undefined() {
-        return Ok(f64::NAN);
-    }
-    let num_fn: Function<'js> = js
-        .globals()
-        .get("Number")
-        .map_err(|e| format_js_error(js, "expression Number lookup error", e))?;
-    let coerced: JsValue<'js> = num_fn
-        .call((val.clone(),))
-        .map_err(|e| format_js_error(js, "expression numeric coercion error", e))?;
-    Ok(coerced.as_number().unwrap_or(f64::NAN))
-}
-
-fn js_to_bool<'js>(js: &Ctx<'js>, val: &JsValue<'js>) -> bool {
-    if let Some(b) = val.as_bool() {
-        return b;
-    }
-    if let Some(n) = val.as_number() {
-        return n != 0.0 && !n.is_nan();
-    }
-    if val.is_null() || val.is_undefined() {
-        return false;
-    }
-    js.globals()
-        .get::<_, Function<'js>>("Boolean")
-        .ok()
-        .and_then(|f| f.call::<(JsValue<'js>,), bool>((val.clone(),)).ok())
-        .unwrap_or(true)
-}
-
-fn js_value_to_nums<'js>(
-    js: &Ctx<'js>,
-    val: &JsValue<'js>,
-    default_is_array: bool,
-) -> Result<(Vec<f64>, bool), CompileError> {
-    js_value_to_nums_depth(js, val, default_is_array, 0)
-}
-
-fn js_value_to_nums_depth<'js>(
-    js: &Ctx<'js>,
-    val: &JsValue<'js>,
-    default_is_array: bool,
-    depth: u8,
-) -> Result<(Vec<f64>, bool), CompileError> {
-    if depth >= 16 {
-        return Err(CompileError::InvalidLottie(
-            "expression result exceeded object .value recursion depth".into(),
-        ));
-    }
-    if let Some(arr) = val.as_array() {
-        let len = arr.len().min(16);
-        let mut nums = Vec::with_capacity(len);
-        for i in 0..len {
-            let elem: JsValue<'js> = arr
-                .get(i)
-                .map_err(|e| format_js_error(js, "expression array element error", e))?;
-            let n = js_to_f64(js, &elem).unwrap_or(0.0);
-            nums.push(if n.is_finite() { n } else { 0.0 });
-        }
-        return Ok((nums, true));
-    }
-    if let Some(obj) = val.as_object()
-        && let Ok(inner) = obj.get::<_, JsValue<'js>>("value")
-        && !inner.is_undefined()
-    {
-        return js_value_to_nums_depth(js, &inner, default_is_array, depth + 1);
-    }
-    let n = js_to_f64(js, val)?;
-    let clean = if n.is_finite() { n } else { 0.0 };
-    Ok((vec![clean], default_is_array))
-}
-
 fn nums_to_json(nums: &[f64], is_arr: bool) -> Value {
     if !is_arr && nums.len() == 1 {
         json!(nums[0])
@@ -3198,100 +3163,6 @@ fn is_bezier_shape_prop(prop: &Value) -> bool {
                 .is_some_and(is_bezier_shape_object);
     }
     false
-}
-
-fn js_pair_array_to_json<'js>(js: &Ctx<'js>, val: &JsValue<'js>) -> Result<Value, CompileError> {
-    let Some(arr) = val.as_array() else {
-        return Ok(Value::Array(Vec::new()));
-    };
-    let len = arr.len().min(4096);
-    let mut pairs = Vec::with_capacity(len);
-    for i in 0..len {
-        let elem: JsValue<'js> = arr
-            .get(i)
-            .map_err(|e| format_js_error(js, "expression shape array error", e))?;
-        let (x, y) = if let Some(parr) = elem.as_array() {
-            let x = parr
-                .get::<JsValue<'js>>(0)
-                .ok()
-                .and_then(|v| js_to_f64(js, &v).ok())
-                .filter(|n| n.is_finite())
-                .unwrap_or(0.0);
-            let y = parr
-                .get::<JsValue<'js>>(1)
-                .ok()
-                .and_then(|v| js_to_f64(js, &v).ok())
-                .filter(|n| n.is_finite())
-                .unwrap_or(0.0);
-            (x, y)
-        } else if let Some(pobj) = elem.as_object() {
-            let x = pobj
-                .get::<_, JsValue<'js>>(0)
-                .ok()
-                .and_then(|v| js_to_f64(js, &v).ok())
-                .filter(|n| n.is_finite())
-                .unwrap_or(0.0);
-            let y = pobj
-                .get::<_, JsValue<'js>>(1)
-                .ok()
-                .and_then(|v| js_to_f64(js, &v).ok())
-                .filter(|n| n.is_finite())
-                .unwrap_or(0.0);
-            (x, y)
-        } else {
-            (0.0, 0.0)
-        };
-        pairs.push(json!([x, y]));
-    }
-    Ok(Value::Array(pairs))
-}
-
-fn js_value_to_bezier_shape<'js>(js: &Ctx<'js>, val: &JsValue<'js>) -> Result<Value, CompileError> {
-    js_value_to_bezier_shape_depth(js, val, 0)
-}
-
-fn js_value_to_bezier_shape_depth<'js>(
-    js: &Ctx<'js>,
-    val: &JsValue<'js>,
-    depth: u8,
-) -> Result<Value, CompileError> {
-    if depth >= 16 {
-        return Err(CompileError::InvalidLottie(
-            "expression shape result exceeded .value recursion depth".into(),
-        ));
-    }
-    if let Some(obj) = val.as_object() {
-        let v_prop = obj.get::<_, JsValue<'js>>("v").ok();
-        let i_prop = obj.get::<_, JsValue<'js>>("i").ok();
-        let o_prop = obj.get::<_, JsValue<'js>>("o").ok();
-        if let (Some(vv), Some(iv), Some(ov)) = (v_prop, i_prop, o_prop)
-            && !vv.is_undefined()
-            && !iv.is_undefined()
-            && !ov.is_undefined()
-        {
-            let v_json = js_pair_array_to_json(js, &vv)?;
-            let i_json = js_pair_array_to_json(js, &iv)?;
-            let o_json = js_pair_array_to_json(js, &ov)?;
-            let closed = obj
-                .get::<_, JsValue<'js>>("c")
-                .ok()
-                .is_some_and(|cv| js_to_bool(js, &cv));
-            return Ok(json!({
-                "v": v_json,
-                "i": i_json,
-                "o": o_json,
-                "c": closed,
-            }));
-        }
-        if let Ok(inner) = obj.get::<_, JsValue<'js>>("value")
-            && !inner.is_undefined()
-        {
-            return js_value_to_bezier_shape_depth(js, &inner, depth + 1);
-        }
-    }
-    Err(CompileError::InvalidLottie(
-        "path expression did not evaluate to a Bezier shape object".into(),
-    ))
 }
 
 fn infer_prop_is_array(prop: &Value) -> bool {

@@ -11,13 +11,21 @@ keywords = ["svg", "lottie", "animation", "compiler", "embedded"]
 categories = ["graphics", "rendering", "multimedia"]
 include = ["/Cargo.toml", "/LICENSE*", "/README.md", "/src/**", "/tests/**"]
 
+[features]
+default = ["expr-rquickjs"]
+expr-boa = ["dep:boa_engine"]
+expr-quickjs-jit = ["dep:quickjs-jit-engine"]
+expr-rquickjs = ["dep:rquickjs"]
+
 [dependencies]
+boa_engine = { version = "0.21", default-features = false, optional = true }
 cssparser = { version = "0.38", default-features = false }
 libm = { workspace = true }
 png = "0.18"
 precomputed-hash = "0.1"
+quickjs-jit-engine = { package = "quickjs-jit", version = "0.15", optional = true }
 roxmltree = "0.21"
-rquickjs = "0.15"
+rquickjs = { version = "0.15", optional = true }
 selectors = "0.44"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
