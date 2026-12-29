@@ -87,8 +87,7 @@ fn custom_engine_factory_works_regardless_of_cargo_features() {
 fn default_feature_selection_matches_enabled_backends() {
     let has_builtin = cfg!(any(
         feature = "expr-rquickjs",
-        feature = "expr-quickjs-jit",
-        feature = "expr-boa"
+        feature = "expr-quickjs-jit"
     ));
     assert_eq!(default_expr_engine_factory().is_some(), has_builtin);
 

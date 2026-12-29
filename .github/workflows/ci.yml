@@ -51,7 +51,6 @@ jobs:
           cargo test --workspace --locked
           cargo test -p vecanim-compiler --no-default-features --locked --test expr_engine_selection
           cargo test -p vecanim-compiler --no-default-features --features expr-quickjs-jit --locked --test expr_engine_selection --test lottie_expressions
-          cargo test -p vecanim-compiler --no-default-features --features expr-boa --locked --test expr_engine_selection --test lottie_expressions
 
   targets:
     name: Embedded & WASM Targets

@@ -21,8 +21,6 @@ pub mod svg_anim;
 #[allow(clippy::question_mark)]
 mod svg_lower;
 
-#[cfg(feature = "expr-boa")]
-pub use expr_engine::BoaEngineFactory;
 #[cfg(feature = "expr-quickjs-jit")]
 pub use expr_engine::QuickJsJitEngineFactory;
 #[cfg(feature = "expr-rquickjs")]
